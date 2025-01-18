@@ -1,0 +1,75 @@
+{
+  "common": {
+    "register": "Register",
+    "login": "Login",
+    "logout": "Logout",
+    "username": "Username",
+    "password": "Password",
+    "walletName": "Wallet Name",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "loading": "Loading...",
+    "select": "Select"
+  },
+  "navigation": {
+    "assets": "Assets",
+    "exchange": "Exchange",
+    "market": "Market",
+    "fiat": "Fiat"
+  },
+  "assets": {
+    "totalValue": "Total Value",
+    "cryptocurrency": "Cryptocurrency",
+    "amount": "Amount",
+    "marketValue": "Market Value"
+  },
+  "exchange": {
+    "from": "From",
+    "to": "To",
+    "amount": "Amount",
+    "rate": "Exchange Rate",
+    "fee": "Fee",
+    "total": "Total",
+    "confirm": "Confirm Exchange"
+  },
+  "market": {
+    "pair": "Trading Pair",
+    "price": "Price",
+    "change24h": "24h Change",
+    "volume": "Volume",
+    "addToWatchlist": "Add to Watchlist",
+    "timeframes": {
+      "week": "1W",
+      "day": "1D",
+      "hour": "1H",
+      "15m": "15M",
+      "5m": "5M",
+      "1m": "1M",
+      "5s": "5S",
+      "1s": "1S"
+    }
+  },
+  "fiat": {
+    "buy": "Buy",
+    "sell": "Sell",
+    "selectCurrency": "Select Currency",
+    "selectPaymentMethod": "Select Payment Method",
+    "creditCard": "Credit Card",
+    "debitCard": "Debit Card",
+    "bankTransfer": "Bank Transfer",
+    "amount": "Amount",
+    "buyNow": "Buy Now",
+    "sellNow": "Sell Now",
+    "paymentMethods": {
+      "visa": "Visa",
+      "mastercard": "Mastercard",
+      "unionpay": "UnionPay"
+    }
+  },
+  "errors": {
+    "usernameTaken": "Username is already taken",
+    "walletNameTaken": "Wallet name is already taken",
+    "invalidCredentials": "Invalid username or password",
+    "networkError": "Network error occurred"
+  }
+}

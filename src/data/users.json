@@ -1,0 +1,112 @@
+{
+  "test": {
+    "password": "test123",
+    "wallets": [
+      {
+        "name": "Main Wallet",
+        "address": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+        "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      {
+        "name": "0123456789abcdef",
+        "address": "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c",
+        "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      {
+        "name": "T8",
+        "address": "0x1981e8E7B2e517349c7e7FA271189EBaEec5f035",
+        "privateKey": "0xbeda67dea645089bdd2c1e3a2c3607a997b32afb52043cdafe82b8b8e9f290f9"
+      },
+      {
+        "name": "t567",
+        "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf",
+        "privateKey": "0xe54d427768206b1c53caeab797e5a0e0f08d51428a1d5180dbe06e9414f4db97"
+      },
+      {
+        "name": "T562",
+        "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C",
+        "privateKey": "0x00c1369a36df409686536049af9f170e112a4cd0ef93a27c5c38509885ddc8fd"
+      },
+      {
+        "name": "T566",
+        "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8",
+        "privateKey": "0x309bb7a7d34762b32dbfb7caa25b625585a9668f5efec9f4f0c9f3c4bbe81abf"
+      },
+      {
+        "name": "T568",
+        "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e",
+        "privateKey": "0xee5b7738ee018475ea47dbbedbacd3d4fecb91a8005d3661663ed3f9e6c0e4b0"
+      },
+      {
+        "name": "T9",
+        "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247",
+        "privateKey": "0x01234abcd5ef0123456789abcdef012345cba9a9876bcdef01234edf89a321ef"
+      }
+    ]
+  },
+  "test567": {
+    "password": "123456",
+    "wallets": [
+      {
+        "name": "t561",
+        "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf",
+        "privateKey": "0xe54d427768206b1c53caeab797e5a0e0f08d51428a1d5180dbe06e9414f4db97"
+      }
+    ]
+  },
+  "test562": {
+    "password": "123456",
+    "wallets": [
+      {
+        "name": "t562",
+        "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C",
+        "privateKey": "0x00c1369a36df409686536049af9f170e112a4cd0ef93a27c5c38509885ddc8fd"
+      }
+    ]
+  },
+  "test566": {
+    "password": "123456",
+    "wallets": [
+      {
+        "name": "t566",
+        "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8",
+        "privateKey": "0x309bb7a7d34762b32dbfb7caa25b625585a9668f5efec9f4f0c9f3c4bbe81abf"
+      }
+    ]
+  },
+  "test569": {
+    "password": "123456",
+    "wallets": [
+      {
+        "name": "t569",
+        "address": "0x416E017a1F6911e50F4c5ccc2604D11a71d83827",
+        "privateKey": "79b4af34da39c4ac8768c7c9c92e251d3ec115f6c050d20d5ffb6b270ae06fb8"
+      },
+      {
+        "name": "dru6",
+        "address": "0xb8636aCB39bFE9aFA3cEa2Fff9B1deF8e9018e6B",
+        "privateKey": "0xbcc75931da1d9462e24ad235bd53277c1978f332b90a8decb12244900907b73b"
+      },
+      {
+        "name": "tnew1",
+        "address": "0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4",
+        "privateKey": "0xcc9f7b4a87e5e581864f9609dfa111b9f09cabe68c091410b5ff03dc5e938141"
+      },
+      {
+        "name": "hello",
+        "address": "0xA4484EA04676b602CDf0CDF47b969A7f1087Cde9",
+        "privateKey": "0x401357b93e64ce3886641b7b2f6a924153eb69fe5de2f6136d01ea54a1c928f0"
+      }
+    ]
+  },
+  "test568": {
+    "password": "123456",
+    "wallets": [
+      {
+        "name": "T568",
+        "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e",
+        "privateKey": "0xee5b7738ee018475ea47dbbedbacd3d4fecb91a8005d3661663ed3f9e6c0e4b0"
+      }
+    ]
+  }
+}

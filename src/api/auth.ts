@@ -1,0 +1,210 @@
+import { ethers } from 'ethers';
+import { WalletInfo } from '../types/auth';
+import axios, { AxiosError } from 'axios';
+import { store } from '../store';
+import { setUser, setSelectedWallet } from '../store/slices/userSlice';
+
+const API_BASE_URL = 'http://localhost:3003';
+
+// 用于日志记录的辅助函数
+const logDebug = (action: string, data: Record<string, unknown>) => {
+  console.log(`[${new Date().toISOString()}] ${action}:`, data);
+};
+
+export const register = async (username: string, password: string): Promise<boolean> => {
+  logDebug('Registering user', { username });
+
+  try {
+    const response = await axios.post(`${API_BASE_URL}/api/register`, { 
+      username, 
+      password 
+    }, {
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+    
+    if (response.status === 201) {
+      logDebug('Registration successful', { username });
+      return true;
+    }
+    throw new Error('Registration failed with status: ' + response.status);
+  } catch (error: unknown) {
+    const axiosError = error as AxiosError;
+    logDebug('Registration failed', { 
+      username, 
+      error: axiosError.response?.data || axiosError.message
+    });
+    throw new Error((axiosError.response?.data as { error: string })?.error || 'Registration failed');
+  }
+};
+
+export const login = async (username: string, password: string): Promise<boolean> => {
+  logDebug('Login attempt', { username });
+
+  try {
+    const response = await axios.post(`${API_BASE_URL}/api/login`, { 
+      username, 
+      password 
+    }, {
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+
+    // 设置用户信息
+    store.dispatch(setUser({ username }));
+
+    // 获取用户的钱包列表
+    try {
+      const wallets = await getWallets(username);
+      if (wallets && wallets.length > 0) {
+        // 如果有首选钱包，使用首选钱包，否则使用第一个钱包
+        const defaultWallet = response.data.preferredWallet || wallets[0];
+        store.dispatch(setSelectedWallet(defaultWallet));
+      }
+    } catch (walletError) {
+      console.error('获取钱包列表失败:', walletError);
+    }
+
+    logDebug('Login successful', { username });
+    return true;
+  } catch (error: unknown) {
+    const axiosError = error as AxiosError;
+    logDebug('Login failed', { 
+      username, 
+      error: axiosError.response?.data || axiosError.message
+    });
+    throw new Error((axiosError.response?.data as { error: string })?.error || 'Login failed');
+  }
+};
+
+export const getWallets = async (username: string): Promise<WalletInfo[]> => {
+  logDebug('Getting wallets', { username });
+
+  try {
+    const response = await axios.get(`${API_BASE_URL}/api/wallets/${username}`, {
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+    return response.data;
+  } catch (error: unknown) {
+    const axiosError = error as AxiosError;
+    logDebug('Get wallets failed', { username, error: axiosError.response?.data || axiosError.message });
+    throw new Error((axiosError.response?.data as { error: string })?.error || 'Failed to get wallets');
+  }
+};
+
+export const createWallet = async (username: string, walletName: string): Promise<WalletInfo> => {
+  logDebug('Creating wallet', { username, walletName });
+
+  try {
+    // 使用ethers生成新的Web3钱包
+    const wallet = ethers.Wallet.createRandom();
+    
+    // 创建新钱包对象
+    const newWallet: WalletInfo = {
+      name: walletName,
+      address: wallet.address,
+      privateKey: wallet.privateKey
+    };
+
+    // 保存到服务器
+    const response = await axios.post(
+      `${API_BASE_URL}/api/wallets/${username}`, 
+      { wallet: newWallet },
+      {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+
+    // 如果还没有选中的钱包，将新创建的钱包设置为当前钱包
+    const currentWallet = store.getState().user.selectedWallet;
+    if (!currentWallet) {
+      store.dispatch(setSelectedWallet(newWallet));
+    }
+
+    logDebug('Wallet created successfully', { 
+      username, 
+      walletName, 
+      address: newWallet.address 
+    });
+    
+    return response.data;
+  } catch (error: unknown) {
+    const axiosError = error as AxiosError;
+    logDebug('Create wallet failed', { 
+      username, 
+      walletName, 
+      error: axiosError.response?.data || axiosError.message
+    });
+    throw new Error((axiosError.response?.data as { error: string })?.error || 'Failed to create wallet');
+  }
+};
+
+export const importWallet = async (username: string, walletName: string, privateKey: string): Promise<WalletInfo> => {
+  logDebug('Importing wallet', { username, walletName });
+
+  try {
+    // 验证私钥格式
+    if (!privateKey.startsWith('0x')) {
+      privateKey = '0x' + privateKey;
+    }
+
+    // 使用私钥创建钱包实例
+    let wallet: ethers.Wallet;
+    try {
+      wallet = new ethers.Wallet(privateKey);
+    } catch {
+      throw new Error('Invalid private key format');
+    }
+    
+    // 创建导入钱包对象
+    const importedWallet: WalletInfo = {
+      name: walletName,
+      address: wallet.address,
+      privateKey: wallet.privateKey
+    };
+
+    // 保存到服务器
+    const response = await axios.post(
+      `${API_BASE_URL}/api/wallets/${username}/import`, 
+      { wallet: importedWallet },
+      {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+
+    // 如果还没有选中的钱包，将导入的钱包设置为当前钱包
+    const currentWallet = store.getState().user.selectedWallet;
+    if (!currentWallet) {
+      store.dispatch(setSelectedWallet(importedWallet));
+    }
+
+    logDebug('Wallet imported successfully', { 
+      username, 
+      walletName, 
+      address: importedWallet.address 
+    });
+    
+    return response.data;
+  } catch (error: unknown) {
+    const axiosError = error as AxiosError;
+    logDebug('Import wallet failed', { 
+      username, 
+      walletName, 
+      error: axiosError.response?.data || axiosError.message
+    });
+    
+    if (axiosError.message === 'Invalid private key format') {
+      throw axiosError;
+    }
+    
+    throw new Error((axiosError.response?.data as { error: string })?.error || 'Failed to import wallet');
+  }
+};
