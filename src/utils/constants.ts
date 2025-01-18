@@ -1,0 +1,470 @@
+// Network configurations and constants
+export const NETWORKS = {
+  ETHEREUM: {
+    name: 'Ethereum',
+    chainId: 1,
+    rpcUrl: 'https://eth.llamarpc.com',
+    explorer: 'https://etherscan.io',
+    symbol: 'ETH'
+  },
+  OPTIMISM: {
+    name: 'Optimism',
+    chainId: 10,
+    rpcUrl: 'https://optimism.llamarpc.com',
+    explorer: 'https://optimistic.etherscan.io',
+    symbol: 'ETH'
+  },
+  ARBITRUM: {
+    name: 'Arbitrum',
+    chainId: 42161,
+    rpcUrl: 'https://arbitrum.llamarpc.com',
+    explorer: 'https://arbiscan.io',
+    symbol: 'ETH'
+  },
+  POLYGON: {
+    name: 'Polygon',
+    chainId: 137,
+    rpcUrl: 'https://polygon.llamarpc.com',
+    explorer: 'https://polygonscan.com',
+    symbol: 'MATIC'
+  },
+  BASE: {
+    name: 'Base',
+    chainId: 8453,
+    rpcUrl: 'https://base.llamarpc.com',
+    explorer: 'https://basescan.org',
+    symbol: 'ETH'
+  },
+  BNB: {
+    name: 'BNB Chain',
+    chainId: 56,
+    rpcUrl: 'https://binance.llamarpc.com',
+    explorer: 'https://bscscan.com',
+    symbol: 'BNB'
+  },
+  AVALANCHE: {
+    name: 'Avalanche',
+    chainId: 43114,
+    rpcUrl: 'https://api.avax.network/ext/bc/C/rpc',
+    explorer: 'https://snowtrace.io',
+    symbol: 'AVAX'
+  },
+  CELO: {
+    name: 'Celo',
+    chainId: 42220,
+    rpcUrl: 'https://forno.celo.org',
+    explorer: 'https://celoscan.io',
+    symbol: 'CELO'
+  },
+  ZKSYNC: {
+    name: 'zkSync Era',
+    chainId: 324,
+    rpcUrl: 'https://mainnet.era.zksync.io',
+    explorer: 'https://explorer.zksync.io',
+    symbol: 'ETH'
+  },
+  WORLD_CHAIN: {
+    name: 'World Chain',
+    chainId: 480,
+    rpcUrl: 'https://worldchain.drpc.org',         //
+    explorer: 'https://explorer.worldcoin.org',
+    symbol: 'WLD'
+  },
+  ZORA: {
+    name: 'Zora Network',
+    chainId: 7777777,
+    rpcUrl: 'https://rpc.zora.energy',
+    explorer: 'https://explorer.zora.energy',
+    symbol: 'ETH'
+  },
+  BLAST: {
+    name: 'Blast',
+    chainId: 81457,
+    rpcUrl: 'https://rpc.blast.io',
+    explorer: 'https://blastscan.io',
+    symbol: 'ETH'
+  },
+  MANTA: {
+    name: 'Manta',
+    chainId: 169,
+    rpcUrl: 'https://pacific-rpc.manta.network/http',
+    explorer: 'https://pacific-explorer.manta.network',
+    symbol: 'ETH'
+  },
+  ALIENX: {
+    name: 'AlienX',
+    chainId: Number(import.meta.env.VITE_ALIENX_CHAIN_ID),
+    rpcUrl: import.meta.env.VITE_ALIENX_NETWORK,
+    explorer: import.meta.env.VITE_ALIENX_EXPLORER,
+    symbol: 'AIX'
+  }
+};
+
+// Token configurations
+export const TOKENS = {
+  // Ethereum tokens
+  ETH_MAINNET: {
+    symbol: 'ETH',
+    address: 'native',
+    network: 'ETHEREUM',
+    decimals: 18
+  },
+  WETH_MAINNET: {
+    symbol: 'WETH',
+    address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+    network: 'ETHEREUM',
+    decimals: 18
+  },
+  USDC_MAINNET: {
+    symbol: 'USDC',
+    address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+    network: 'ETHEREUM',
+    decimals: 6
+  },
+  // Optimism tokens
+  ETH_OPTIMISM: {
+    symbol: 'ETH',
+    address: 'native',
+    network: 'OPTIMISM',
+    decimals: 18
+  },
+  WETH_OPTIMISM: {
+    symbol: 'WETH',
+    address: '0x4200000000000000000000000000000000000006',
+    network: 'OPTIMISM',
+    decimals: 18
+  },
+  USDC_OPTIMISM: {
+    symbol: 'USDC',
+    address: '0x7F5c764cBc14f9669B88837ca1490cCa17c31607',
+    network: 'OPTIMISM',
+    decimals: 6
+  },
+  OP: {
+    symbol: 'OP',
+    address: '0x4200000000000000000000000000000000000042',
+    network: 'OPTIMISM',
+    decimals: 18
+  },
+  // Arbitrum tokens
+  ETH_ARBITRUM: {
+    symbol: 'ETH',
+    address: 'native',
+    network: 'ARBITRUM',
+    decimals: 18
+  },
+  WETH_ARBITRUM: {
+    symbol: 'WETH',
+    address: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+    network: 'ARBITRUM',
+    decimals: 18
+  },
+  USDC_ARBITRUM: {
+    symbol: 'USDC',
+    address: '0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8',
+    network: 'ARBITRUM',
+    decimals: 6
+  },
+  ARB: {
+    symbol: 'ARB',
+    address: '0x912CE59144191C1204E64559FE8253a0e49E6548',
+    network: 'ARBITRUM',
+    decimals: 18
+  },
+  // Polygon tokens
+  MATIC_POLYGON: {
+    symbol: 'MATIC',
+    address: 'native',
+    network: 'POLYGON',
+    decimals: 18
+  },
+  WMATIC_POLYGON: {
+    symbol: 'WMATIC',
+    address: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270',
+    network: 'POLYGON',
+    decimals: 18
+  },
+  USDC_POLYGON: {
+    symbol: 'USDC',
+    address: '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174',
+    network: 'POLYGON',
+    decimals: 6
+  },
+  // Blast tokens
+  ETH_BLAST: {
+    symbol: 'ETH',
+    address: 'native',
+    network: 'BLAST',
+    decimals: 18
+  },
+  WETH_BLAST: {
+    symbol: 'WETH',
+    address: '0x4200000000000000000000000000000000000023',
+    network: 'BLAST',
+    decimals: 18
+  },
+  USDB_BLAST: {
+    symbol: 'USDB',
+    address: '0x4200000000000000000000000000000000000022',
+    network: 'BLAST',
+    decimals: 18
+  },
+  BLAST: {
+    symbol: 'BLAST',
+    address: '0x4300000000000000000000000000000000000002',
+    network: 'BLAST',
+    decimals: 18
+  },
+  // Manta tokens
+  ETH_MANTA: {
+    symbol: 'ETH',
+    address: 'native',
+    network: 'MANTA',
+    decimals: 18
+  },
+  WETH_MANTA: {
+    symbol: 'WETH',
+    address: '0x0Dc808adcE2099A9F62AA87D9670745AbA741746',
+    network: 'MANTA',
+    decimals: 18
+  },
+  USDC_MANTA: {
+    symbol: 'USDC',
+    address: '0xb73603C5d87fA094B7314C74ACE2e64D165016fb',
+    network: 'MANTA',
+    decimals: 6
+  },
+  // AlienX tokens
+ ETH_ALIENX: {
+    symbol: 'ETH',
+    address: 'native',
+    network: 'ALIENX',
+    decimals: 18
+  },
+  WAIX_ALIENX: {
+    symbol: 'WAIX',
+    address: import.meta.env.VITE_ALIENX_WAIX_ADDRESS,
+    network: 'ALIENX',
+    decimals: 18
+  },
+  USDC_ALIENX: {
+    symbol: 'USDC',
+    address: import.meta.env.VITE_ALIENX_USDC_ADDRESS,
+    network: 'ALIENX',
+    decimals: 6
+  },
+  // Avalanche Tokens
+  AVAX_AVALANCHE: {
+    symbol: 'AVAX',
+    name: 'Avalanche',
+    address: 'native',
+    decimals: 18,
+    network: 'AVALANCHE'
+  },
+  WAVAX_AVALANCHE: {
+    symbol: 'WAVAX',
+    name: 'Wrapped AVAX',
+    address: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7',
+    decimals: 18,
+    network: 'AVALANCHE'
+  },
+  USDT_AVALANCHE: {
+    symbol: 'USDT',
+    name: 'Tether USD (Avalanche)',
+    address: '0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7',
+    decimals: 6,
+    network: 'AVALANCHE'
+  },
+  USDC_AVALANCHE: {
+    symbol: 'USDC',
+    name: 'USD Coin (Avalanche)',
+    address: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E',
+    decimals: 6,
+    network: 'AVALANCHE'
+  }
+};
+
+// DEX and Oracle configurations
+export const DEX_CONFIGS = {
+  ETHEREUM: {
+    type: 'uniswap_v3',
+    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
+    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
+    defaultFee: 3000
+  },
+  OPTIMISM: {
+    type: 'uniswap_v3',
+    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
+    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
+    defaultFee: 3000
+  },
+  ARBITRUM: {
+    type: 'uniswap_v3',
+    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
+    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
+    defaultFee: 3000
+  },
+  POLYGON: {
+    type: 'uniswap_v3',
+    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
+    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
+    defaultFee: 3000
+  },
+  BASE: {
+    type: 'uniswap_v3',
+    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
+    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
+    defaultFee: 3000
+  },
+  BNB: {
+    type: 'uniswap_v3',
+    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
+    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
+    defaultFee: 3000
+  },
+  AVALANCHE: {
+    type: 'traderjoe_v2',
+    router: '0xE3Ffc583dC176575eEA7FD9dF2A7c65F7E23f487',
+    quoter: '0xd4E129EC00d752fA0a8568E1a3C4ceD233d24C9A',
+    defaultFee: 2000,
+    lbFactory: '0x8e42f2F4101563bF679975178e880FD87d3eFd4e',
+    lbRouter: '0xb4315e873dBcf96Ffd0acd8EA43f689D8c20fB30'
+  },
+  CELO: {
+    type: 'ubeswap',
+    router: '0xe3d8bd6aed4f159bc8000a9cd47cffdb95f96121',
+    quoter: '0x64e8f7c2b4fd33f5c8d2e0f973e2219c444e7e99',
+    defaultFee: 3000
+  },
+  ZKSYNC: {
+    type: 'syncswap',
+    router: '0x2da10A1e27bF85cEdD8FFb1AbBe97e53391C0295',
+    quoter: '0x5c07e74cb541c3d1875aeee441d69d4bbf7dc34a',
+    defaultFee: 3000
+  },
+  WORLD_CHAIN: {
+    type: 'worldswap',
+    router: import.meta.env.VITE_WORLD_CHAIN_ROUTER,
+    quoter: import.meta.env.VITE_WORLD_CHAIN_QUOTER,
+    defaultFee: 3000
+  },
+  ZORA: {
+    type: 'zoraswap',
+    router: import.meta.env.VITE_ZORA_ROUTER,
+    quoter: import.meta.env.VITE_ZORA_QUOTER,
+    defaultFee: 3000
+  },
+  BLAST: {
+    type: 'thruster',
+    router: '0x0716372f4e7e2dE14f4aEA6D44c132c0EF486799',
+    quoter: '0x0716372f4e7e2dE14f4aEA6D44c132c0EF486799',
+    defaultFee: 3000
+  },
+  MANTA: {
+    type: 'quickswap_v3',
+    router: '0xF6Ad3CcF71Abb3E12beCf6b3D2a74C963859ADCd',
+    quoter: '0x55BeE1bD3Eb9986f6d2d963278de09eE92a3eF1D',
+    defaultFee: 3000
+  },
+  ALIENX: {
+    type: 'alienx_dex',
+    router: import.meta.env.VITE_ALIENX_ROUTER,
+    quoter: import.meta.env.VITE_ALIENX_QUOTER,
+    defaultFee: 3000
+  }
+};
+
+// Price Oracle configurations
+export const PRICE_ORACLES = {
+  ETHEREUM: {
+    type: 'chainlink',
+    ethUsd: '0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419'
+  },
+  OPTIMISM: {
+    type: 'chainlink',
+    ethUsd: '0x13e3Ee699D1909E989722E753853AE30b17e08c5'
+  },
+  ARBITRUM: {
+    type: 'chainlink',
+    ethUsd: '0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612'
+  },
+  POLYGON: {
+    type: 'chainlink',
+    maticUsd: '0xAB594600376Ec9fD91F8e885dADF0CE036862dE0'
+  },
+  BASE: {
+    type: 'chainlink',
+    ethUsd: '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70'
+  },
+  BNB: {
+    type: 'chainlink',
+    bnbUsd: '0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE'
+  },
+  BLAST: {
+    type: 'pyth',
+    ethUsd: '0xff1a0f4744e8582DF1aE09D5611b887B6a12925C'
+  },
+  MANTA: {
+    type: 'pyth',
+    ethUsd: '0x8129fc0847Bd7855087A1826F92667C8Aa4147F3'
+  },
+  ALIENX: {
+    type: 'alienx_oracle',
+    ethUsd: import.meta.env.VITE_ALIENX_ORACLE
+  },
+  AVALANCHE: {
+    type: 'traderjoe',
+    avaxUsd: '0x02D35d3a8aC3e1626d3eE09A78Dd87286F5E8e3a'
+  },
+  CELO: {
+    type: 'redstone',
+    celoUsd: import.meta.env.VITE_CELO_ORACLE
+  },
+  ZKSYNC: {
+    type: 'chainlink',
+    ethUsd: '0x6bF14CB0A831078629D993FDeBcB182b21A8774C'
+  },
+  WORLD_CHAIN: {
+    type: 'worldoracle',
+    wldUsd: import.meta.env.VITE_WORLD_CHAIN_ORACLE
+  },
+  ZORA: {
+    type: 'zoraoracle',
+    ethUsd: import.meta.env.VITE_ZORA_ORACLE
+  }
+};
+
+// Uniswap V3 related constants
+export const UNISWAP_V3_CONSTANTS = {
+  ROUTER_ADDRESS: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
+  QUOTER_ADDRESS: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
+  FEE_ADDRESS: '0x052717bBb3C3FD38dC25a9B71BFeaB8C3d6AEa39',
+  SERVICE_FEE_ADDRESS: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4',         //0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4
+  SERVICE_FEE_PERCENT: 0.001, // 0.1%
+  POOL_FEES: {
+    LOW: 500,    // 0.05%
+    MEDIUM: 3000, // 0.3%
+    HIGH: 10000   // 1%
+  },
+  TOKEN_ADDRESSES: {
+    WETH: TOKENS.WETH_MAINNET.address,
+    USDT: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
+    USDC: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+    DAI: '0x6B175474E89094C44Da98b954EedeAC495271d0F'
+  }
+};
+
+// TraderJoe V2 related constants
+export const TRADERJOE_V2_CONSTANTS = {
+  ROUTER_ADDRESS: '0xE3Ffc583dC176575eEA7FD9dF2A7c65F7E23f487',
+  QUOTER_ADDRESS: '0xd4E129EC00d752fA0a8568E1a3C4ceD233d24C9A',
+  LB_FACTORY: '0x8e42f2F4101563bF679975178e880FD87d3eFd4e',
+  LB_ROUTER: '0xb4315e873dBcf96Ffd0acd8EA43f689D8c20fB30',
+  SERVICE_FEE_PERCENT: 0.001, // 0.1%
+  POOL_FEES: {
+    LOW: 1000,    // 0.1%
+    MEDIUM: 2000, // 0.2%
+    HIGH: 3000    // 0.3%
+  },
+  SERVICE_FEE_ADDRESS: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4'
+};

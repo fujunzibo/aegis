@@ -1,0 +1,75 @@
+{
+  "common": {
+    "register": "登録",
+    "login": "ログイン",
+    "logout": "ログアウト",
+    "username": "ユーザー名",
+    "password": "パスワード",
+    "walletName": "ウォレット名",
+    "confirm": "確認",
+    "cancel": "キャンセル",
+    "loading": "読み込み中...",
+    "select": "選択"
+  },
+  "navigation": {
+    "assets": "資産",
+    "exchange": "取引",
+    "market": "マーケット",
+    "fiat": "法定通貨"
+  },
+  "assets": {
+    "totalValue": "総資産",
+    "cryptocurrency": "暗号通貨",
+    "amount": "数量",
+    "marketValue": "時価"
+  },
+  "exchange": {
+    "from": "から",
+    "to": "へ",
+    "amount": "数量",
+    "rate": "レート",
+    "fee": "手数料",
+    "total": "合計",
+    "confirm": "取引を確認"
+  },
+  "market": {
+    "pair": "取引ペア",
+    "price": "価格",
+    "change24h": "24時間変動",
+    "volume": "取引高",
+    "addToWatchlist": "ウォッチリストに追加",
+    "timeframes": {
+      "week": "1週間",
+      "day": "1日",
+      "hour": "1時間",
+      "15m": "15分",
+      "5m": "5分",
+      "1m": "1分",
+      "5s": "5秒",
+      "1s": "1秒"
+    }
+  },
+  "fiat": {
+    "buy": "購入",
+    "sell": "売却",
+    "selectCurrency": "通貨を選択",
+    "selectPaymentMethod": "支払方法を選択",
+    "creditCard": "クレジットカード",
+    "debitCard": "デビットカード",
+    "bankTransfer": "銀行振込",
+    "amount": "金額",
+    "buyNow": "今すぐ購入",
+    "sellNow": "今すぐ売却",
+    "paymentMethods": {
+      "visa": "Visaカード",
+      "mastercard": "マスターカード",
+      "unionpay": "銀聯カード"
+    }
+  },
+  "errors": {
+    "usernameTaken": "このユーザー名は既に使用されています",
+    "walletNameTaken": "このウォレット名は既に使用されています",
+    "invalidCredentials": "ユーザー名またはパスワードが無効です",
+    "networkError": "ネットワークエラーが発生しました"
+  }
+}
