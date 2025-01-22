@@ -210,7 +210,7 @@ export class DirectDexService implements IDexService {
       
       // 进一步优化网络倍数
       const networkMultiplier = {
-        ETHEREUM: 0.5,    // 大幅降低主网倍数
+        ETHEREUM: 0.05,    // 大幅降低主网倍数
         OPTIMISM: 0.05,   // 进一步优化L2网络倍数
         ARBITRUM: 0.05,
         POLYGON: 0.005,   // 进一步降低其他网络倍数

@@ -35,7 +35,7 @@ const formatBalance = (balance: string) => {
 
 const formatPrice = (price: string) => {
   const value = parseFloat(price || '0');
-  return value.toFixed(2);
+  return value.toFixed(5);
 };
 
 const formatValue = (value: string) => {

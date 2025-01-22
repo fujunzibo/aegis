@@ -211,7 +211,7 @@ const mockData: MarketData = {
       symbol: 'BLAST',
       name: 'Blast Token',
       icon: '/icons/blast.svg',
-      price: '2.5',
+      price: '0.009',
       change24h: '5.2',
       change7d: '15.4',
       volume: '50000000',
