@@ -175,11 +175,12 @@ const WalletOverview: React.FC = () => {
           // 根据选定的网络过滤用户资产
           const filteredAssets = userAssets
             .filter(userAsset => {
-              if (selectedNetwork === ALL_NETWORKS_ID) {
+              if(parseFloat(userAsset.balance)  > 0.00000001)
+           { if (selectedNetwork === ALL_NETWORKS_ID) {
                 return true;
               }
               return userAsset.network === selectedNetwork;
-            })
+            }})
             .map(userAsset => {
               const normalizedSymbol = userAsset.symbol.toUpperCase();
               const marketInfo = marketData.find(market => market.symbol.toUpperCase() === normalizedSymbol);

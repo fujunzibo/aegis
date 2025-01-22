@@ -27,7 +27,7 @@ interface AssetRowProps {
 // 提取格式化函数到组件外部
 const formatBalance = (balance: string) => {
   const value = parseFloat(balance || '0');
-  return value < 0.0001 ? '<0.0001' : value.toFixed(4);
+  return value < 0.00000001 ? '0' : value.toFixed(8);
   // if (value > 0.0001 ) {
   //   return value.toFixed(4);
   // }
@@ -40,7 +40,7 @@ const formatPrice = (price: string) => {
 
 const formatValue = (value: string) => {
   const numValue = parseFloat(value || '0');
-  return numValue < 0.0001 ? '<0.0001' : numValue.toFixed(4);
+  return numValue < 0.0001 ? '0' : numValue.toFixed(2);
 };
 
 // 添加严格的比较函数
