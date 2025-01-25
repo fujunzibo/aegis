@@ -208,12 +208,12 @@ export class DirectDexService implements IDexService {
       // 移除缓冲比例，直接使用计算值
       const calculatedGasFee = Number(gasFeeEth);
       
-      // 进一步优化网络倍数
+      // 进一步优化网络倍数  //不明白
       const networkMultiplier = {
-        ETHEREUM: 0.05,    // 大幅降低主网倍数
+        ETHEREUM: 0.005,    // 大幅降低主网倍数
         OPTIMISM: 0.05,   // 进一步优化L2网络倍数
         ARBITRUM: 0.05,
-        POLYGON: 0.005,   // 进一步降低其他网络倍数
+        POLYGON: 0.05,   // 进一步降低其他网络倍数  0.005
         BLAST: 0.005,
         MANTA: 0.005,
         AVALANCHE: 0.005,

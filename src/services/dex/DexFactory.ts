@@ -3,10 +3,8 @@ import { DirectDexService } from './DirectDexService';
 import { ThrusterDexService } from './ThrusterDexService';
 import { TraderJoeDexService } from './TraderJoeDexService';
 import { UniswapV3DexService } from './UniswapV3DexService';
-import { DEX_CONFIGS } from '../../utils/constants';
-//import { providers } from 'ethers';
-import { ethers } from 'ethers'; // Adjust the import path as needed
-//import { JsonRpcProvider } from '@ethersproject/providers'; // 修改后的导入语句
+import { DEX_CONFIGS, NETWORKS } from '../../utils/constants';
+import { ethers } from 'ethers';
 
 
 
@@ -25,16 +23,16 @@ export class DexFactory {
 
   private getDexType(chainId: number): string {
     // 根据chainId找到对应的网络配置
-    const networkEntry = Object.entries(DEX_CONFIGS).find(([, config]) => {
-      // 这里需要根据实际情况调整chainId的匹配逻辑
-      return config.type === 'thruster' && chainId === 81457; // Blast chainId
-    });
+    const networkKey = Object.entries(NETWORKS).find(([, network]) => 
+      network.chainId === chainId
+    )?.[0];
 
-    if (!networkEntry) {
-      return 'direct'; // 默认使用DirectDexService
+    if (!networkKey || !DEX_CONFIGS[networkKey as keyof typeof DEX_CONFIGS]) {
+      console.warn(`No DEX configuration found for chainId ${chainId}, using DirectDexService as fallback`);
+      return 'direct';
     }
 
-    return networkEntry[1].type;
+    return DEX_CONFIGS[networkKey as keyof typeof DEX_CONFIGS].type;
   }
 
   async getDexService(chainId: number): Promise<IDexService> {
@@ -69,12 +67,18 @@ export class DexFactory {
 
   // 
   
-  private getProvider(chainId: number): ethers.JsonRpcProvider {           //.providers
-    const infuraProjectId = 'your-infura-project-id'; // Replace with your Infura project ID
-    const network = chainId === 1 ? 'mainnet' : 'ropsten'; // Adjust based on your needs
-    const infuraUrl = `https://${network}.infura.io/v3/${infuraProjectId}`;       
-    
-    console.log(`Getting provider for chainId: ${chainId} using Infura`);
-    return new ethers.JsonRpcProvider(infuraUrl);          //.providers
+  private getProvider(chainId: number): ethers.JsonRpcProvider {
+    // 根据chainId找到对应的网络配置
+    const networkKey = Object.entries(NETWORKS).find(([, network]) => 
+      network.chainId === chainId
+    )?.[0];
+
+    if (!networkKey) {
+      throw new Error(`Network configuration not found for chainId ${chainId}`);
+    }
+
+    const network = NETWORKS[networkKey as keyof typeof NETWORKS];
+    console.log(`Getting provider for ${network.name} (chainId: ${chainId}) using RPC: ${network.rpcUrl}`);
+    return new ethers.JsonRpcProvider(network.rpcUrl);
   }
 }

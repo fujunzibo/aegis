@@ -347,9 +347,18 @@ export const getCryptoList = async (page = 1, perPage = 100): Promise<CryptoAsse
       setTimeout(() => reject(new Error('Timeout')), API_TIMEOUT)
     );
 
-    const geckoData = await Promise.race([geckoDataPromise, timeoutPromise])
-      .catch(() => null);
-
+    // const geckoData = await Promise.race([geckoDataPromise, timeoutPromise])
+    //   .catch(() => null);
+    //const geckoData = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null)) as any[];
+    // const geckoData: any[] | null = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null));
+    // const geckoData: any[] | null = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null)) ?? null;
+    interface GeckoData {
+      id: string;
+      symbol: string;
+      name: string;
+      // Add other properties as needed
+    }
+    const geckoData: GeckoData[] | null = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null))  ?? null;
     if (!geckoData) {
       console.log('Falling back to mock data due to timeout or error');
       return mockData.assets;
@@ -487,3 +496,8 @@ const generateMockKlineData = (symbol: string, interval: string) => {
 
   return klines;
 };
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function getCoinGeckoData(_page: number, _perPage: number) {
+  throw new Error('Function not implemented.');
+}

@@ -1,6 +1,5 @@
-import { Token } from '@uniswap/sdk-core';
-import { ethers } from 'ethers';
-import { NETWORKS, TOKENS } from '../utils/constants';
+import { Token } from '../types/token';
+import { NETWORKS, TOKENS, DEX_CONFIGS } from '../utils/constants';
 import { DexFactory } from './dex/DexFactory';
 
 interface PriceCacheEntry {
@@ -94,18 +93,16 @@ const getDexPrice = async (network: SupportedNetworks, tokenSymbol: string): Pro
       'USD Coin'
     );
 
-    // 获取provider
-    const provider = new ethers.BrowserProvider(window.ethereum);
-    
     // 使用DexFactory获取正确的DEX服务
     const dexFactory = DexFactory.getInstance();
-    const dexService = await dexFactory.getDexService(networkConfig.chainId, provider);
+    const dexService = await dexFactory.getDexService(networkConfig.chainId);
 
     // 获取报价
     const quote = await dexService.getQuote({
       tokenIn: token,
       tokenOut: usdc,
-      amount: '1'
+      amount: '1',
+      fee: DEX_CONFIGS[network].defaultFee
     });
 
     console.log(`Price quote for ${tokenSymbol} on ${network}:`, quote);
@@ -182,12 +179,13 @@ const getTokenAddress = (symbol: string, network: SupportedNetworks): string | n
 
   const token = TOKENS[tokenKey as keyof typeof TOKENS];
   if (token.address === 'native') {
-    // 如果是原生代币，使用WETH地址
-    const wethKey = Object.keys(TOKENS).find(key => {
+    // 如果是原生代币，根据网络使用相应的包装代币地址
+    const wrappedTokenSymbol = network === 'POLYGON' ? 'WMATIC' : 'WETH';
+    const wrappedKey = Object.keys(TOKENS).find(key => {
       const t = TOKENS[key as keyof typeof TOKENS];
-      return t.symbol === 'WETH' && t.network === network;
+      return t.symbol === wrappedTokenSymbol && t.network === network;
     });
-    return wethKey ? TOKENS[wethKey as keyof typeof TOKENS].address : null;
+    return wrappedKey ? TOKENS[wrappedKey as keyof typeof TOKENS].address : null;
   }
 
   return token.address;
