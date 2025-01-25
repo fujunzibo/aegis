@@ -1,6 +1,7 @@
 import { Token } from '../types/token';
 import { NETWORKS, TOKENS, DEX_CONFIGS } from '../utils/constants';
 import { DexFactory } from './dex/DexFactory';
+import { getTokenPriceFromCoinGecko, getTokenContractPriceFromCoinGecko } from './coingecko';
 
 interface PriceCacheEntry {
   price: number;
@@ -51,7 +52,30 @@ const isPriceChangeSignificant = (oldPrice: number, newPrice: number): boolean =
 };
 
 /**
- * 从DEX获取价格
+ * 从CoinGecko获取价格
+ */
+const getCoinGeckoPrice = async (network: SupportedNetworks, tokenSymbol: string): Promise<number> => {
+  try {
+    // 首先尝试使用代币符号获取价格
+    let price = await getTokenPriceFromCoinGecko(tokenSymbol, network);
+    
+    // 如果通过符号获取失败，尝试使用合约地址获取
+    if (price === 0) {
+      const tokenAddress = getTokenAddress(tokenSymbol, network);
+      if (tokenAddress && tokenAddress !== 'native') {
+        price = await getTokenContractPriceFromCoinGecko(tokenAddress, network);
+      }
+    }
+
+    return price;
+  } catch (error) {
+    console.error(`Error fetching price from CoinGecko for ${tokenSymbol}:`, error);
+    return 0;
+  }
+};
+
+/**
+ * 从DEX获取价格（作为备用）
  */
 const getDexPrice = async (network: SupportedNetworks, tokenSymbol: string): Promise<number> => {
   try {
@@ -132,8 +156,15 @@ export const getTokenPrice = async (symbol: string, network: SupportedNetworks =
       return cachedPrice.price;
     }
 
-    const newPrice = await getDexPrice(network, symbol);
+    // 首先尝试从DEX获取价格
+    let newPrice = await getDexPrice(network, symbol);
     
+    // 如果DEX获取失败，回退到CoinGecko价格
+    if (newPrice === 0) {
+      console.log(`DEX price not available for ${symbol}, falling back to CoinGecko price`);
+      newPrice = await getCoinGeckoPrice(network, symbol);
+    }
+
     if (newPrice > 0) {
       const priceHistory = cachedPrice?.history || [];
       const smoothedPrice = smoothPrice(newPrice, priceHistory);
