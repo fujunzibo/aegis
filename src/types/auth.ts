@@ -1,3 +1,18 @@
+export interface WalletInfo {
+  name: string;
+  address: string;
+  privateKey: string;
+}
+
+export interface UserData {
+  password: string;
+  wallets: WalletInfo[];
+}
+
+export interface UsersStore {
+  [username: string]: UserData;
+}
+
 export interface Asset {
   symbol: string;
   name: string;
@@ -6,13 +21,7 @@ export interface Asset {
   price?: string;
   icon?: string;
   contractAddress: string;
-  decimals: number;      //2025.01.04
-}
-
-export interface WalletInfo {
-  name: string;
-  address: string;
-  privateKey: string;
+  decimals: number;
 }
 
 export interface UserState {

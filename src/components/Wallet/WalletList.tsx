@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../../store';
 import { getWallets, importWallet, createWallet } from '../../api/auth';
+import { saveCurrentWallet } from '../../utils/storage';
 import { BrowserProvider, parseEther } from 'ethers';
 import { setSelectedWallet } from '../../store/slices/userSlice';
 
@@ -365,6 +366,9 @@ const WalletList: React.FC = () => {
 
   const handleSelectWallet = (wallet: Wallet) => {
     dispatch(setSelectedWallet(wallet));
+    if (username) {
+      saveCurrentWallet(username, wallet);
+    }
   };
 
   if (isLoading) {

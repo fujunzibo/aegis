@@ -248,15 +248,15 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
   //   }
   // }, [wallets, dispatch]);
 
-  useEffect(() => {
-    if (initialAsset) {
-      const token = tokens.find(t => t.symbol === initialAsset.symbol && t.network === initialAsset.network);
-      if (token) {
-        setFromTokenKey(`${token.symbol}-${token.network}`);
-        setAmount(initialAsset.balance);
-      }
-    }
-  }, [initialAsset, tokens]);
+  // useEffect(() => {
+  //   if (initialAsset) {
+  //     const token = tokens.find(t => t.symbol === initialAsset.symbol && t.network === initialAsset.network);
+  //     if (token) {
+  //       setFromTokenKey(`${token.symbol}-${token.network}`);
+  //       setAmount(initialAsset.balance);
+  //     }
+  //   }
+  // }, [initialAsset, tokens]);
 
   // 监听钱包变化，如果钱包无效则清空选择
   useEffect(() => {
@@ -413,10 +413,9 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-lg shadow-sm p-6">
-        <h2 className="text-xl font-bold text-gray-900 mb-6">
+        {/* <h2 className="text-xl font-bold text-gray-900 mb-6">
           {t('exchange.title')}
-        </h2>
-
+        </h2> */}
         {transactionStatus.status !== 'idle' && (
           <div className={`mb-4 p-4 rounded-md ${
             transactionStatus.status === 'pending' ? 'bg-blue-50 text-blue-700' :
@@ -455,9 +454,9 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
+            {/* <label className="block text-sm font-medium text-gray-700">
               {t('exchange.selectWallet')}
-            </label>
+            </label> */}
             {/* <select
               value={selectedWallet?.address || ''}
               onChange={(e) => handleWalletChange(e.target.value)}
@@ -470,12 +469,12 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
                   {wallet.name} ({wallet.address.slice(0, 6)}...{wallet.address.slice(-4)})
                 </option>
               ))}
-            </select>
+            </select> */}
             {!selectedWallet && (
               <p className="mt-1 text-sm text-gray-500">
                 {t('exchange.selectWalletHint')}
               </p>
-            )} */}
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-6">

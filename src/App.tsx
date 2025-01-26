@@ -4,6 +4,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import { register, login, getWallets } from './api/auth';
 import { RootState } from './store';
 import { setUser, logout, setError, setWallets } from './store/slices/userSlice';
+import { setCurrentWallet } from './store/slices/walletSlice';
+import { saveCurrentWallet, loadCurrentWallet } from './utils/storage';
 import { 
   updateMarketAssets, 
   updateMarketPairs, 
@@ -75,6 +77,16 @@ function App() {
             const wallets = await getWallets(username);
             console.log('Wallets fetched successfully:', wallets.length);
             dispatch(setWallets(wallets));
+            
+            // 恢复上次选择的钱包
+            const savedWallet = loadCurrentWallet(username);
+            if (savedWallet) {
+              const walletExists = wallets.find(w => w.address === savedWallet.address);
+              if (walletExists) {
+                dispatch(setCurrentWallet(savedWallet));
+              }
+            }
+            
             console.log('Wallet state updated');
             setShowAuthModal(false);
             console.log('Auth modal closed');
@@ -100,6 +112,12 @@ function App() {
 
   // 处理登出
   const handleLogout = () => {
+    const username = user.username;
+    if (username) {
+      // 清除保存的钱包状态
+      saveCurrentWallet(username, null);
+    }
+    
     // 重置所有用户状态
     dispatch(logout());
     

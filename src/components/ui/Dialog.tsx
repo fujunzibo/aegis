@@ -16,7 +16,7 @@ export const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) 
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
-      onOpenChange(false);
+      onOpenChange(true);    // modal dialog
     }
   };
 
@@ -35,7 +35,7 @@ export const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) 
 export const DialogContent: React.FC<DialogContentProps> = ({ children, className = '' }) => {
   return (
     <div className={`relative bg-white rounded-lg shadow-xl z-[9999] ${className}`}>
-      {children}
+      {children}      
     </div>
   );
 };

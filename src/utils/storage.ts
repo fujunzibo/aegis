@@ -1,4 +1,4 @@
-import { UserData, UsersStore } from '../types/auth';
+import { UserData, UsersStore, WalletInfo } from '../types/auth';
 
 // 默认数据
 const DEFAULT_USERS: UsersStore = {
@@ -23,6 +23,32 @@ export const readUsersData = (): UsersStore => {
     console.error('Error reading users data:', error);
   }
   return DEFAULT_USERS;
+};
+
+// 保存当前选择的钱包到 localStorage
+export const saveCurrentWallet = (username: string, wallet: WalletInfo | null): void => {
+  try {
+    if (wallet) {
+      localStorage.setItem(`wallet_${username}_current`, JSON.stringify(wallet));
+    } else {
+      localStorage.removeItem(`wallet_${username}_current`);
+    }
+  } catch (error) {
+    console.error('Error saving current wallet:', error);
+  }
+};
+
+// 从 localStorage 读取上次选择的钱包
+export const loadCurrentWallet = (username: string): WalletInfo | null => {
+  try {
+    const savedWallet = localStorage.getItem(`wallet_${username}_current`);
+    if (savedWallet) {
+      return JSON.parse(savedWallet);
+    }
+  } catch (error) {
+    console.error('Error loading current wallet:', error);
+  }
+  return null;
 };
 
 // 写入用户数据到 localStorage

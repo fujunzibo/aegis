@@ -79,7 +79,7 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
 
   
   // 使用useCallback缓存点击处理函数
-  const handleExchangeClick = useCallback(() => {
+  const handleAssetExchangeClick = useCallback(() => {
     onExchange(asset);
   }, [asset, onExchange]);
   
@@ -104,7 +104,7 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
       </td>
       <td className="px-6 py-4 whitespace-nowrap text-center">
         <button
-          onClick={handleExchangeClick}
+          onClick={handleAssetExchangeClick}
           className="inline-flex items-center justify-center w-28 px-4 py-2 border border-transparent text-sm font-medium rounded-md text-green-500 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 shadow-md hover:shadow-lg transition-all duration-200 ease-in-out hover:scale-105"
         >
           {t('assets.exchange')}
@@ -233,8 +233,8 @@ const ExchangeDialog = memo(({
   }, [onOpenChange]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-hidden flex flex-col pointer-events-auto relative">
+    <Dialog open={open}  onOpenChange={onOpenChange} >
+      <DialogContent className="max-h-[100vh] overflow-hidden flex flex-col pointer-events-auto relative">
         <div className="flex-1 overflow-y-auto px-6 pt-6">
           <div className="text-lg font-semibold mb-4">
             {t('exchange.title')} - {selectedAsset?.symbol}
@@ -267,7 +267,7 @@ const AssetsList = memo(({
   const [showExchangeDialog, setShowExchangeDialog] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
 
-  const handleExchangeClick = useCallback((asset: CryptoAsset) => {
+  const handleExchangeButtonClick = useCallback((asset: CryptoAsset) => {
     try {
       const assetForExchange: Asset = {
         symbol: asset.symbol,
@@ -278,7 +278,6 @@ const AssetsList = memo(({
         decimals: asset.decimals || 18,
         icon: asset.icon || ''
       };
-      
       setSelectedAsset(assetForExchange);
       setShowExchangeDialog(true);
     } catch (error) {
@@ -295,10 +294,10 @@ const AssetsList = memo(({
       <Table
         assets={assets}
         showNetworkColumn={showNetworkColumn}
-        onExchange={handleExchangeClick}
+        onExchange={handleExchangeButtonClick}
       />
     );
-  }, [assets, showNetworkColumn, handleExchangeClick, isLoading]);
+  }, [assets, showNetworkColumn, handleExchangeButtonClick, isLoading]);
 
   return (
     <>
