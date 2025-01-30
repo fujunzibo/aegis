@@ -105,7 +105,7 @@ export const TOKENS: TokenConfigs = {
   ETH_ARBITRUM: {
     symbol: 'ETH',
     name: 'Ethereum',
-    address: 'native',
+    address: '0x0000000000000000000000000000000000000000',
     decimals: 18,
     network: 'ARBITRUM'
   },
@@ -127,6 +127,13 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDC',
     name: 'USD Coin (Arbitrum)',
     address: '0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8',
+    decimals: 6,
+    network: 'ARBITRUM'
+  },
+  DAI_ARBITRUM: {
+    symbol: 'DAI',
+    name: 'Dai Stablecoin(Arbitrum)',
+    address: '0x6B175474E89094C44Da98b954EedeAC495271d0F',
     decimals: 6,
     network: 'ARBITRUM'
   },
@@ -165,7 +172,7 @@ export const TOKENS: TokenConfigs = {
   AVAX_AVALANCHE: {
     symbol: 'AVAX',
     name: 'Avalanche',
-    address: 'native',
+    address: '0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7',
     decimals: 18,
     network: 'AVALANCHE'
   },
@@ -179,7 +186,7 @@ export const TOKENS: TokenConfigs = {
   USDT_AVALANCHE: {
     symbol: 'USDT',
     name: 'Tether USD (Avalanche)',
-    address: '0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7',
+    address: '0xc7198437980c041c805A1EDcbA50c1Ce5db95118',
     decimals: 6,
     network: 'AVALANCHE'
   },
@@ -190,7 +197,42 @@ export const TOKENS: TokenConfigs = {
     decimals: 6,
     network: 'AVALANCHE'
   },
-
+  DAI_AVALANCHE: {
+    symbol: 'DAI',
+    name: 'Dai Stablecoin (Avalanche)',
+    address: '0xd586E7F844cEa2F87f50152665BCbc2C279D8d70',
+    decimals: 18,
+    network: 'AVALANCHE'
+  },
+  WBTC_AVALANCHE: {
+    symbol: 'WBTC',
+    name: 'Wrapped Bitcoin(Avalanche)',
+    address: '0x50b7545627a5162F82A992c33b87aDc75187B218',
+    decimals: 18,
+    network: 'AVALANCHE'
+  },
+  WETH_AVALANCHE: {
+    symbol: 'WETH',
+    name: 'Wrapped Ether(Avalanche)',
+    address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+    decimals: 18,
+    network: 'AVALANCHE'
+  },
+  LINK_AVALANCHE: {
+    symbol: 'LINK',
+    name: 'Chain link Token(Avalanche)',
+    address: '0x5947BB275c521040051D82396192181b413227A3',
+    decimals: 18,
+    network: 'AVALANCHE'
+  },
+  UNI_AVALANCHE: {
+    symbol: 'UNI',
+    name: 'Uniswap Token(Avalanche)',
+    address: '0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984',
+    decimals: 18,
+    network: 'AVALANCHE'
+  },
+  
   // Base Tokens
   ETH_BASE: {
     symbol: 'ETH',

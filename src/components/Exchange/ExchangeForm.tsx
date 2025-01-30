@@ -222,15 +222,15 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     setToTokenKey('');
   };
 
-  // 初始化选中钱包
-  // useEffect(() => {
-  //   if (!selectedWallet && wallets.length > 0) {
-  //     const wallet = wallets[0];
-  //     if (wallet.privateKey) {  // 确保钱包有私钥
-  //       dispatch(setSelectedWallet(wallet));
-  //     }
-  //   }
-  // }, [wallets, selectedWallet, dispatch]);
+  //初始化选中钱包
+  useEffect(() => {
+    if (!selectedWallet && wallets.length > 0) {
+      const wallet = wallets[0];
+      if (wallet.privateKey) {  // 确保钱包有私钥
+        dispatch(setSelectedWallet(wallet));
+      }
+    }
+  }, [wallets, selectedWallet, dispatch]);
 
   // const handleWalletChange = useCallback((walletAddress: string) => {
   //   const wallet = wallets.find(w => w.address === walletAddress);
@@ -248,26 +248,26 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
   //   }
   // }, [wallets, dispatch]);
 
-  // useEffect(() => {
-  //   if (initialAsset) {
-  //     const token = tokens.find(t => t.symbol === initialAsset.symbol && t.network === initialAsset.network);
-  //     if (token) {
-  //       setFromTokenKey(`${token.symbol}-${token.network}`);
-  //       setAmount(initialAsset.balance);
-  //     }
-  //   }
-  // }, [initialAsset, tokens]);
-
-  // 监听钱包变化，如果钱包无效则清空选择
   useEffect(() => {
-    if (selectedWallet && !selectedWallet.privateKey) {
-      setError('当前钱包无效或缺少私钥');
-      // 不直接设置为null，而是清除选择
-      setFromTokenKey('');
-      setToTokenKey('');
-      setAmount('');
+    if (initialAsset) {
+      const token = tokens.find(t => t.symbol === initialAsset.symbol && t.network === initialAsset.network);
+      if (token) {
+        setFromTokenKey(`${token.symbol}-${token.network}`);
+        setAmount(initialAsset.balance);
+      }
     }
-  }, [selectedWallet]);
+  }, [initialAsset, tokens]);
+
+    // 监听钱包变化，如果钱包无效则清空选择
+    useEffect(() => {
+      if (selectedWallet && !wallets.find(w => w.address === selectedWallet.address)?.privateKey) {
+        setError(`当前钱包无效或缺少私钥${JSON.stringify(selectedWallet)}`);
+        // 不直接设置为null，而是清除选择
+        setFromTokenKey('');
+        setToTokenKey('');
+        setAmount('');
+      }
+    }, [selectedWallet, wallets]);
 
   // 初始化选中钱包
   useEffect(() => {
@@ -280,6 +280,8 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       }
     }
   }, [wallets, selectedWallet, dispatch]);
+
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

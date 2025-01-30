@@ -4,6 +4,10 @@ import { Dialog, DialogContent } from '../ui/Dialog';
 import ExchangeForm from '../Exchange/ExchangeForm';
 import { Asset } from '../../types/auth';
 
+// 定义更新间隔和最后更新时间
+// const RENDER_INTERVAL = 1 * 60 * 1000; // 1分钟的间隔时间（毫秒）
+// let lastGlobalUpdate = Date.now();
+
 interface CryptoAsset extends Omit<Asset, 'network' | 'contractAddress' | 'decimals'> {
   price: string;
   value: string;
@@ -117,8 +121,8 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
          prevProps.asset.balance === nextProps.asset.balance &&
          prevProps.asset.price === nextProps.asset.price &&
          prevProps.asset.value === nextProps.asset.value &&
-         prevProps.showNetwork === nextProps.showNetwork &&
-         prevProps.onExchange === nextProps.onExchange;
+         prevProps.showNetwork === nextProps.showNetwork //&&
+        // prevProps.onExchange === nextProps.onExchange;
 });
 
 // 提取表头组件以优化重渲染
@@ -162,9 +166,9 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
   
   // 使用useMemo缓存资产列表渲染
   const assetRows = useMemo(() => {
-    return assets.map((asset, index) => (
+    return assets.map((asset) => (
       <AssetRow
-        key={`${asset.symbol}-${index}`}
+        key={asset.symbol}   //key={`${asset.symbol}-${index}`} 
         asset={asset}
         showNetwork={showNetworkColumn}
         onExchange={onExchange}
@@ -258,6 +262,16 @@ const ExchangeDialog = memo(({
   );
 });
 
+// 检查是否需要更新的函数
+// const shouldUpdate = () => {
+//   const now = Date.now();
+//   if (now - lastGlobalUpdate >= RENDER_INTERVAL) {
+//     lastGlobalUpdate = now;
+//     return true;
+//   }
+//   return false;
+// };
+
 const AssetsList = memo(({
   assets, 
   showNetworkColumn = false, 
@@ -265,35 +279,23 @@ const AssetsList = memo(({
 }: AssetListProps) => {
   const [showExchangeDialog, setShowExchangeDialog] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
-  const [updateCounter, setUpdateCounter] = useState(0);
-
-  // 确保组件初次加载时渲染
-  useEffect(() => {
-    // 重置最后更新时间，确保初次渲染
-    lastGlobalUpdate = Date.now() - RENDER_INTERVAL;
-    setUpdateCounter(prev => prev + 1);
-
-    const timer = setInterval(() => {
-      if (shouldUpdate()) {
-        setUpdateCounter(prev => prev + 1);
-      }
-    }, RENDER_INTERVAL);
-
-    return () => clearInterval(timer);
-  }, [updateCounter]); // 空依赖数组，因为我们只需要在组件挂载时设置定时器
- 
-    // const timer = setInterval(() => {
-    //   if (shouldUpdate()) {
-    //     setUpdateCounter(prev => prev + 1);
-    //   }
-    // }, RENDER_INTERVAL);
+  // const [updateCounter, setUpdateCounter] = useState(0);     //updateCounter
   
-    // const timer = setInterval(() => {
-    //   if (shouldUpdate()) {
-    //     setUpdateCounter(prev => prev + 1);
-    //   }
-    // }, RENDER_INTERVAL);
+  // 确保组件初次加载时渲染
+  
+  // useEffect(() => {
+  //   // 重置最后更新时间，确保初次渲染
+  //   lastGlobalUpdate = Date.now() - RENDER_INTERVAL;
+  //   setUpdateCounter(prev => prev + 1);
 
+  //   const timer = setInterval(() => {
+  //     if (shouldUpdate()) {
+  //       setUpdateCounter(prev => prev + 1);
+  //     }
+  //   }, RENDER_INTERVAL);
+
+  //   return () => clearInterval(timer);
+  // }, []); // 空依赖数组，因为我们只需要在组件挂载时设置定时器
 
   const handleExchangeButtonClick = useCallback((asset: CryptoAsset) => {
     try {
@@ -313,7 +315,7 @@ const AssetsList = memo(({
     }
   }, []);
 
-  // 使用useMemo缓存表格内容，添加严格的依赖检查
+  // 使用useMemo缓存表格内容，添加updateCounter作为依赖
   const tableContent = useMemo(() => {
     if (isLoading) {
       return <LoadingSpinner />;
@@ -323,9 +325,10 @@ const AssetsList = memo(({
         assets={assets}
         showNetworkColumn={showNetworkColumn}
         onExchange={handleExchangeButtonClick}
+        //key={updateCounter} // 
       />
     );
-  }, [assets, showNetworkColumn, handleExchangeButtonClick, isLoading]);
+  }, [assets, showNetworkColumn, isLoading]);   ////eslint-disable-next-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -338,7 +341,10 @@ const AssetsList = memo(({
     </>
   );
 }, (prevProps, nextProps) => {
-  // 添加严格的props比较
+  // 只在需要更新时进行完整的比较
+  // if (!shouldUpdate()) {
+  //   return true;
+  // }
   return prevProps.isLoading === nextProps.isLoading &&
          prevProps.showNetworkColumn === nextProps.showNetworkColumn &&
          areAssetsEqual(prevProps.assets, nextProps.assets);
