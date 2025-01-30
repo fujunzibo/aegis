@@ -10,9 +10,71 @@ import Web3 from 'web3';
 
 // ERC20代币的基本ABI
 const ERC20_ABI = [
-  'function approve(address spender, uint256 amount) public returns (bool)',
-  'function allowance(address owner, address spender) public view returns (uint256)',
-  'function balanceOf(address account) public view returns (uint256)'
+  {
+    "constant": true,
+    "inputs": [
+      {
+        "name": "owner",
+        "type": "address"
+      },
+      {
+        "name": "spender",
+        "type": "address"
+      }
+    ],
+    "name": "allowance",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "payable": false,
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "constant": false,
+    "inputs": [
+      {
+        "name": "spender",
+        "type": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256"
+      }
+    ],
+    "name": "approve",
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "payable": false,
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "constant": true,
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address"
+      }
+    ],
+    "name": "balanceOf",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "payable": false,
+    "stateMutability": "view",
+    "type": "function"
+  }
 ];
 
 // DEX Router的完整ABI
@@ -471,7 +533,7 @@ export class DirectDexService implements IDexService {
       else if (tokenOut.address === 'native') {
 
         // 首先需要批准路由合约使用代币
-        const tokenContract = new web3.eth.Contract(JSON.parse(JSON.stringify(ERC20_ABI)), tokenIn.address);
+        const tokenContract = new web3.eth.Contract(ERC20_ABI, tokenIn.address);
         const allowance = await tokenContract.methods.allowance(account.address, dexConfig.router).call();
         
         if (allowance !== undefined && allowance !== null) {
@@ -542,7 +604,7 @@ export class DirectDexService implements IDexService {
       // 如果都是ERC20代币
       else {
         // 首先需要批准路由合约使用代币
-        const tokenContract = new web3.eth.Contract(JSON.parse(JSON.stringify(ERC20_ABI)), tokenIn.address);
+        const tokenContract = new web3.eth.Contract(ERC20_ABI, tokenIn.address);
         const allowance = await tokenContract.methods.allowance(account.address, dexConfig.router).call();
         if (allowance !== undefined && allowance !== null) {
           if (BigInt(allowance.toString()) < BigInt(amountIn)) {

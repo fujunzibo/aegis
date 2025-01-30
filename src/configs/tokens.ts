@@ -15,7 +15,7 @@ export const TOKENS: TokenConfigs = {
   ETH_ETHEREUM: {
     symbol: 'ETH',
     name: 'Ethereum',
-    address: 'native',
+    address: '0x0000000000000000000000000000000000000000',
     decimals: 18,
     network: 'ETHEREUM'
   },
@@ -232,7 +232,7 @@ export const TOKENS: TokenConfigs = {
     decimals: 18,
     network: 'AVALANCHE'
   },
-  
+
   // Base Tokens
   ETH_BASE: {
     symbol: 'ETH',
@@ -273,7 +273,7 @@ export const TOKENS: TokenConfigs = {
   },
   USDB_BLAST: {
     symbol: 'USDB',
-    name: 'USDB',
+    name: 'USDB Token',
     address: '0x4200000000000000000000000000000000000022',
     decimals: 18,
     network: 'BLAST'
