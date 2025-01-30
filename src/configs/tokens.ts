@@ -105,7 +105,7 @@ export const TOKENS: TokenConfigs = {
   ETH_ARBITRUM: {
     symbol: 'ETH',
     name: 'Ethereum',
-    address: '0x0000000000000000000000000000000000000000',
+    address: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
     decimals: 18,
     network: 'ARBITRUM'
   },

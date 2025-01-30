@@ -249,18 +249,18 @@ export class DirectDexService implements IDexService {
     try {
       const gasPrice = await web3.eth.getGasPrice();
       
-      // 基础gas估算值（进一步降低）
-      let estimatedGas = 90000; // 默认值
+      // 基础gas估算值（提高以确保交易成功）
+      let estimatedGas = 250000; // 提高默认值
 
       // 根据交易金额更精细地调整gas估算
       if (amount) {
         const amountNum = parseFloat(amount);
         if (amountNum <= 2) {  // 2美元以下的极小额交易
-          estimatedGas = 65000;
+          estimatedGas = 150000;
         } else if (amountNum <= 5) {  // 5美元以下的小额交易
-          estimatedGas = 75000;
+          estimatedGas = 180000;
         } else if (amountNum <= 20) {  // 20美元以下的交易
-          estimatedGas = 85000;
+          estimatedGas = 200000;
         }
       }
 
@@ -402,7 +402,7 @@ export class DirectDexService implements IDexService {
 
       // 准备交易参数
       const deadline = Math.floor(Date.now() / 1000) + 60 * 20; // 20分钟后过期
-      // 根据网络获取正确的WETH/WAVAX地址
+      // 根据网络获取正确的WETH/WAVAX地址，并确保地址有效
       const WRAPPED_ADDRESSES: { [key: string]: string } = {
         ETHEREUM: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
         ARBITRUM: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
@@ -413,6 +413,11 @@ export class DirectDexService implements IDexService {
         MANTA: '0x0Dc808adcE2099A9F62AA87D9670745AbA741746',
         AVALANCHE: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7'
       };
+
+      // 验证网络支持
+      if (!WRAPPED_ADDRESSES[network]) {
+        throw new Error(`不支持的网络: ${network}`);
+      }
       const WRAPPED_ADDRESS = WRAPPED_ADDRESSES[network] || WRAPPED_ADDRESSES.ETHEREUM;
       // 构建交易路径
       let path: string[];
@@ -427,9 +432,15 @@ export class DirectDexService implements IDexService {
         path = [tokenIn.address, tokenOut.address];
       }
 
-      // 验证路径中的地址
-      if (!path.every(address => Web3.utils.isAddress(address))) {
-        throw new Error('无效的交易路径地址');
+      // 验证路径中的地址并确保合约存在
+      for (const address of path) {
+        if (!Web3.utils.isAddress(address)) {
+          throw new Error(`无效的地址格式: ${address}`);
+        }
+        const code = await web3.eth.getCode(address);
+        if (code === '0x' || code === '0x0') {
+          throw new Error(`地址 ${address} 不是有效的合约`);
+        }
       }
       const amountIn = web3.utils.toWei(amount, 'ether');
 
@@ -439,11 +450,11 @@ export class DirectDexService implements IDexService {
 
       let tx;
 
-      // 获取动态gas限制（与estimateGasFee保持一致）
+      // 获取动态gas限制（提高限制以确保交易成功）
       const gasLimits = {
-        APPROVE: '45000',      // 降低approve操作的gas限制
-        SWAP_NATIVE: '90000',  // 降低原生代币swap的gas限制
-        SWAP_ERC20: '90000'    // 降低ERC20代币swap的gas限制
+        APPROVE: '100000',     // 提高approve操作的gas限制
+        SWAP_NATIVE: '250000', // 提高原生代币swap的gas限制
+        SWAP_ERC20: '250000'   // 提高ERC20代币swap的gas限制
       };
 
       // 根据交易金额更精细地调整gas限制
@@ -463,22 +474,31 @@ export class DirectDexService implements IDexService {
       // 如果是原生代币交易（如ETH/AVAX）
       if (tokenIn.address === 'native') {
         try {
+          // 验证输出代币地址
+          if (!Web3.utils.isAddress(tokenOut.address)) {
+            throw new Error(`无效的输出代币地址: ${tokenOut.address}`);
+          }
 
+          // 确保有足够的原生代币余额
+          const balance = await web3.eth.getBalance(account.address);
+          if (BigInt(balance) < BigInt(amountIn)) {
+            throw new Error(`原生代币余额不足: 需要 ${web3.utils.fromWei(amountIn, 'ether')} ${tokenIn.symbol}`);
+          }
 
-          // 准备交易参数
+          // 准备交易参数，增加gas限制
           const txParams = {
             from: account.address,
             value: amountIn,
-            gas: baseGasLimit // 使用基础gas限制
+            gas: '300000' // 提高原生代币交易的gas限制
           };
 
-          // 检查网络是否支持EIP-1559
+          // 检查网络是否支持EIP-1559并优化gas设置
           const block = await web3.eth.getBlock('latest');
           if (block && 'baseFeePerGas' in block) {
-            // 网络支持EIP-1559，使用maxFeePerGas和maxPriorityFeePerGas
+            // 网络支持EIP-1559，使用更高的maxFeePerGas和maxPriorityFeePerGas
             const baseFee = BigInt(block.baseFeePerGas || '0');
-            const maxBaseFee = baseFee * BigInt(15) / BigInt(10); // 基础费用的1.5倍
-            const maxPriorityFee = BigInt(web3.utils.toWei('2', 'gwei')); // 固定2 Gwei的优先费用
+            const maxBaseFee = baseFee * BigInt(2); // 提高到基础费用的2倍
+            const maxPriorityFee = BigInt(web3.utils.toWei('3', 'gwei')); // 提高到3 Gwei的优先费用
             
             Object.assign(txParams, {
               maxFeePerGas: web3.utils.toHex((maxBaseFee + maxPriorityFee).toString()),
@@ -493,10 +513,14 @@ export class DirectDexService implements IDexService {
             });
           }
 
-          // 根据DEX类型选择正确的交易方法
+          // 根据DEX类型选择正确的交易方法并验证方法存在
           const methodName = dexType === 'traderjoe_v2' ? 'swapAVAXForExactTokens' : 
                            dexType === 'quickswap_v3' ? 'swapExactMATICForTokens' : 
                            'swapExactETHForTokens';
+
+          if (!router.methods[methodName]) {
+            throw new Error(`不支持的DEX方法: ${methodName}`);
+          }
 
           // 估算gas用量
           try {
