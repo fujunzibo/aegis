@@ -74,8 +74,7 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
   const formattedBalance = useMemo(() => formatBalance(asset.balance), [asset.balance]);
   const formattedPrice = useMemo(() => formatPrice(asset.price), [asset.price]);
   const formattedValue = useMemo(() => formatValue(asset.value), [asset.value]);
-  // const formattedPrice = asset.price;
-  // const formattedValue = asset.value;
+
 
   
   // 使用useCallback缓存点击处理函数
@@ -266,6 +265,35 @@ const AssetsList = memo(({
 }: AssetListProps) => {
   const [showExchangeDialog, setShowExchangeDialog] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
+  const [updateCounter, setUpdateCounter] = useState(0);
+
+  // 确保组件初次加载时渲染
+  useEffect(() => {
+    // 重置最后更新时间，确保初次渲染
+    lastGlobalUpdate = Date.now() - RENDER_INTERVAL;
+    setUpdateCounter(prev => prev + 1);
+
+    const timer = setInterval(() => {
+      if (shouldUpdate()) {
+        setUpdateCounter(prev => prev + 1);
+      }
+    }, RENDER_INTERVAL);
+
+    return () => clearInterval(timer);
+  }, [updateCounter]); // 空依赖数组，因为我们只需要在组件挂载时设置定时器
+ 
+    // const timer = setInterval(() => {
+    //   if (shouldUpdate()) {
+    //     setUpdateCounter(prev => prev + 1);
+    //   }
+    // }, RENDER_INTERVAL);
+  
+    // const timer = setInterval(() => {
+    //   if (shouldUpdate()) {
+    //     setUpdateCounter(prev => prev + 1);
+    //   }
+    // }, RENDER_INTERVAL);
+
 
   const handleExchangeButtonClick = useCallback((asset: CryptoAsset) => {
     try {
