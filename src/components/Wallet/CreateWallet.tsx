@@ -21,10 +21,14 @@ const CreateWallet: React.FC<CreateWalletProps> = ({ onSuccess }) => {
     setIsLoading(true);
 
     try {
-      const wallet = await createWallet(username!, walletName);
+      await createWallet(username!, walletName);
       onSuccess();
-    } catch (err: any) {
-      setError(err.message || t('errors.walletNameTaken'));
+    } catch (err: unknown) {
+      if (err instanceof Error) {
+        setError(err.message || t('errors.walletNameTaken'));
+      } else {
+        setError(t('errors.unknownError'));
+      }
     } finally {
       setIsLoading(false);
     }

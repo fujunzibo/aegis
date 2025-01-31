@@ -36,17 +36,17 @@ interface WebSocketKlineData {
   };
 }
 
-interface BINANCEData {
-  id: string;
-  symbol: string;
-  name: string;
-  image: string;
-  current_price: number;
-  price_change_percentage_24h: number;
-  price_change_percentage_7d_in_currency?: number;
-  total_volume: number;
-  market_cap: number;
-}
+// interface BINANCEData {
+//   id: string;
+//   symbol: string;
+//   name: string;
+//   image: string;
+//   current_price: number;
+//   price_change_percentage_24h: number;
+//   price_change_percentage_7d_in_currency?: number;
+//   total_volume: number;
+//   market_cap: number;
+// }
 
 interface KlineData {
   0: number;    // Open time
@@ -356,41 +356,49 @@ export const getCryptoList = async (page = 1, perPage = 100): Promise<CryptoAsse
       id: string;
       symbol: string;
       name: string;
-      // Add other properties as needed
+      image: string;
+      current_price: number;
+      price_change_percentage_24h: number;
+      price_change_percentage_7d_in_currency?: number;
+      total_volume: number;
+      market_cap: number;
     }
     const geckoData: GeckoData[] | null = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null))  ?? null;
     if (!geckoData) {
-      console.log('Falling back to mock data due to timeout or error');
-      return mockData.assets;
+    console.log('Falling back to mock data due to timeout or error');
+    return mockData.assets;
     }
+
+    // Add a type assertion here
+    const geckoDataArray = geckoData as GeckoData[];
 
     const batchSize = 5;
     const cryptoList: CryptoAsset[] = [];
-    
-    for (let i = 0; i < geckoData.length; i += batchSize) {
-      const batch = geckoData.slice(i, i + batchSize);
-      const batchResults = await Promise.all(
-        batch.map(async (coin: BINANCEData) => {
-          const symbol = coin.symbol.toUpperCase();
-          
-          const [realtimePrice, data24h] = await Promise.all([
-            getRealtimePrice(symbol),
-            get24hData(symbol)
-          ]);
 
-          return {
-            id: coin.id,
-            symbol,
-            name: coin.name,
-            icon: coin.image,
-            price: realtimePrice || coin.current_price.toString(),
-            change24h: data24h?.change24h || coin.price_change_percentage_24h?.toFixed(2) || '0',
-            change7d: coin.price_change_percentage_7d_in_currency?.toFixed(2) || '0',
-            volume: data24h?.volume || coin.total_volume?.toString() || '0',
-            marketCap: coin.market_cap?.toString() || '0',
-          };
-        })
-      );
+    for (let i = 0; i < geckoDataArray.length; i += batchSize) {
+    const batch = geckoDataArray.slice(i, i + batchSize);
+    const batchResults = await Promise.all(
+    batch.map(async (coin: GeckoData) => {
+    const symbol = coin.symbol.toUpperCase();
+    // ...     
+    const [realtimePrice, data24h] = await Promise.all([
+      getRealtimePrice(symbol),
+      get24hData(symbol)
+    ]);
+
+        return {
+          id: coin.id,
+          symbol,
+          name: coin.name,
+          icon: coin.image,
+          price: realtimePrice || coin.current_price.toString(),
+          change24h: data24h?.change24h || coin.price_change_percentage_24h?.toFixed(2) || '0',
+          change7d: coin.price_change_percentage_7d_in_currency?.toFixed(2) || '0',
+          volume: data24h?.volume || coin.total_volume?.toString() || '0',
+          marketCap: coin.market_cap?.toString() || '0',
+        };
+      })
+    );
       
       cryptoList.push(...batchResults);
     }

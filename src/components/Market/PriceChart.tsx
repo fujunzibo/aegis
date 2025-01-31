@@ -95,7 +95,12 @@ const calculatePriceAxisConfig = (prices: number[]) => {
 const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
   const [data, setData] = useState<PriceData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [priceAxisConfig, setPriceAxisConfig] = useState({
+  const [priceAxisConfig, setPriceAxisConfig] = useState<{
+    min: number | undefined;
+    max: number | undefined;
+    stepSize: number | undefined;
+    precision: number;
+  }>({
     min: undefined,
     max: undefined,
     stepSize: undefined,
@@ -107,14 +112,14 @@ const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
       setIsLoading(true);
       try {
         const klineData = await getCryptoKlines(symbol, interval);
-        const processedData = klineData.map(item => ({
+        const processedData = klineData.map((item: { time: number; close: number }) => ({
           timestamp: item.time,
           price: item.close
         }));
         setData(processedData);
 
         // 计算价格轴配置
-        const prices = processedData.map(d => d.price);
+        const prices = processedData.map((d: { price: number }) => d.price);
         setPriceAxisConfig(calculatePriceAxisConfig(prices));
       } catch (error) {
         console.error('Error fetching price data:', error);
@@ -168,10 +173,8 @@ const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
         max: priceAxisConfig.max,
         ticks: {
           stepSize: priceAxisConfig.stepSize,
-          callback: function(value: any) {
-            return '$' + parseFloat(value).toFixed(priceAxisConfig.precision).toLocaleString();
-          },
-        },
+          callback: (tickValue: string | number) => '$' + (tickValue as number).toFixed(priceAxisConfig.precision).toLocaleString(),
+        }
       },
     },
     interaction: {

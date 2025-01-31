@@ -1,7 +1,7 @@
 import { Token } from '../../types/token';
 import { IDexService, SwapQuote, SwapParams, QuoteParams, DexPool, DexInfo } from './IDexService';
 import { getRealtimePrice } from '../../api/market';
-import { DEX_CONFIGS, UNISWAP_V3_CONSTANTS } from '../../utils/constants';
+import { DEX_CONFIGS, UNISWAP_V3_CONSTANTS, NETWORKS } from '../../utils/constants';
 import { getWeb3Instance } from '../../services/walletService';
 //import  store  from 'redux';
 import { store } from '../../store';
@@ -432,14 +432,24 @@ export class DirectDexService implements IDexService {
         path = [tokenIn.address, tokenOut.address];
       }
 
-      // 验证路径中的地址并确保合约存在
+      // 验证路径中的地址
       for (const address of path) {
         if (!Web3.utils.isAddress(address)) {
           throw new Error(`无效的地址格式: ${address}`);
         }
-        const code = await web3.eth.getCode(address);
-        if (code === '0x' || code === '0x0') {
-          throw new Error(`地址 ${address} 不是有效的合约`);
+        
+        // 跳过已知的 wrapped token 地址验证
+        const isWrappedToken = Object.values(WRAPPED_ADDRESSES).includes(address);
+        if (!isWrappedToken) {
+          try {
+            const code = await web3.eth.getCode(address);
+            if (code === '0x' || code === '0x0') {
+              console.warn(`警告: 地址 ${address} 可能不是合约地址`);
+            }
+          } catch (error) {
+            console.warn(`获取合约代码失败: ${error}`);
+            // 继续执行，不中断交易
+          }
         }
       }
       const amountIn = web3.utils.toWei(amount, 'ether');
@@ -466,6 +476,23 @@ export class DirectDexService implements IDexService {
         baseGasLimit = '75000';
       } else if (amountNum <= 20) {  // 20美元以下的交易
         baseGasLimit = '85000';
+      }
+
+      // 验证当前网络连接
+      try {
+        const currentChainId = await web3.eth.getChainId();
+        const networkConfig = NETWORKS[network as keyof typeof NETWORKS];
+        if (!networkConfig) {
+          throw new Error(`未找到网络配置: ${network}`);
+        }
+        const currentChainIdNumber = Number(currentChainId);
+        if (currentChainIdNumber !== networkConfig.chainId) {
+          throw new Error(`网络不匹配: 期望 ${network} (ChainId: ${networkConfig.chainId}), 当前 ChainId: ${currentChainIdNumber}`);
+        }
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : '未知错误';
+        console.error('网络验证失败:', errorMessage);
+        throw new Error(`网络连接验证失败: ${errorMessage}`);
       }
 
       // 根据DEX类型选择不同的处理逻辑
