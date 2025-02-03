@@ -75,7 +75,7 @@ export const TOKENS: TokenConfigs = {
   MATIC_POLYGON: {
     symbol: 'MATIC',
     name: 'Polygon',
-    address: 'native',
+    address: '0x0000000000000000000000000000000000001010',
     decimals: 18,
     network: 'POLYGON'
   },

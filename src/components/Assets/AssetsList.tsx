@@ -76,8 +76,8 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
   
   // 使用useMemo缓存格式化后的值，并添加防抖动处理
   const formattedBalance = useMemo(() => formatBalance(asset.balance), [asset.balance]);
-  const formattedPrice = useMemo(() => formatPrice(asset.price), [asset.price]);
-  const formattedValue = useMemo(() => formatValue(asset.value), [asset.value]);
+  const formattedPrice = useMemo(() => formatPrice(asset.price), [asset.price]);   //asset.price
+  const formattedValue = useMemo(() => formatValue(asset.value), [asset.value]);   //asset.value
 
 
   
@@ -328,7 +328,7 @@ const AssetsList = memo(({
         //key={updateCounter} // 
       />
     );
-  }, [assets, showNetworkColumn, isLoading]);   ////eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ assets, showNetworkColumn, isLoading, handleExchangeButtonClick]);   //assets////eslint-disable-next-line react-hooks/exhaustive-deps
 
   return (
     <>

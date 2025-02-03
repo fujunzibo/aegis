@@ -3,7 +3,7 @@ import express from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import fs from 'fs';
-import { UserData } from '../types/auth';
+//import { UserData } from '../types/auth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,7 +44,19 @@ function readUsers() {
   }
 }
 
-function writeUsers(users: any) {
+interface User {
+  username: string;
+  password: string;
+  wallets: Wallet[];
+}
+
+interface Wallet {
+  name: string;
+  address: string;
+  privateKey: string;
+}
+
+function writeUsers(users: User) {
   try {
     fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
   } catch (error) {
@@ -65,7 +77,7 @@ const app = express();
 app.use(express.json());
 
 // 记录请求的中间件
-app.use((req, res, next) => {
+app.use((req, _, next) => {
   console.log(`${new Date().toISOString()} - ${req.method} ${req.path}`);
   next();
 });
@@ -156,7 +168,7 @@ app.post('/api/wallets/:username', (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    if (user.wallets.some(w => w.name === wallet.name)) {
+    if (user.wallets.some((w: Wallet) => w.name === wallet.name)) {
       console.log('Wallet name already exists:', wallet.name);
       return res.status(400).json({ error: 'Wallet name already exists' });
     }

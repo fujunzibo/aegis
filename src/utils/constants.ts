@@ -174,7 +174,7 @@ export const TOKENS = {
   // Polygon tokens
   MATIC_POLYGON: {
     symbol: 'MATIC',
-    address: 'native',
+    address: '0x0000000000000000000000000000000000001010',
     network: 'POLYGON',
     decimals: 18
   },

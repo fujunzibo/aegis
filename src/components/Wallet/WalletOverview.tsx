@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSelector } from 'react-redux';
+import { useDispatch,useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import WalletList from './WalletList';
 import AssetsList from '../Assets/AssetsList';
@@ -8,6 +8,9 @@ import { getCryptoList, addPriceUpdateCallback, removePriceUpdateCallback } from
 import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets } from '../../services/walletService';
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
 import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
+import { logout } from '../../store/slices/userSlice';
+//import LoginForm from '../Auth/LoginForm';
+//import { login } from '../../api/auth';
 
 interface CryptoAsset {
   symbol: string;
@@ -59,7 +62,7 @@ const WalletOverview: React.FC = () => {
       return cached;
     }
     return null;
-  }, [priceCache]);
+  }, []);     //priceCache
 
   // WebSocket价格更新回调
   const updatePrices = useCallback((data: PriceUpdateData[]) => {
@@ -128,7 +131,7 @@ const WalletOverview: React.FC = () => {
   }, [selectedWallet]);
 
   // 初始化钱包余额更新
-  useEffect(() => {
+ useEffect(() => {
     let intervalId: NodeJS.Timeout;
     
     const initializeBalances = async () => {
@@ -164,7 +167,7 @@ const WalletOverview: React.FC = () => {
   }, [selectedWallet, selectedNetwork]);
 
   // 初始化资产列表
-  useEffect(() => {
+ useEffect(() => {
     const fetchAssets = async () => {
       if (selectedNetwork && selectedWallet) {
         setIsLoading(true);
@@ -206,39 +209,40 @@ const WalletOverview: React.FC = () => {
           setAssets(filteredAssets);
         } catch (error) {
           console.error('获取资产失败:', error);
-          // 市场数据获取失败时，仍然显示资产，但使用用户资产中的基本信息
-          const fallbackAssets = userAssets
-            .filter(userAsset => selectedNetwork === ALL_NETWORKS_ID || userAsset.network === selectedNetwork)
-            .map(userAsset => {
-              const normalizedSymbol = userAsset.symbol.toUpperCase();
-              const cachedPrice = getPriceFromCache(normalizedSymbol);
+          ////市场数据获取失败时，仍然显示资产，但使用用户资产中的基本信息
+          // const fallbackAssets = userAssets
+          //   .filter(userAsset => selectedNetwork === ALL_NETWORKS_ID || userAsset.network === selectedNetwork)
+          //   .map(userAsset => {
+          //     const normalizedSymbol = userAsset.symbol.toUpperCase();
+          //     const cachedPrice = getPriceFromCache(normalizedSymbol);
               
-              const price = cachedPrice ? cachedPrice.price : '0';
-              const change24h = cachedPrice ? cachedPrice.change24h : '0';
-              const value = (parseFloat(userAsset.balance || '0') * parseFloat(price)).toFixed(2);
+          //     const price = cachedPrice ? cachedPrice.price : '0';
+          //     const change24h = cachedPrice ? cachedPrice.change24h : '0';
+          //     const value = (parseFloat(userAsset.balance || '0') * parseFloat(price)).toFixed(2);
 
-              return {
-                symbol: normalizedSymbol,
-                name: userAsset.name,
-                balance: userAsset.balance || '0',
-                price: price,
-                value: value,
-                change24h: change24h,
-                icon: userAsset.icon || '', // 使用用户资产中的图标
-                network: userAsset.network?.toUpperCase()
-              };
-            });
-          setAssets(fallbackAssets);
+          //     return {
+          //       symbol: normalizedSymbol,
+          //       name: userAsset.name,
+          //       balance: userAsset.balance || '0',
+          //       price: price,
+          //       value: value,
+          //       change24h: change24h,
+          //       icon: userAsset.icon || '', // 使用用户资产中的图标
+          //       network: userAsset.network?.toUpperCase()
+          //     };
+          //   });
+          // setAssets(fallbackAssets);
         } finally {
           setIsLoading(false);
         }
       } else {
-        setIsLoading(false);
+       setIsLoading(false);
       }
     };
 
     fetchAssets();
-  }, [userAssets, selectedNetwork, selectedWallet, getPriceFromCache]);
+    
+  }, [ userAssets, selectedNetwork, selectedWallet, getPriceFromCache  ]);  //userAssets, selectedNetwork, selectedWallet, getPriceFromCache
 
   // WebSocket订阅价格更新
   useEffect(() => {
@@ -251,19 +255,30 @@ const WalletOverview: React.FC = () => {
       (sum, asset) => sum + parseFloat(asset.value || '0'),
       0
     );
-  }, [assets]);
+  }, [assets]);   //assets
 
   const selectedNetworkInfo = selectedNetwork === ALL_NETWORKS_ID 
     ? null 
     : SUPPORTED_NETWORKS.find(n => n.id === selectedNetwork);
 
-  if (!selectedWallet) {
-    return (
-      <div className="text-center p-6">
-        <p className="text-gray-600">{t('wallet.noWalletSelected')}</p>
-      </div>
-    );
-  }
+    const dispatch = useDispatch();
+    if (!selectedWallet) {
+      dispatch(logout());
+
+
+      // return (
+
+      //   <div>
+      //     <LoginForm 
+      //       // onSubmit={(username, password) => {
+      //       //   // 处理登录逻辑，例如发起 API 请求
+      //       //   console.log('Login credentials:', username, password);
+      //       //   // 可以在这里调用登录 API 并更新 selectedWallet 状态
+      //       // }}
+      //     />
+      //   </div>
+      // );
+    }
 
   if (isLoading && assets.length === 0) {
     return (
