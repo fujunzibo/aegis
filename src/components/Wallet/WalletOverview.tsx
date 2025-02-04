@@ -45,6 +45,7 @@ const WalletOverview: React.FC = () => {
   const userAssets = useSelector((state: RootState) => state.user.assets);
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
   const [priceCache, setPriceCache] = useState<Map<string, PriceCacheEntry>>(new Map());
+ // const [updateCounter, setUpdateCounter] = useState(0);
 
   // 更新价格缓存的函数
   const updatePriceCache = useCallback((symbol: string, price: string, change24h: string = '0') => {
@@ -55,6 +56,15 @@ const WalletOverview: React.FC = () => {
     }));
   }, []);
 
+  // const [cachedPriceCache, setCachedPriceCache] = useState(priceCache);
+  // const cachedPriceCache = parseFloat(cachedPriceCache.get('symbol')?.price);
+
+  // useEffect(() => {
+  //   if (Math.abs((cachedPriceCache - priceCache) / cachedPriceCache) > 0.05) {
+  //     setCachedPriceCache(cachedPriceCache);
+  //   }
+  // }, [priceCache]);
+
   // 从缓存获取价格
   const getPriceFromCache = useCallback((symbol: string): PriceCacheEntry | null => {
     const cached = priceCache.get(symbol);
@@ -62,22 +72,35 @@ const WalletOverview: React.FC = () => {
       return cached;
     }
     return null;
-  }, []);     //priceCache
+  },[ priceCache ]);     //priceCache
 
   // WebSocket价格更新回调
   const updatePrices = useCallback((data: PriceUpdateData[]) => {
     const updates = new Map<string, { price: string; change24h: string }>();
-    
+   
     // 首先收集所有更新
     data.forEach(ticker => {
       const symbol = ticker.s.replace('USDT', '').toUpperCase();
+      const newPrice = parseFloat(ticker.c);
+      
+      // 获取当前缓存的价格
+      const cachedEntry = getPriceFromCache(symbol);
+      const currentPrice = cachedEntry ? parseFloat(cachedEntry.price) : newPrice;
+      
+      // 计算价格变化百分比
+      const priceChange = Math.abs((newPrice - currentPrice) / currentPrice);
+      
       updates.set(symbol, {
         price: ticker.c,
         change24h: ticker.P
       });
-      // 更新价格缓存
-      updatePriceCache(symbol, ticker.c, ticker.P);
+      
+      // 只有当价格变化超过5%时才更新缓存
+      if (priceChange > 0.05) {
+        updatePriceCache(symbol, ticker.c, ticker.P);
+      }
     });
+
     
     // 只有当价格变化超过阈值时才更新资产
     setAssets(prevAssets => {
@@ -100,13 +123,14 @@ const WalletOverview: React.FC = () => {
             value,
             change24h: update.change24h
           };
+ 
         }
         return asset;
       });
       
       return hasSignificantChanges ? newAssets : prevAssets;
     });
-  }, [updatePriceCache]);
+  }, [updatePriceCache, getPriceFromCache]);//updatePriceCache, getPriceFromCache
 
   // 处理网络切换
   const handleNetworkChange = useCallback(async (networkId: string) => {

@@ -279,7 +279,7 @@ const AssetsList = memo(({
 }: AssetListProps) => {
   const [showExchangeDialog, setShowExchangeDialog] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
-  // const [updateCounter, setUpdateCounter] = useState(0);     //updateCounter
+  //const [updateCounter, updateCounter] = useState(0);     //updateCounter
   
   // 确保组件初次加载时渲染
   
