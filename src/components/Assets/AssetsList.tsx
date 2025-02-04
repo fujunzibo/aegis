@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, memo } from 'react';
+import { useState, useEffect, useMemo, useCallback, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent } from '../ui/Dialog';
 import ExchangeForm from '../Exchange/ExchangeForm';
@@ -76,12 +76,10 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
   
   // 使用useMemo缓存格式化后的值，并添加防抖动处理
   const formattedBalance = useMemo(() => formatBalance(asset.balance), [asset.balance]);
-  const formattedPrice = useMemo(() => formatPrice(asset.price), [asset.price]);   //asset.price
-  const formattedValue = useMemo(() => formatValue(asset.value), [asset.value]);   //asset.value
-
-
+  const formattedPrice = useMemo(() => formatPrice(asset.price), [asset.price]);
+  const formattedValue = useMemo(() => formatValue(asset.value), [asset.value]);
   
-  // 使用useCallback缓存点击处理函数
+  // 使用useCallback缓存点击处理函数，并确保稳定的引用
   const handleAssetExchangeClick = useCallback(() => {
     onExchange(asset);
   }, [asset, onExchange]);
@@ -168,7 +166,7 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
   const assetRows = useMemo(() => {
     return assets.map((asset) => (
       <AssetRow
-        key={asset.symbol}   //key={`${asset.symbol}-${index}`} 
+        key={`${asset.symbol}-${asset.network || 'default'}`}
         asset={asset}
         showNetwork={showNetworkColumn}
         onExchange={onExchange}
@@ -279,9 +277,12 @@ const AssetsList = memo(({
 }: AssetListProps) => {
   const [showExchangeDialog, setShowExchangeDialog] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
-  //const [updateCounter, updateCounter] = useState(0);     //updateCounter
   
-  // 确保组件初次加载时渲染
+  // Reset selected asset when assets change (e.g., on wallet/network switch)
+  useEffect(() => {
+    setSelectedAsset(null);
+    setShowExchangeDialog(false);
+  }, [assets]);
   
   // useEffect(() => {
   //   // 重置最后更新时间，确保初次渲染
@@ -315,7 +316,7 @@ const AssetsList = memo(({
     }
   }, []);
 
-  // 使用useMemo缓存表格内容，添加updateCounter作为依赖
+  // 使用useMemo缓存表格内容，确保稳定的依赖项
   const tableContent = useMemo(() => {
     if (isLoading) {
       return <LoadingSpinner />;
@@ -325,10 +326,9 @@ const AssetsList = memo(({
         assets={assets}
         showNetworkColumn={showNetworkColumn}
         onExchange={handleExchangeButtonClick}
-        //key={updateCounter} // 
       />
     );
-  }, [ assets, showNetworkColumn, isLoading, handleExchangeButtonClick]);   //assets////eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assets, showNetworkColumn, isLoading, handleExchangeButtonClick]);
 
   return (
     <>
