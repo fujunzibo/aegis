@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent } from '../ui/Dialog';
 import ExchangeForm from '../Exchange/ExchangeForm';
 import { Asset } from '../../types/auth';
+import { getBatchTokenPrices } from '../../services/price';
+//import { TokenPriceRequest } from '../../types/price';
 
 // 定义更新间隔和最后更新时间
 // const RENDER_INTERVAL = 1 * 60 * 1000; // 1分钟的间隔时间（毫秒）
@@ -24,6 +26,7 @@ interface AssetListProps {
 
 interface AssetRowProps {
   asset: CryptoAsset;
+  price?: string;
   showNetwork: boolean;
   onExchange: (asset: CryptoAsset) => void;
 }
@@ -77,7 +80,7 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
   // 使用useMemo缓存格式化后的值，并添加防抖动处理
   const formattedBalance = useMemo(() => formatBalance(asset.balance), [asset.balance]);
   const formattedPrice = useMemo(() => formatPrice(asset.price), [asset.price]);
-  const formattedValue = useMemo(() => formatValue(asset.value), [asset.value]);
+  const formattedValue = useMemo(() => formatValue((parseFloat(asset.balance) * parseFloat(asset.price)).toString()), [asset.balance, asset.price]);
   
   // 使用useCallback缓存点击处理函数，并确保稳定的引用
   const handleAssetExchangeClick = useCallback(() => {
@@ -161,18 +164,48 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
   onExchange: (asset: CryptoAsset) => void;
 }) => {
   const { t } = useTranslation();
-  
+
+  const [priceData, setPriceData] = useState(new Map());
+
+  useEffect(() => {
+    const fetchPrices = async () => {
+      const priceRequests = assets.map(asset => ({
+        symbol: asset.symbol,
+        network: asset.network ?? 'defaultNetwork' // or some other default value
+      }));
+
+      try {
+        const prices = await getBatchTokenPrices(priceRequests);
+        const newPriceData = new Map();
+
+        assets.forEach(asset => {
+          const price = prices.get(`${asset.symbol}_${asset.network}`)?.toString() || '0';
+          newPriceData.set(`${asset.network}-${asset.symbol}`, price);
+        });
+
+        setPriceData(newPriceData);
+      } catch (error) {
+        console.error('Error updating prices:', error);
+      }
+    };
+
+    fetchPrices();
+    
+  }, [assets]);
   // 使用useMemo缓存资产列表渲染
   const assetRows = useMemo(() => {
-    return assets.map((asset) => (
-      <AssetRow
-        key={`${asset.symbol}-${asset.network || 'default'}`}
-        asset={asset}
-        showNetwork={showNetworkColumn}
-        onExchange={onExchange}
-      />
-    ));
-  }, [assets, showNetworkColumn, onExchange]);
+    return assets.map((asset) => {
+      const updatedAsset = { ...asset, price: priceData.get(`${asset.network}-${asset.symbol}`), value: (parseFloat(asset.balance) * parseFloat(priceData.get(`${asset.network}-${asset.symbol}`) || '0')).toString() };
+      return (
+        <AssetRow
+          key={`${asset.symbol}-${asset.network || 'default'}`}
+          asset={updatedAsset}
+          showNetwork={showNetworkColumn}
+          onExchange={onExchange}
+        />
+      );
+    });
+  }, [assets, priceData, showNetworkColumn, onExchange]);
 
   if (assets.length === 0) {
     return (
@@ -283,21 +316,8 @@ const AssetsList = memo(({
     setSelectedAsset(null);
     setShowExchangeDialog(false);
   }, [assets]);
-  
-  // useEffect(() => {
-  //   // 重置最后更新时间，确保初次渲染
-  //   lastGlobalUpdate = Date.now() - RENDER_INTERVAL;
-  //   setUpdateCounter(prev => prev + 1);
 
-  //   const timer = setInterval(() => {
-  //     if (shouldUpdate()) {
-  //       setUpdateCounter(prev => prev + 1);
-  //     }
-  //   }, RENDER_INTERVAL);
-
-  //   return () => clearInterval(timer);
-  // }, []); // 空依赖数组，因为我们只需要在组件挂载时设置定时器
-
+  // 使用useCallback缓存点击处理函数，并确保稳定的引用
   const handleExchangeButtonClick = useCallback((asset: CryptoAsset) => {
     try {
       const assetForExchange: Asset = {
