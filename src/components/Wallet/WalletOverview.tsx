@@ -4,11 +4,13 @@ import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import WalletList from './WalletList';
 import AssetsList from '../Assets/AssetsList';
-import { getCryptoList, addPriceUpdateCallback, removePriceUpdateCallback } from '../../api/market';
+import { getCryptoList } from '../../api/market';
 import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets } from '../../services/walletService';
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
 import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
 import { logout } from '../../store/slices/userSlice';
+//import { updateAsset } from '../../store/slices/userSlice';
+//import { setAssets } from '../../store/slices/assetsSlice';
 
 interface CryptoAsset {
   symbol: string;
@@ -21,19 +23,19 @@ interface CryptoAsset {
   network?: string;
 }
 
-interface PriceUpdateData {
-  s: string;  // Symbol
-  c: string;  // Current price
-  P: string;  // Price change percentage
-}
+// interface PriceUpdateData {
+//   s: string;  // Symbol
+//   c: string;  // Current price
+//   P: string;  // Price change percentage
+// }
 
-interface PriceCacheEntry {
-  price: string;
-  change24h: string;
-  timestamp: number;
-}
+// interface PriceCacheEntry {
+//   price: string;
+//   change24h: string;
+//   timestamp: number;
+// }
 
-const CACHE_DURATION = 20 * 60 * 1000; // 20分钟缓存时间
+//const CACHE_DURATION = 20 * 60 * 1000; // 20分钟缓存时间
 
 const WalletOverview: React.FC = () => {
   const { t } = useTranslation();
@@ -42,66 +44,66 @@ const WalletOverview: React.FC = () => {
   const [selectedNetwork, setSelectedNetwork] = useState<string>(ALL_NETWORKS_ID);
   const userAssets = useSelector((state: RootState) => state.user.assets);
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
-  const [priceCache, setPriceCache] = useState<Map<string, PriceCacheEntry>>(new Map());
+  // const [priceCache, setPriceCache] = useState<Map<string, PriceCacheEntry>>(new Map());
 
-  // 更新价格缓存的函数
-  const updatePriceCache = useCallback((symbol: string, price: string, change24h: string = '0') => {
-    setPriceCache(prev => new Map(prev).set(symbol, {
-      price,
-      change24h,
-      timestamp: Date.now()
-    }));
-  }, []);
+  // // 更新价格缓存的函数
+  // const updatePriceCache = useCallback((symbol: string, price: string, change24h: string = '0') => {
+  //   setPriceCache(prev => new Map(prev).set(symbol, {
+  //     price,
+  //     change24h,
+  //     timestamp: Date.now()
+  //   }));
+  // }, []);
 
-  // 从缓存获取价格
-  const getPriceFromCache = useCallback((symbol: string): PriceCacheEntry | null => {
-    const cached = priceCache.get(symbol);
-    if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
-      return cached;
-    }
-    return null;
-  }, [priceCache]);
+  // // 从缓存获取价格
+  // const getPriceFromCache = useCallback((symbol: string): PriceCacheEntry | null => {
+  //   const cached = priceCache.get(symbol);
+  //   if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
+  //     return cached;
+  //   }
+  //   return null;
+  // }, [priceCache]);
 
-  // WebSocket价格更新回调
-  const updatePrices = useCallback((data: PriceUpdateData[]) => {
-    const updates = new Map<string, { price: string; change24h: string }>();
+  // // WebSocket价格更新回调
+  // const updatePrices = useCallback((data: PriceUpdateData[]) => {
+  //   const updates = new Map<string, { price: string; change24h: string }>();
    
-    // 收集显著的价格更新
-    data.forEach(ticker => {
-      const symbol = ticker.s.replace('USDT', '').toUpperCase();
-      const newPrice = parseFloat(ticker.c);
-      const cachedEntry = getPriceFromCache(symbol);
-      const currentPrice = cachedEntry ? parseFloat(cachedEntry.price) : newPrice;
-      const priceChange = Math.abs((newPrice - currentPrice) / currentPrice);
+  //   // 收集显著的价格更新
+  //   data.forEach(ticker => {
+  //     const symbol = ticker.s.replace('USDT', '').toUpperCase();
+  //     const newPrice = parseFloat(ticker.c);
+  //     const cachedEntry = getPriceFromCache(symbol);
+  //     const currentPrice = cachedEntry ? parseFloat(cachedEntry.price) : newPrice;
+  //     const priceChange = Math.abs((newPrice - currentPrice) / currentPrice);
       
-      if (priceChange > 0.05) {
-        updates.set(symbol, {
-          price: ticker.c,
-          change24h: ticker.P
-        });
-        updatePriceCache(symbol, ticker.c, ticker.P);
-      }
-    });
+  //     if (priceChange > 0.05) {
+  //       updates.set(symbol, {
+  //         price: ticker.c,
+  //         change24h: ticker.P
+  //       });
+  //       updatePriceCache(symbol, ticker.c, ticker.P);
+  //     }
+  //   });
 
-    // 只在有显著更新时更新资产状态
-    if (updates.size > 0) {
-      setAssets(prevAssets => {
-        const newAssets = prevAssets.map(asset => {
-          const update = updates.get(asset.symbol);
-          if (!update) return asset;
+  //   // 只在有显著更新时更新资产状态
+  //   if (updates.size > 0) {
+  //     setAssets(prevAssets => {
+  //       const newAssets = prevAssets.map(asset => {
+  //         const update = updates.get(asset.symbol);
+  //         if (!update) return asset;
           
-          const value = (parseFloat(asset.balance) * parseFloat(update.price)).toFixed(2);
-          return {
-            ...asset,
-            price: update.price,
-            value,
-            change24h: update.change24h
-          };
-        });
-        return newAssets;
-      });
-    }
-  }, [updatePriceCache, getPriceFromCache]);
+  //         const value = (parseFloat(asset.balance) * parseFloat(update.price)).toFixed(2);
+  //         return {
+  //           ...asset,
+  //           price: update.price,
+  //           value,
+  //           change24h: update.change24h
+  //         };
+  //       });
+  //       return newAssets;
+  //     });
+  //   }
+  // }, [updatePriceCache, getPriceFromCache]);
 
   // 处理网络切换
   const handleNetworkChange = useCallback(async (networkId: string) => {
@@ -185,12 +187,13 @@ const WalletOverview: React.FC = () => {
           .map(userAsset => {
             const normalizedSymbol = userAsset.symbol.toUpperCase();
             const marketInfo = marketData.find(market => market.symbol.toUpperCase() === normalizedSymbol);
+            const price = userAsset.price || '0';
             
             // 尝试从缓存获取价格
-            const cachedPrice = getPriceFromCache(normalizedSymbol);
-            const price = cachedPrice ? cachedPrice.price : '0';
-            const change24h = cachedPrice ? cachedPrice.change24h : '0';
-            const value = (parseFloat(userAsset.balance || '0') * parseFloat(price)).toFixed(2);
+            //const cachedPrice = getPriceFromCache(normalizedSymbol);
+            //const price = cachedPrice ? cachedPrice.price : '0';
+            const change24h = userAsset.change24h || '0'; //cachedPrice ? cachedPrice.change24h : '0';
+            const value = (parseFloat(userAsset.balance || '0') * parseFloat(price || '0')).toFixed(2);
 
             return {
               symbol: normalizedSymbol,
@@ -214,13 +217,13 @@ const WalletOverview: React.FC = () => {
     };
 
     fetchAssets();
-  }, [userAssets, selectedNetwork, selectedWallet, getPriceFromCache]);
+  }, [userAssets, selectedNetwork, selectedWallet]);  //, getPriceFromCache
 
   // WebSocket订阅价格更新
-  useEffect(() => {
-    addPriceUpdateCallback(updatePrices);
-    return () => removePriceUpdateCallback(updatePrices);
-  }, [updatePrices]);
+  // useEffect(() => {
+  //   addPriceUpdateCallback(updatePrices);
+  //   return () => removePriceUpdateCallback(updatePrices);
+  // }, [updatePrices]);
 
   const totalValue = useMemo(() => {
     return assets.reduce((sum, asset) => sum + parseFloat(asset.value || '0'), 0);

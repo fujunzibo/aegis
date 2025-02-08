@@ -4,6 +4,11 @@ import { Dialog, DialogContent } from '../ui/Dialog';
 import ExchangeForm from '../Exchange/ExchangeForm';
 import { Asset } from '../../types/auth';
 import { getBatchTokenPrices } from '../../services/price';
+import { updateAsset } from '../../store/slices/userSlice';
+import {  useDispatch } from 'react-redux';
+//import { RootState } from '../../store';
+
+//import WalletOverview from '../Wallet/WalletOverview';
 //import { TokenPriceRequest } from '../../types/price';
 
 // 定义更新间隔和最后更新时间
@@ -164,7 +169,7 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
   onExchange: (asset: CryptoAsset) => void;
 }) => {
   const { t } = useTranslation();
-
+  const dispatch = useDispatch();
   const [priceData, setPriceData] = useState(new Map());
 
   useEffect(() => {
@@ -195,7 +200,14 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
   // 使用useMemo缓存资产列表渲染
   const assetRows = useMemo(() => {
     return assets.map((asset) => {
-      const updatedAsset = { ...asset, price: priceData.get(`${asset.network}-${asset.symbol}`), value: (parseFloat(asset.balance) * parseFloat(priceData.get(`${asset.network}-${asset.symbol}`) || '0')).toString() };
+      const updatedAsset = { ...asset, 
+        price: priceData.get(`${asset.network}-${asset.symbol}`), 
+        value: (parseFloat(asset.balance) * parseFloat(priceData.get(`${asset.network}-${asset.symbol}`) || '0')).toString(),
+        network: asset.network || 'defaultNetwork',
+        contractAddress: asset.contractAddress || '',
+        decimals: asset.decimals || 18
+      };
+      dispatch(updateAsset(updatedAsset));
       return (
         <AssetRow
           key={`${asset.symbol}-${asset.network || 'default'}`}
@@ -205,6 +217,7 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
         />
       );
     });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assets, priceData, showNetworkColumn, onExchange]);
 
   if (assets.length === 0) {
@@ -292,16 +305,6 @@ const ExchangeDialog = memo(({
     </Dialog>
   );
 });
-
-// 检查是否需要更新的函数
-// const shouldUpdate = () => {
-//   const now = Date.now();
-//   if (now - lastGlobalUpdate >= RENDER_INTERVAL) {
-//     lastGlobalUpdate = now;
-//     return true;
-//   }
-//   return false;
-// };
 
 const AssetsList = memo(({
   assets, 
