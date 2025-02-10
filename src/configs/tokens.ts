@@ -90,14 +90,14 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDT',
     name: 'Tether USD (Polygon)',
     address: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F',
-    decimals: 6,
+    decimals: 18,
     network: 'POLYGON'
   },
   USDC_POLYGON: {
     symbol: 'USDC',
     name: 'USD Coin (Polygon)',
     address: '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174',
-    decimals: 6,
+    decimals: 18,
     network: 'POLYGON'
   },
 
@@ -120,21 +120,21 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDT',
     name: 'Tether USD (Arbitrum)',
     address: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
-    decimals: 6,
+    decimals: 18,
     network: 'ARBITRUM'
   },
   USDC_ARBITRUM: {
     symbol: 'USDC',
     name: 'USD Coin (Arbitrum)',
     address: '0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8',
-    decimals: 6,
+    decimals: 18,
     network: 'ARBITRUM'
   },
   DAI_ARBITRUM: {
     symbol: 'DAI',
     name: 'Dai Stablecoin(Arbitrum)',
     address: '0x6B175474E89094C44Da98b954EedeAC495271d0F',
-    decimals: 6,
+    decimals: 18,
     network: 'ARBITRUM'
   },
 
@@ -164,7 +164,7 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDC',
     name: 'USD Coin (Optimism)',
     address: '0x7F5c764cBc14f9669B88837ca1490cCa17c31607',
-    decimals: 6,
+    decimals: 18,
     network: 'OPTIMISM'
   },
 
@@ -187,14 +187,14 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDT',
     name: 'Tether USD (Avalanche)',
     address: '0xc7198437980c041c805A1EDcbA50c1Ce5db95118',
-    decimals: 6,
+    decimals: 18,
     network: 'AVALANCHE'
   },
   USDC_AVALANCHE: {
     symbol: 'USDC',
     name: 'USD Coin (Avalanche)',
     address: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E',
-    decimals: 6,
+    decimals: 18,
     network: 'AVALANCHE'
   },
   DAI_AVALANCHE: {
@@ -252,7 +252,7 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDC',
     name: 'USD Coin (Base)',
     address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
-    decimals: 6,
+    decimals: 18,
     network: 'BASE'
   },
 
@@ -305,14 +305,14 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDT',
     name: 'Tether USD (Manta)',
     address: '0xf417F5A458eC102B90352F697D6e2Ac3A3d2851f',
-    decimals: 6,
+    decimals: 18,
     network: 'MANTA'
   },
   USDC_MANTA: {
     symbol: 'USDC',
     name: 'USD Coin (Manta)',
     address: '0xb73603C5d87fA094B7314C74ACE2e64D165016fb',
-    decimals: 6,
+    decimals: 18,
     network: 'MANTA'
   }
 };

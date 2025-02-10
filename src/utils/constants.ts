@@ -52,7 +52,7 @@ export const NETWORKS = {
   CELO: {
     name: 'Celo',
     chainId: 42220,
-    rpcUrl: 'https://forno.celo.org',
+    rpcUrl: 'https://1rpc.io/celo',
     explorer: 'https://celoscan.io',
     symbol: 'CELO'
   },

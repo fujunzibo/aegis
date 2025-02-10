@@ -468,7 +468,7 @@ const WalletList: React.FC = () => {
                       onClick={() => copyToClipboard(wallet.address)}
                       className="px-2 py-1 text-xs text-blue-600 hover:text-blue-800"
                     >
-                      复制地址
+                      {/* 复制地址
                     </button>
                     <button
                       onClick={() => {
@@ -476,7 +476,7 @@ const WalletList: React.FC = () => {
                         setShowSend(true);
                       }}
                       className="px-2 py-1 text-xs text-blue-600 hover:text-blue-800"
-                    >
+                    > */}
                       发送资产
                     </button>
                   </div>

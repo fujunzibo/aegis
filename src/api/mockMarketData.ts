@@ -238,6 +238,28 @@ const mockData: MarketData = {
       change7d: '7.5',
       volume: '5000000',
       marketCap: '100000000'
+    },
+    {
+      id: 'celo',
+      symbol: 'CELO',
+      name: 'CELO',
+      icon: '/icons/celo.svg',
+      price: '3000',
+      change24h: '3.1',
+      change7d: '7.5',
+      volume: '5000000',
+      marketCap: '100000000'
+    },
+    {
+      id: 'polygon',
+      symbol: 'POLYGON',
+      name: 'POLYGON',
+      icon: '/icons/polygon.svg',
+      price: '3000',
+      change24h: '3.1',
+      change7d: '7.5',
+      volume: '5000000',
+      marketCap: '100000000'
     }
   ]
 };
