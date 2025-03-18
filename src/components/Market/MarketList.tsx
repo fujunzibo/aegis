@@ -39,7 +39,9 @@ const MarketList: React.FC = () => {
     setCryptoList(prevList => {
       const newList = [...prevList];
       data.forEach(ticker => {
+        
         const symbol = ticker.s.replace('USDT', '');
+
         const cryptoIndex = newList.findIndex(crypto => crypto.symbol === symbol);
         if (cryptoIndex !== -1) {
           newList[cryptoIndex] = {

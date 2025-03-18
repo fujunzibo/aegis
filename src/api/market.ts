@@ -36,17 +36,17 @@ interface WebSocketKlineData {
   };
 }
 
-// interface BINANCEData {
-//   id: string;
-//   symbol: string;
-//   name: string;
-//   image: string;
-//   current_price: number;
-//   price_change_percentage_24h: number;
-//   price_change_percentage_7d_in_currency?: number;
-//   total_volume: number;
-//   market_cap: number;
-// }
+interface BINANCEData {
+  id: string;
+  symbol: string;
+  name: string;
+  image: string;
+  current_price: number;
+  price_change_percentage_24h: number;
+  price_change_percentage_7d_in_currency?: number;
+  total_volume: number;
+  market_cap: number;
+}
 
 interface KlineData {
   0: number;    // Open time
@@ -118,6 +118,7 @@ class WebSocketManager {
     try {
       const subscriptionString = Array.from(this.subscriptions).join('/');
       this.ws = new WebSocket(`${API.BINANCE_WS}/${subscriptionString}`);
+      
 
       this.ws.onopen = () => {
         console.log('WebSocket: Connected successfully');
@@ -340,18 +341,17 @@ const get24hData = async (symbol: string) => {
   }
 };
 
-export const getCryptoList = async (page = 1, perPage = 100): Promise<CryptoAsset[]> => {
+export const getCryptoList = async (page = 1, perPage = 50): Promise<CryptoAsset[]> => {
   try {
+    let allAssets: CryptoAsset[] = [];
+    let hasMore = true;
+
+    while (hasMore) {
     const geckoDataPromise = getCoinGeckoData(page, perPage);
     const timeoutPromise = new Promise<null>((_, reject) => 
       setTimeout(() => reject(new Error('Timeout')), API_TIMEOUT)
     );
 
-    // const geckoData = await Promise.race([geckoDataPromise, timeoutPromise])
-    //   .catch(() => null);
-    //const geckoData = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null)) as any[];
-    // const geckoData: any[] | null = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null));
-    // const geckoData: any[] | null = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null)) ?? null;
     interface GeckoData {
       id: string;
       symbol: string;
@@ -363,16 +363,17 @@ export const getCryptoList = async (page = 1, perPage = 100): Promise<CryptoAsse
       total_volume: number;
       market_cap: number;
     }
-    const geckoData: GeckoData[] | null = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null))  ?? null;
+    const geckoData = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null)) as GeckoData[] | null;
     if (!geckoData) {
-    console.log('Falling back to mock data due to timeout or error');
-    return mockData.assets;
+      console.log('Falling back to mock data due to timeout or error');
+      return mockData.assets;
     }
-
+ 
+    console.log(`Page: ${page}, PerPage: ${perPage}, Data Length: ${geckoData.length}`);
     // Add a type assertion here
     const geckoDataArray = geckoData as GeckoData[];
 
-    const batchSize = 5;
+    const batchSize = 10;
     const cryptoList: CryptoAsset[] = [];
 
     for (let i = 0; i < geckoDataArray.length; i += batchSize) {
@@ -380,7 +381,6 @@ export const getCryptoList = async (page = 1, perPage = 100): Promise<CryptoAsse
     const batchResults = await Promise.all(
     batch.map(async (coin: GeckoData) => {
     const symbol = coin.symbol.toUpperCase();
-    // ...     
     const [realtimePrice, data24h] = await Promise.all([
       getRealtimePrice(symbol),
       get24hData(symbol)
@@ -395,15 +395,20 @@ export const getCryptoList = async (page = 1, perPage = 100): Promise<CryptoAsse
           change24h: data24h?.change24h || coin.price_change_percentage_24h?.toFixed(2) || '0',
           change7d: coin.price_change_percentage_7d_in_currency?.toFixed(2) || '0',
           volume: data24h?.volume || coin.total_volume?.toString() || '0',
-          marketCap: coin.market_cap?.toString() || '0',
-        };
-      })
-    );
-      
-      cryptoList.push(...batchResults);
+          marketCap: coin.market_cap?.toString() || '0'
+            };
+          })
+        );
+
+        cryptoList.push(...batchResults);
+      }
+
+      allAssets = [...allAssets, ...cryptoList];
+      page++;
+      hasMore = geckoDataArray.length === perPage;
     }
 
-    return cryptoList;
+    return allAssets;
   } catch (error) {
     console.error('Error fetching crypto list:', error);
     return mockData.assets;
@@ -506,6 +511,16 @@ const generateMockKlineData = (symbol: string, interval: string) => {
 };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-function getCoinGeckoData(_page: number, _perPage: number) {
-  throw new Error('Function not implemented.');
-}
+const getCoinGeckoData = async (page = 1, perPage = 50): Promise<BINANCEData[] | null> => {
+  try {
+    const response = await fetchWithTimeout(
+      `${API.BINANCE_WS}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${perPage}&page=${page}&sparkline=false&price_change_percentage=24h,7d`
+    );
+    if (!response.ok) throw new Error('Failed to fetch CoinGecko data');
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error('Error fetching from CoinGecko:', error);
+    return null;
+  }
+};
