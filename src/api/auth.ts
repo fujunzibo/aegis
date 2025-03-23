@@ -145,6 +145,33 @@ export const createWallet = async (username: string, walletName: string): Promis
   }
 };
 
+export const changePassword = async (username: string, currentPassword: string, newPassword: string): Promise<void> => {
+  logDebug('Changing password', { username });
+
+  try {
+    const response = await axios.post(`${API_BASE_URL}/api/auth/change-password`, {
+      username,
+      currentPassword,
+      newPassword
+    }, {
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (response.status !== 200) {
+      throw new Error('修改密码失败');
+    }
+  } catch (error: unknown) {
+    const axiosError = error as AxiosError;
+    logDebug('Change password failed', {
+      username,
+      error: axiosError.response?.data || axiosError.message
+    });
+    throw new Error((axiosError.response?.data as { error: string })?.error || '修改密码失败');
+  }
+};
+
 export const importWallet = async (username: string, walletName: string, privateKey: string): Promise<WalletInfo> => {
   logDebug('Importing wallet', { username, walletName });
 

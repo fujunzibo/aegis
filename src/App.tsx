@@ -19,8 +19,10 @@ import WalletOverview from './components/Wallet/WalletOverview';
 import MarketList from './components/Market/MarketList';
 import FiatExchange from './components/Fiat/FiatExchange';
 import WalletAuthModal from './components/Wallet/WalletAuthModal';
+import UserOptionsDialog from './components/Auth/UserOptionsDialog';
 
 function App() {
+  const [showUserOptions, setShowUserOptions] = useState(false);
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -252,7 +254,12 @@ function App() {
             <div className="hidden sm:ml-6 sm:flex sm:items-center space-x-4">
               {user.isAuthenticated ? (
                 <div className="flex items-center space-x-4">
-                  <span className="text-gray-700">{user.username}</span>
+                  <span 
+                    className="text-gray-700 cursor-pointer hover:text-gray-900"
+                    onClick={() => setShowUserOptions(true)}
+                  >
+                    {user.username}
+                  </span>
                   <button
                     onClick={handleLogout}
                     className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
@@ -288,6 +295,10 @@ function App() {
 
       {/* 钱包授权模态框 */}
       <WalletAuthModal />
+      <UserOptionsDialog 
+        isOpen={showUserOptions}
+        onClose={() => setShowUserOptions(false)}
+      />
     </div>
   );
 }
