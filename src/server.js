@@ -343,6 +343,39 @@ app.post('/api/wallets/:username', (req, res) => {
   }
 });
 
+// 修改密码
+app.post('/api/auth/change-password', (req, res) => {
+  console.log('Change password endpoint hit');
+  try {
+    const { username, currentPassword, newPassword } = req.body;
+    console.log('Changing password for user:', username);
+
+    const users = readUsers();
+    const user = users[username];
+
+    if (!user) {
+      console.log('User not found:', username);
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // 验证当前密码
+    if (user.password !== currentPassword) {
+      console.log('Invalid current password for user:', username);
+      return res.status(401).json({ error: 'Invalid current password' });
+    }
+
+    // 更新密码
+    user.password = newPassword;
+    writeUsers(users);
+
+    console.log('Password changed successfully for user:', username);
+    res.json({ message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // 导入已有钱包
 app.post('/api/wallets/:username/import', (req, res) => {
   console.log('Import wallet endpoint hit');
