@@ -337,7 +337,11 @@ export class DirectDexService implements IDexService {
       const gasFeeInfo = await this.estimateGasFee(web3, network, amount);
       const priceImpact = (amountNum / (fromPriceNum * 1000000) * 100).toFixed(2);
 
-      console.log(`使用 ${dexName} 资金池 (${dexConfig.router})`);
+      if ('router' in dexConfig) {
+        console.log(`使用 ${dexName} 资金池 (${'router' in dexConfig ? dexConfig.router : '无路由器信息'})`);
+      } else {
+        console.log(`使用 ${dexName} 资金池 (无路由器信息)`);
+      }
       console.log(`服务费地址: ${serviceFeeAddress}`);
       console.log(`Gas费用: ${gasFeeInfo.amount} ${gasFeeInfo.token}`);
 
@@ -345,7 +349,7 @@ export class DirectDexService implements IDexService {
 
       const dexInfo: DexInfo = {
         name: dexName,
-        router: dexConfig.router,
+        router: 'router' in dexConfig ? dexConfig.router : undefined,
         type: dexConfig.type,
         serviceFeeAddress: serviceFeeAddress,
         serviceFeePercent: serviceFeePercent * 100,
@@ -398,6 +402,9 @@ export class DirectDexService implements IDexService {
       const minAmountOut = BigInt(estimatedAmount) * BigInt(Math.floor((100 - slippageTolerance) * 100)) / BigInt(10000);
 
       // 创建路由合约实例
+      if (!('router' in dexConfig)) {
+        throw new Error(`Router information is missing for the selected DEX configuration.`);
+      }
       const router = new web3.eth.Contract(DEX_ROUTER_ABI, dexConfig.router);
 
       // 准备交易参数
@@ -699,7 +706,7 @@ export class DirectDexService implements IDexService {
       const priceANum = parseFloat(priceA);
       const priceBNum = parseFloat(priceB);
 
-      console.log(`使用 ${dexName} 资金池 (${dexConfig.router})`);
+      console.log(`使用 ${dexName} 资金池 (${'router' in dexConfig ? dexConfig.router : '无路由器信息'})`);
       console.log(`服务费地址: ${serviceFeeAddress}`);
 
       const web3 = await getWeb3Instance(network);
@@ -707,7 +714,7 @@ export class DirectDexService implements IDexService {
 
       const dexInfo: DexInfo = {
         name: dexName,
-        router: dexConfig.router,
+        router: 'router' in dexConfig ? dexConfig.router : undefined,
         type: dexConfig.type,
         serviceFeeAddress: serviceFeeAddress,
         serviceFeePercent: serviceFeePercent * 100,

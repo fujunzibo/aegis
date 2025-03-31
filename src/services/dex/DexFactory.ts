@@ -3,10 +3,10 @@ import { DirectDexService } from './DirectDexService';
 import { ThrusterDexService } from './ThrusterDexService';
 import { TraderJoeDexService } from './TraderJoeDexService';
 import { UniswapV3DexService } from './UniswapV3DexService';
+import { SolanaDexService } from './SolanaDexService';
+import { BTCDexService } from './BTCDexService';
 import { DEX_CONFIGS, NETWORKS } from '../../utils/constants';
 import { ethers } from 'ethers';
-
-
 
 export class DexFactory {
   private static instance: DexFactory;
@@ -56,6 +56,12 @@ export class DexFactory {
       case 'uniswap_v3':
         dexService = new UniswapV3DexService(provider, chainId);
         break;
+      case 'solana_dex':
+        dexService = new SolanaDexService(chainId);
+        break;
+      case 'bitcoin_dex':
+        dexService = new BTCDexService(chainId);
+        break;
       default:
         dexService = DirectDexService.getInstance();
         break;
@@ -64,8 +70,6 @@ export class DexFactory {
     this.dexServices.set(cacheKey, dexService);
     return dexService;
   }
-
-  // 
   
   private getProvider(chainId: number): ethers.JsonRpcProvider {
     // 根据chainId找到对应的网络配置

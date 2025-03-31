@@ -1,6 +1,6 @@
 {
   "test": {
-    "password": "test123",
+    "password": "123",
     "wallets": [
       {
         "name": "Main Wallet",

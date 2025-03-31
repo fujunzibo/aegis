@@ -11,6 +11,45 @@ type TokenConfigs = {
 };
 
 export const TOKENS: TokenConfigs = {
+  // Bitcoin Tokens
+  BTC_BITCOIN: {
+    symbol: 'BTC',
+    name: 'Bitcoin',
+    address: 'native',
+    decimals: 8,
+    network: 'BITCOIN'
+  },
+  
+  // Solana Tokens
+  SOL_SOLANA: {
+    symbol: 'SOL',
+    name: 'Solana',
+    address: 'native',
+    decimals: 9,
+    network: 'SOLANA'
+  },
+  USDC_SOLANA: {
+    symbol: 'USDC',
+    name: 'USD Coin (Solana)',
+    address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    decimals: 6,
+    network: 'SOLANA'
+  },
+  USDT_SOLANA: {
+    symbol: 'USDT',
+    name: 'Tether USD (Solana)',
+    address: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+    decimals: 6,
+    network: 'SOLANA'
+  },
+  WBTC_SOLANA: {
+    symbol: 'WBTC',
+    name: 'Wrapped Bitcoin (Solana)',
+    address: '9n4nbM75f5Ui33ZbPYXn59EwSgE8CGsHtAeTH5YFeJ9E',
+    decimals: 8,
+    network: 'SOLANA'
+  },
+  
   // Ethereum Mainnet Tokens
   ETH_ETHEREUM: {
     symbol: 'ETH',

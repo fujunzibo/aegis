@@ -7,6 +7,20 @@ export const NETWORKS = {
     explorer: 'https://etherscan.io',
     symbol: 'ETH'
   },
+  BITCOIN: {
+    name: 'Bitcoin',
+    chainId: 0, // BTC没有chainId概念，使用0作为占位符
+    rpcUrl: 'https://btc.getblock.io/mainnet/',
+    explorer: 'https://www.blockchain.com/explorer',
+    symbol: 'BTC'
+  },
+  SOLANA: {
+    name: 'Solana',
+    chainId: 101, // Solana的chainId
+    rpcUrl: 'https://api.mainnet-beta.solana.com',
+    explorer: 'https://explorer.solana.com',
+    symbol: 'SOL'
+  },
   OPTIMISM: {
     name: 'Optimism',
     chainId: 10,
@@ -291,6 +305,18 @@ export const DEX_CONFIGS = {
     router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
     quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
     defaultFee: 3000
+  },
+  BITCOIN: {
+    type: 'bitcoin_dex',
+    router: '',
+    quoter: '',
+    defaultFee: 1000
+  },
+  SOLANA: {
+    type: 'solana_dex',
+    router: '',
+    quoter: '',
+    defaultFee: 2000
   },
   OPTIMISM: {
     type: 'uniswap_v3',
