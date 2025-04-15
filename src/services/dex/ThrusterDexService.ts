@@ -4,7 +4,7 @@ import { Token } from '../../types/token';
 import { IDexService, SwapQuote, SwapParams, QuoteParams, DexPool, DexInfo } from './IDexService';
 import { DEX_CONFIGS, TOKENS, NETWORKS, UNISWAP_V3_CONSTANTS } from '../../utils/constants';
 import { getWeb3Instance } from '../../services/walletService';
-import { store } from '../../store';
+import store from '../../store';
 //import { ethers } from 'ethers';
 
 

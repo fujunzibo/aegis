@@ -37,42 +37,26 @@ const loadPersistedState = (): UserState => {
 };
 
 const userSlice = createSlice({
-  name: 'user',
+  name: 'user' as const,
   initialState: loadPersistedState(),
   reducers: {
     setUser: (state, action: PayloadAction<{ username: string }>) => {
-      state.username = action.payload.username;
-      state.isAuthenticated = true;
-      state.loginTimestamp = Date.now();
-      state.error = null;
-
-      // 立即获取钱包数据
-      if (state.username) {
-        getWallets(state.username)
-          .then(wallets => {
-            // 保留完整的钱包信息，包括私钥
-            state.wallets = wallets;
-            // 如果没有选中的钱包且有可用钱包，选择第一个
-            if (!state.selectedWallet && wallets.length > 0) {
-              state.selectedWallet = wallets[0];
-            }
-            saveSessionState(state);
-          })
-          .catch(error => {
-            console.error('获取钱包列表失败:', error);
-            state.error = '获取钱包列表失败';
-          });
-      }
-
-      saveSessionState(state);
+      return {
+        ...state,
+        username: action.payload.username,
+        isAuthenticated: true,
+        loginTimestamp: Date.now(),
+        error: null
+      };
     },
     setWallets: (state, action: PayloadAction<WalletInfo[]>) => {
-      state.wallets = action.payload;
-      // 如果没有选中的钱包且有可用钱包，选择第一个
-      if (!state.selectedWallet && action.payload.length > 0) {
-        state.selectedWallet = action.payload[0];
-      }
-      saveSessionState(state);
+      return {
+        ...state,
+        wallets: action.payload,
+        selectedWallet: !state.selectedWallet && action.payload.length > 0 
+          ? action.payload[0] 
+          : state.selectedWallet
+      };
     },
     addWallet: (state, action: PayloadAction<WalletInfo>) => {
       const newWallet = action.payload;
@@ -129,7 +113,7 @@ const userSlice = createSlice({
     logout: () => {
       clearSessionState();
       return initialState;
-    },
+    }
   },
 });
 
@@ -141,7 +125,21 @@ export const {
   updateAsset, 
   setError,
   clearError, 
-  logout 
+  logout
 } = userSlice.actions;
+
+export const setUserAndFetchWallets = (username: string) => async (dispatch: any) => {
+  dispatch(setUser({ username }));
+  
+  if (username) {
+    try {
+      const wallets = await getWallets(username);
+      dispatch(setWallets(wallets));
+    } catch (error) {
+      console.error('获取钱包列表失败:', error);
+      dispatch(setError('获取钱包列表失败'));
+    }
+  }
+};
 
 export default userSlice.reducer;

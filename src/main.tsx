@@ -1,7 +1,8 @@
+import './polyfills';  // 确保这是第一个导入
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { Provider } from 'react-redux';
-import { store } from './store';
+import store from './store';
 import App from './App';
 import './i18n';
 import './index.css';

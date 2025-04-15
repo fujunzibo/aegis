@@ -1,4 +1,4 @@
-import { store } from '../store';
+import store  from '../store';
 import { updateAsset } from '../store/slices/userSlice';
 import { NETWORKS } from '../utils/constants';
 
@@ -31,10 +31,11 @@ class BTCApiClient {
   }
 
   // 模拟发送BTC交易
-  async sendTransaction(fromAddress: string, toAddress: string, amount: number, privateKey: string): Promise<string> {
+  async sendTransaction(fromAddress: string, toAddress: string, amount: number, _privateKey: string): Promise<string> {
     console.log(`从 ${fromAddress} 发送 ${amount} BTC 到 ${toAddress}`);
     // 这里应该实现与BTC节点交互发送交易
-    // privateKey参数在实际实现中用于签名交易，在模拟实现中未使用
+    // _privateKey参数在实际实现中用于签名交易
+    void _privateKey; // 引用参数以避免未使用警告
     // 由于实现复杂度较高，这里提供一个模拟实现
     return `btc_tx_${Date.now().toString(16)}_${Math.random().toString(16).substring(2, 8)}`;
   }

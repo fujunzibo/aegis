@@ -1,6 +1,6 @@
 import { Connection, PublicKey, Keypair, LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { getAssociatedTokenAddress, getAccount } from '@solana/spl-token';
-import { store } from '../store';
+import store  from '../store';
 import { updateAsset } from '../store/slices/userSlice';
 import { NETWORKS, TOKENS } from '../utils/constants';
 

@@ -11,7 +11,7 @@ import {
 } from '@solana/codecs';
 import type { ReadonlyUint8Array, VariableSizeCodec } from '@solana/codecs';
 
-export const TOKEN_METADATA_DISCRIMINATOR = Buffer.from([112, 132, 90, 90, 11, 88, 157, 87]);
+export const TOKEN_METADATA_DISCRIMINATOR = new Uint8Array([112, 132, 90, 90, 11, 88, 157, 87]);
 
 function getStringCodec(): VariableSizeCodec<string> {
   return addCodecSizePrefix(getUtf8Codec(), getU32Codec());
@@ -53,17 +53,16 @@ function isNonePubkey(buffer: ReadonlyUint8Array): boolean {
 
 // Pack TokenMetadata into byte slab
 export function pack(meta: TokenMetadata): ReadonlyUint8Array {
-  // If no updateAuthority given, set it to the None/Zero PublicKey for encoding
   const updateAuthority = meta.updateAuthority ?? PublicKey.default;
   return tokenMetadataCodec.encode({
     ...meta,
-    updateAuthority: updateAuthority.toBuffer(),
-    mint: meta.mint.toBuffer(),
+    updateAuthority: updateAuthority.toBytes(),
+    mint: meta.mint.toBytes(),
   });
 }
 
 // unpack byte slab into TokenMetadata
-export function unpack(buffer: Buffer | Uint8Array | ReadonlyUint8Array): TokenMetadata {
+export function unpack(buffer: Uint8Array | ReadonlyUint8Array): TokenMetadata {
   const data = tokenMetadataCodec.decode(buffer);
 
   return isNonePubkey(data.updateAuthority)

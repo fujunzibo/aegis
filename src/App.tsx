@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import { register, login, getWallets } from './api/auth';
 import { RootState } from './store';
-import { setUser, logout, setError, setWallets } from './store/slices/userSlice';
+import { setUser, logout, setError, setWallets, setUserAndFetchWallets } from './store/slices/userSlice';
 import { setCurrentWallet } from './store/slices/walletSlice';
 import { saveCurrentWallet, loadCurrentWallet } from './utils/storage';
 import { 
@@ -64,9 +64,10 @@ function App() {
       if (authMode === 'register') {
         console.log('Registering new user...');
         await register(username, password);
-        console.log('Registration successful, proceeding to login...');
         await login(username, password);
         dispatch(setUser({ username }));
+        const wallets = await getWallets(username);
+        dispatch(setWallets(wallets));
         console.log('Auto-login after registration successful');
       } else {
         console.log('Attempting login...');

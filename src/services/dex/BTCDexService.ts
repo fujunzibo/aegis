@@ -1,7 +1,7 @@
 import { IDexService, QuoteParams, SwapQuote, SwapParams, DexPool } from './IDexService';
 import { DEX_CONFIGS } from '../../utils/constants';
 import { Token } from '../../types/token';
-import { getBTCBalance } from '../btcWalletService';
+import { getBTCBalance } from '../../services/btcWalletService';
 
 export class BTCDexService implements IDexService {
   private chainId: number;
@@ -48,7 +48,7 @@ export class BTCDexService implements IDexService {
 
   async executeTrade(params: SwapParams): Promise<string> {
     try {
-      const { tokenIn, tokenOut, amount, recipient, slippageTolerance } = params;
+      const { tokenIn, tokenOut, amount, slippageTolerance } = params;
       console.log(`执行BTC交易: ${tokenIn.symbol} -> ${tokenOut.symbol}, 数量: ${amount}, 滑点: ${slippageTolerance}%`);
       
       // recipient参数在实际实现中用于指定接收地址，在模拟实现中未使用

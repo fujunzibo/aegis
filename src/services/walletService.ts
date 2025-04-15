@@ -1,5 +1,5 @@
 import Web3 from 'web3';
-import { store } from '../store';
+import store  from '../store';
 import { updateAsset } from '../store/slices/userSlice';
 import { NETWORKS, TOKENS } from '../utils/constants';
 import { getTokenBalance, getBatchTokenBalances } from './balance';

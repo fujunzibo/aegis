@@ -5,7 +5,7 @@ import walletReducer from './slices/walletSlice'
 import walletAuthReducer from './slices/walletAuthSlice'
 import assetsReducer from './slices/assetsSlice'
 
-export const store = configureStore({
+const store = configureStore({
   reducer: {
     user: userReducer,
     market: marketReducer,
@@ -15,8 +15,13 @@ export const store = configureStore({
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
-      serializableCheck: false
+      serializableCheck: {
+        ignoredActions: ['user/setUser', 'user/setWallets', 'user/setUserAndFetchWallets'],
+      },
     })
 });
 
 export type RootState = ReturnType<typeof store.getState>;
+export type AppDispatch = typeof store.dispatch;
+
+export default store;

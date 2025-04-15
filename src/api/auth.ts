@@ -1,7 +1,7 @@
 import { ethers } from 'ethers';
 import { WalletInfo } from '../types/auth';
 import axios, { AxiosError } from 'axios';
-import { store } from '../store';
+import  store  from '../store';
 import { setUser, setSelectedWallet } from '../store/slices/userSlice';
 
 const API_BASE_URL = 'http://localhost:3003';

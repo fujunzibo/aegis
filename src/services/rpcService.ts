@@ -1,4 +1,4 @@
-import { store } from '../store';
+import store from '../store';
 import { showAuthModal, hideAuthModal } from '../store/slices/walletAuthSlice';
 
 interface RPCParams {

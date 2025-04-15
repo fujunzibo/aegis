@@ -4,7 +4,7 @@ import { getRealtimePrice } from '../../api/market';
 import { DEX_CONFIGS, UNISWAP_V3_CONSTANTS, NETWORKS } from '../../utils/constants';
 import { getWeb3Instance } from '../../services/walletService';
 //import  store  from 'redux';
-import { store } from '../../store';
+import store from '../../store';
 import type { RootState } from '../../store';
 import Web3 from 'web3';
 
