@@ -173,52 +173,192 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
   const [priceData, setPriceData] = useState(new Map());
 
   useEffect(() => {
-    const fetchPrices = async () => {
-      const priceRequests = assets.map(asset => ({
-        symbol: asset.symbol,
-        network: asset.network ?? 'defaultNetwork' // or some other default value
-      }));
+    // 创建一个标记，表示组件是否已卸载
+    let isMounted = true;
+    
+    // 防止资产闪烁消失
+    const stableAssets = [...assets].map(asset => ({
+      ...asset,
+      // 确保 Manta 网络资产有稳定的 ID
+      id: asset.id || `${asset.network}-${asset.symbol}`,
+      // 确保网络属性存在
+      network: asset.network || 'defaultNetwork'
+    }));
+    
+    // 创建一个状态来跟踪每个资产的价格是否已经从API获取
+    const priceLoadedStatus = new Map();
+    
+    // 立即设置初始价格，但只对尚未有实时价格的资产
+    const initialPriceData = new Map(priceData); // 保留现有价格
+    stableAssets.forEach(asset => {
+      const key = `${asset.network}-${asset.symbol}`;
+      // 只有当资产没有价格时才设置模拟价格
+      if (!initialPriceData.has(key)) {
+        const mockAsset = window.mockAssets?.find(
+          ma => ma.symbol.toLowerCase() === asset.symbol.toLowerCase()
+        );
+        const price = mockAsset?.price || '1'; // 默认价格为 1
+        initialPriceData.set(key, price);
+        priceLoadedStatus.set(key, false); // 标记为未加载实时价格
+      } else {
+        priceLoadedStatus.set(key, true); // 标记为已有价格
+      }
+    });
+    
+    if (isMounted) {
+      setPriceData(initialPriceData);
+    }
 
+    // 异步获取实际价格，添加错误处理和重试逻辑
+    const fetchPrices = async (retryCount = 0) => {
+      if (!isMounted) return;
+      
       try {
-        const prices = await getBatchTokenPrices(priceRequests);
-        const newPriceData = new Map();
+        // 为每个资产创建价格请求
+        const priceRequests = stableAssets.map(asset => ({
+          symbol: asset.symbol,
+          network: asset.network
+        }));
 
-        assets.forEach(asset => {
-          const price = prices.get(`${asset.symbol}_${asset.network}`)?.toString() || '0';
-          newPriceData.set(`${asset.network}-${asset.symbol}`, price);
+        // 添加超时处理
+        const timeoutPromise = new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Price fetch timeout')), 10000)
+        );
+        
+        // 使用 Promise.race 添加超时
+        const prices = await Promise.race([
+          getBatchTokenPrices(priceRequests),
+          timeoutPromise
+        ]);
+        
+        if (!isMounted) return;
+        
+        // 更新价格，但只更新那些有有效API返回的价格
+        setPriceData(prevPrices => {
+          const newPriceData = new Map(prevPrices);
+          let hasUpdates = false;
+          
+          stableAssets.forEach(asset => {
+            const key = `${asset.network}-${asset.symbol}`;
+            const apiPrice = prices.get(`${asset.symbol}_${asset.network}`)?.toString();
+            
+            // 只有当API返回有效价格时才更新
+            if (apiPrice && apiPrice !== '0') {
+              // 如果价格有显著变化或者之前没有实时价格，才更新
+              const currentPrice = newPriceData.get(key);
+              const isFirstLoad = !priceLoadedStatus.get(key);
+              
+              // 避免无效价格比较导致的错误
+              let hasPriceChanged = false;
+              try {
+                const currentPriceNum = parseFloat(currentPrice || '0');
+                const apiPriceNum = parseFloat(apiPrice);
+                if (!isNaN(currentPriceNum) && !isNaN(apiPriceNum) && currentPriceNum > 0) {
+                  hasPriceChanged = Math.abs((apiPriceNum - currentPriceNum) / currentPriceNum) > 0.005;
+                } else {
+                  hasPriceChanged = true; // 如果无法比较，则认为价格已变化
+                }
+              } catch (e) {
+                console.error('Error comparing prices:', e);
+                hasPriceChanged = true;
+              }
+              
+              if (isFirstLoad || hasPriceChanged) {
+                newPriceData.set(key, apiPrice);
+                priceLoadedStatus.set(key, true); // 标记为已加载实时价格
+                hasUpdates = true;
+              }
+            }
+          });
+          
+          return hasUpdates ? newPriceData : prevPrices;
         });
-
-        setPriceData(newPriceData);
       } catch (error) {
         console.error('Error updating prices:', error);
+        
+        // 添加重试逻辑
+        if (retryCount < 3 && isMounted) {
+          console.log(`Retrying price fetch (${retryCount + 1}/3)...`);
+          setTimeout(() => fetchPrices(retryCount + 1), 2000);
+        }
       }
     };
 
+    // 立即获取一次价格
     fetchPrices();
     
+    // 设置定时刷新价格，但使用较长的间隔
+    const intervalId = setInterval(() => fetchPrices(), 60000); // 每60秒刷新一次
+    
+    return () => {
+      isMounted = false;
+      clearInterval(intervalId);
+    };
   }, [assets]);
   // 使用useMemo缓存资产列表渲染
   const assetRows = useMemo(() => {
-    return assets.map((asset) => {
-      const updatedAsset = { ...asset, 
-        price: priceData.get(`${asset.network}-${asset.symbol}`), 
-        value: (parseFloat(asset.balance) * parseFloat(priceData.get(`${asset.network}-${asset.symbol}`) || '0')).toString(),
-        network: asset.network || 'defaultNetwork',
-        contractAddress: asset.contractAddress || '',
-        decimals: asset.decimals || 18
-      };
-      dispatch(updateAsset(updatedAsset));
-      return (
-        <AssetRow
-          key={`${asset.symbol}-${asset.network || 'default'}`}
-          asset={updatedAsset}
-          showNetwork={showNetworkColumn}
-          onExchange={onExchange}
-        />
-      );
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assets, priceData, showNetworkColumn, onExchange]);
+    try {
+      return assets.map((asset) => {
+        try {
+          // 确保所有必要的属性都有默认值
+          const safeAsset = {
+            ...asset,
+            network: asset.network || 'defaultNetwork',
+            contractAddress: asset.contractAddress || '',
+            decimals: asset.decimals || 18,
+            balance: asset.balance || '0',
+            symbol: asset.symbol || 'UNKNOWN',
+            name: asset.name || asset.symbol || 'Unknown Asset',
+            icon: asset.icon || '/icons/default.png'
+          };
+          
+          // 安全地获取价格
+          const priceKey = `${safeAsset.network}-${safeAsset.symbol}`;
+          const price = priceData.get(priceKey) || '0';
+          
+          // 安全地计算价值
+          let value = '0';
+          try {
+            const balanceNum = parseFloat(safeAsset.balance);
+            const priceNum = parseFloat(price);
+            if (!isNaN(balanceNum) && !isNaN(priceNum)) {
+              value = (balanceNum * priceNum).toString();
+            }
+          } catch (e) {
+            console.error('Error calculating asset value:', e);
+          }
+          
+          const updatedAsset = { 
+            ...safeAsset, 
+            price, 
+            value
+          };
+          
+          // 安全地更新 Redux store
+          try {
+            dispatch(updateAsset(updatedAsset));
+          } catch (e) {
+            console.error('Error dispatching asset update:', e);
+          }
+          
+          return (
+            <AssetRow
+              key={`${safeAsset.symbol}-${safeAsset.network}`}
+              asset={updatedAsset}
+              showNetwork={showNetworkColumn}
+              onExchange={onExchange}
+            />
+          );
+        } catch (rowError) {
+          console.error('Error rendering asset row:', rowError);
+          return null; // 跳过有问题的资产
+        }
+      }).filter(Boolean); // 过滤掉 null 值
+    } catch (error) {
+      console.error('Error rendering asset list:', error);
+      return []; // 出错时返回空数组
+    }
+  }, [assets, priceData, showNetworkColumn, onExchange, dispatch]);
 
   if (assets.length === 0) {
     return (

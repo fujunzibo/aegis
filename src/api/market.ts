@@ -1,9 +1,13 @@
 import mockData, { CryptoAsset } from './mockMarketData';
+import { assets } from './mockMarketData';
 
 const API = {
   BINANCE: 'https://api.binance.com/api/v3',
   BINANCE_WS: 'wss://stream.binance.com:9443/ws'
 };
+
+// 添加 WebSocket URL 常量
+const BINANCE_WS_URL = 'wss://stream.binance.com:9443/ws/!ticker@arr';
 
 export interface WebSocketTickerData {
   s: string;  // Symbol
@@ -341,77 +345,56 @@ const get24hData = async (symbol: string) => {
   }
 };
 
-export const getCryptoList = async (page = 1, perPage = 50): Promise<CryptoAsset[]> => {
+export const getCryptoList = async () => {
   try {
-    let allAssets: CryptoAsset[] = [];
-    let hasMore = true;
-
-    while (hasMore) {
-    const geckoDataPromise = getCoinGeckoData(page, perPage);
-    const timeoutPromise = new Promise<null>((_, reject) => 
-      setTimeout(() => reject(new Error('Timeout')), API_TIMEOUT)
-    );
-
-    interface GeckoData {
-      id: string;
-      symbol: string;
-      name: string;
-      image: string;
-      current_price: number;
-      price_change_percentage_24h: number;
-      price_change_percentage_7d_in_currency?: number;
-      total_volume: number;
-      market_cap: number;
+    // 获取模拟数据
+    console.log('Fetching crypto list data');
+    
+    // 扩展模拟数据集，添加更多加密货币
+    const extendedAssets = [...assets];
+    
+    // 添加更多模拟数据
+    const additionalCoins = [
+      'LINK', 'UNI', 'AAVE', 'MATIC', 'ATOM', 'ALGO', 'VET', 'FIL', 
+      'XTZ', 'EOS', 'XMR', 'DASH', 'ZEC', 'NEO', 'ONT', 'ICX', 
+      'ZIL', 'BAT', 'RVN', 'WAVES', 'DGB', 'SC', 'HBAR', 'ONE',
+      'NEAR', 'FTM', 'EGLD', 'FLOW', 'CHZ', 'HOT', 'ENJ', 'MANA',
+      'SAND', 'THETA', 'CRO', 'CAKE', 'COMP', 'SNX', 'YFI', 'MKR',
+      'SUSHI', '1INCH', 'GRT', 'AVAX', 'LUNA', 'RUNE', 'KSM', 'KAVA',
+      'CELO', 'QTUM', 'ZRX', 'OMG', 'KNC', 'BNT', 'REN', 'BAL',
+      'STORJ', 'ANKR', 'BAND', 'SKL', 'NKN', 'OGN', 'CTK', 'ALPHA'
+    ];
+    
+    // 为每个额外的币种创建模拟数据
+    let id = assets.length + 1;
+    for (const symbol of additionalCoins) {
+      // 随机生成价格和变化率
+      const price = (Math.random() * 100 + 1).toFixed(2);
+      const change24h = (Math.random() * 20 - 10).toFixed(2);
+      const change7d = (Math.random() * 40 - 20).toFixed(2);
+      const volume = (Math.random() * 1000000000).toFixed(0);
+      const marketCap = (Math.random() * 10000000000).toFixed(0);
+      
+      extendedAssets.push({
+        id: id.toString(),
+        symbol,
+        name: symbol,
+        icon: `/icons/${symbol.toLowerCase()}.png`,
+        price,
+        change24h,
+        change7d,
+        volume,
+        marketCap,
+        isWatchlisted: false
+      });
+      
+      id++;
     }
-    const geckoData = (await Promise.race([geckoDataPromise, timeoutPromise]).catch(() => null)) as GeckoData[] | null;
-    if (!geckoData) {
-      console.log('Falling back to mock data due to timeout or error');
-      return mockData.assets;
-    }
- 
-    console.log(`Page: ${page}, PerPage: ${perPage}, Data Length: ${geckoData.length}`);
-    // Add a type assertion here
-    const geckoDataArray = geckoData as GeckoData[];
-
-    const batchSize = 10;
-    const cryptoList: CryptoAsset[] = [];
-
-    for (let i = 0; i < geckoDataArray.length; i += batchSize) {
-    const batch = geckoDataArray.slice(i, i + batchSize);
-    const batchResults = await Promise.all(
-    batch.map(async (coin: GeckoData) => {
-    const symbol = coin.symbol.toUpperCase();
-    const [realtimePrice, data24h] = await Promise.all([
-      getRealtimePrice(symbol),
-      get24hData(symbol)
-    ]);
-
-        return {
-          id: coin.id,
-          symbol,
-          name: coin.name,
-          icon: coin.image,
-          price: realtimePrice || coin.current_price.toString(),
-          change24h: data24h?.change24h || coin.price_change_percentage_24h?.toFixed(2) || '0',
-          change7d: coin.price_change_percentage_7d_in_currency?.toFixed(2) || '0',
-          volume: data24h?.volume || coin.total_volume?.toString() || '0',
-          marketCap: coin.market_cap?.toString() || '0'
-            };
-          })
-        );
-
-        cryptoList.push(...batchResults);
-      }
-
-      allAssets = [...allAssets, ...cryptoList];
-      page++;
-      hasMore = geckoDataArray.length === perPage;
-    }
-
-    return allAssets;
+    
+    return extendedAssets;
   } catch (error) {
     console.error('Error fetching crypto list:', error);
-    return mockData.assets;
+    return assets;
   }
 };
 
@@ -523,4 +506,30 @@ const getCoinGeckoData = async (page = 1, perPage = 50): Promise<BINANCEData[] |
     console.error('Error fetching from CoinGecko:', error);
     return null;
   }
+};
+
+// 修改 WebSocket 连接逻辑，使用模拟数据更新
+export const setupWebSocket = (callback: (data: WebSocketTickerData[]) => void) => {
+  console.log('Setting up mock WebSocket updates');
+  
+  // 创建模拟的价格更新
+  const interval = setInterval(() => {
+    const mockUpdates = assets.map(asset => {
+      // 添加一些随机波动
+      const priceChange = parseFloat(asset.price) * (Math.random() * 0.02 - 0.01);
+      const newPrice = (parseFloat(asset.price) + priceChange).toFixed(2);
+      const percentChange = ((priceChange / parseFloat(asset.price)) * 100).toFixed(2);
+      
+      return {
+        s: `${asset.symbol}USDT`,
+        c: newPrice,
+        P: percentChange,
+        v: asset.volume
+      };
+    });
+    
+    callback(mockUpdates);
+  }, 5000); // 每5秒更新一次
+  
+  return () => clearInterval(interval);
 };
