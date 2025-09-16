@@ -1,4 +1,4 @@
-import mockData, { CryptoAsset } from './mockMarketData';
+import mockData from './mockMarketData';
 import { assets } from './mockMarketData';
 
 const API = {
@@ -7,7 +7,7 @@ const API = {
 };
 
 // 添加 WebSocket URL 常量
-const BINANCE_WS_URL = 'wss://stream.binance.com:9443/ws/!ticker@arr';
+// const BINANCE_WS_URL = 'wss://stream.binance.com:9443/ws/!ticker@arr';
 
 export interface WebSocketTickerData {
   s: string;  // Symbol
@@ -40,17 +40,17 @@ interface WebSocketKlineData {
   };
 }
 
-interface BINANCEData {
-  id: string;
-  symbol: string;
-  name: string;
-  image: string;
-  current_price: number;
-  price_change_percentage_24h: number;
-  price_change_percentage_7d_in_currency?: number;
-  total_volume: number;
-  market_cap: number;
-}
+// interface BINANCEData {
+//   id: string;
+//   symbol: string;
+//   name: string;
+//   image: string;
+//   current_price: number;
+//   price_change_percentage_24h: number;
+//   price_change_percentage_7d_in_currency?: number;
+//   total_volume: number;
+//   market_cap: number;
+// }
 
 interface KlineData {
   0: number;    // Open time
@@ -221,7 +221,7 @@ class WebSocketManager {
 
   private generateMockTickerData(): WebSocketTickerData[] {
     // 生成模拟的ticker数据
-    return mockData.assets.map(asset => ({
+    return mockData.map((asset: { symbol: string; price: string; change24h: string; volume: string }) => ({
       s: `${asset.symbol}USDT`,
       c: asset.price,
       P: asset.change24h,
@@ -319,31 +319,31 @@ export const getRealtimePrice = async (symbol: string) => {
     return data.price;
   } catch (error) {
     console.error(`Error fetching realtime price for ${symbol}:`, error);
-    const mockAsset = mockData.assets.find(asset => asset.symbol === symbol);
+    const mockAsset = mockData.find((asset: { symbol: string; }) => asset.symbol === symbol);
     return mockAsset?.price || '0';
   }
 };
 
-const get24hData = async (symbol: string) => {
-  try {
-    const response = await fetchWithTimeout(`${API.BINANCE}/ticker/24hr?symbol=${symbol}USDT`);
-    if (!response.ok) throw new Error('Failed to fetch 24h data');
-    const data = await response.json();
-    return {
-      price: data.lastPrice,
-      change24h: data.priceChangePercent,
-      volume: data.volume,
-    };
-  } catch (error) {
-    console.error(`Error fetching 24h data for ${symbol}:`, error);
-    const mockAsset = mockData.assets.find(asset => asset.symbol === symbol);
-    return mockAsset ? {
-      price: mockAsset.price,
-      change24h: '0',
-      volume: '0'
-    } : null;
-  }
-};
+// const get24hData = async (symbol: string) => {
+//   try {
+//     const response = await fetchWithTimeout(`${API.BINANCE}/ticker/24hr?symbol=${symbol}USDT`);
+//     if (!response.ok) throw new Error('Failed to fetch 24h data');
+//     const data = await response.json();
+//     return {
+//       price: data.lastPrice,
+//       change24h: data.priceChangePercent,
+//       volume: data.volume,
+//     };
+//   } catch (error) {
+//     console.error(`Error fetching 24h data for ${symbol}:`, error);
+//     const mockAsset = mockData.find((asset: { symbol: string; }) => asset.symbol === symbol);
+//     return mockAsset ? {
+//       price: mockAsset.price,
+//       change24h: '0',
+//       volume: '0'
+//     } : null;
+//   }
+// };
 
 export const getCryptoList = async () => {
   try {
@@ -384,8 +384,7 @@ export const getCryptoList = async () => {
         change24h,
         change7d,
         volume,
-        marketCap,
-        isWatchlisted: false
+        marketCap
       });
       
       id++;
@@ -468,7 +467,8 @@ const generateMockKlineData = (symbol: string, interval: string) => {
     '1M': 2592000000,
   }[interval] || 60000;
 
-  const mockAsset = mockData.assets.find(asset => asset.symbol === symbol);
+  // Use the assets array directly instead of mockData.assets
+  const mockAsset = assets.find((asset) => asset.symbol === symbol);
   const basePrice = mockAsset ? parseFloat(mockAsset.price) : 100;
   const volatility = basePrice * 0.002;
 
@@ -494,19 +494,19 @@ const generateMockKlineData = (symbol: string, interval: string) => {
 };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-const getCoinGeckoData = async (page = 1, perPage = 50): Promise<BINANCEData[] | null> => {
-  try {
-    const response = await fetchWithTimeout(
-      `${API.BINANCE_WS}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${perPage}&page=${page}&sparkline=false&price_change_percentage=24h,7d`
-    );
-    if (!response.ok) throw new Error('Failed to fetch CoinGecko data');
-    const data = await response.json();
-    return data;
-  } catch (error) {
-    console.error('Error fetching from CoinGecko:', error);
-    return null;
-  }
-};
+// const getCoinGeckoData = async (page = 1, perPage = 50): Promise<BINANCEData[] | null> => {
+//   try {
+//     const response = await fetchWithTimeout(
+//       `${API.BINANCE_WS}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${perPage}&page=${page}&sparkline=false&price_change_percentage=24h,7d`
+//     );
+//     if (!response.ok) throw new Error('Failed to fetch CoinGecko data');
+//     const data = await response.json();
+//     return data;
+//   } catch (error) {
+//     console.error('Error fetching from CoinGecko:', error);
+//     return null;
+//   }
+// };
 
 // 修改 WebSocket 连接逻辑，使用模拟数据更新
 export const setupWebSocket = (callback: (data: WebSocketTickerData[]) => void) => {

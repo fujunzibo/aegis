@@ -9,7 +9,9 @@
     "confirm": "Confirm",
     "cancel": "Cancel",
     "loading": "Loading...",
-    "select": "Select"
+    "select": "Select",
+    "creating": "Creating...",
+    "importing": "Importing..."
   },
   "navigation": {
     "assets": "Assets",
@@ -71,5 +73,26 @@
     "walletNameTaken": "Wallet name is already taken",
     "invalidCredentials": "Invalid username or password",
     "networkError": "Network error occurred"
+  },
+  "wallet": {
+    "multiChainManager": "Multi-Chain Manager",
+    "multiChainWalletManager": "Multi-Chain Wallet Manager",
+    "createWallet": "Create Wallet",
+    "importWallet": "Import Wallet",
+    "createNewWallet": "Create New Wallet",
+    "enterWalletName": "Enter wallet name",
+    "selectNetworks": "Select Networks",
+    "selectNetwork": "Select Network",
+    "privateKey": "Private Key",
+    "enterPrivateKey": "Enter private key",
+    "create": "Create",
+    "import": "Import",
+    "existingWallets": "Existing Wallets",
+    "noWalletsFound": "No wallets found",
+    "networks": "networks",
+    "nameAndNetworksRequired": "Wallet name and at least one network are required",
+    "nameAndPrivateKeyRequired": "Wallet name and private key are required",
+    "createFailed": "Failed to create wallet",
+    "importFailed": "Failed to import wallet"
   }
 }

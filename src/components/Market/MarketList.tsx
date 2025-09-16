@@ -17,7 +17,7 @@ interface CryptoData {
 }
 
 const ITEMS_PER_PAGE = 100;
-const UPDATE_INTERVAL = 5000;
+// const UPDATE_INTERVAL = 5000;
 
 const MarketList: React.FC = () => {
   const { t } = useTranslation();
@@ -35,97 +35,97 @@ const MarketList: React.FC = () => {
     key: keyof CryptoData;
     direction: 'asc' | 'desc';
   }>({ key: 'marketCap', direction: 'desc' });
-  const [priceUpdateCounter, setPriceUpdateCounter] = useState(0);
-  const PRICE_UPDATE_THRESHOLD = 2000; // 2秒内的更新限制
+  // const [priceUpdateCounter, setPriceUpdateCounter] = useState(0);
+  // const PRICE_UPDATE_THRESHOLD = 2000; // 2秒内的更新限制
 
   // 修改价格更新回调
-  const updatePrices = useCallback((data: WebSocketTickerData[]) => {
+  const updatePrices = useCallback((_data: WebSocketTickerData[]) => {
     // 使用节流来限制更新频率
-    setPriceUpdateCounter(prev => {
-      if (prev > 0) return prev;
+    // setPriceUpdateCounter(prev => {
+    //   if (prev > 0) return prev;
+    //   
+    //   setTimeout(() => setPriceUpdateCounter(0), 2000); // 2秒内不重复更新
       
-      setTimeout(() => setPriceUpdateCounter(0), 2000); // 2秒内不重复更新
-      
-      setAllCryptoList(prevList => {
-        let hasUpdates = false;
-        const newList = [...prevList];
-        
-        data.forEach(ticker => {
-          const symbol = ticker.s.replace('USDT', '');
-          const index = newList.findIndex(crypto => crypto.symbol === symbol);
-          
-          if (index !== -1) {
-            const currentPrice = parseFloat(newList[index].price);
-            const newPrice = parseFloat(ticker.c);
-            
-            // 只在价格变化超过5%时更新，减少抖动
-            if (Math.abs(currentPrice - newPrice) / currentPrice > 0.05) {
-              newList[index] = {
-                ...newList[index],
-                price: ticker.c,
-                change24h: ticker.P,
-                volume: ticker.v
-              };
-              hasUpdates = true;
-            }
-          }
-        });
-        
-        return hasUpdates ? newList : prevList;
-      });
-      
-      return 1;
-    });
+    //   setAllCryptoList(prevList => {
+    //     let hasUpdates = false;
+    //     const newList = [...prevList];
+    //     
+    //     data.forEach(ticker => {
+    //       const symbol = ticker.s.replace('USDT', '');
+    //       const index = newList.findIndex(crypto => crypto.symbol === symbol);
+    //       
+    //       if (index !== -1) {
+    //         const currentPrice = parseFloat(newList[index].price);
+    //         const newPrice = parseFloat(ticker.c);
+    //         
+    //         // 只在价格变化超过5%时更新，减少抖动
+    //         if (Math.abs(currentPrice - newPrice) / currentPrice > 0.05) {
+    //           newList[index] = {
+    //             ...newList[index],
+    //             price: ticker.c,
+    //             change24h: ticker.P,
+    //             volume: ticker.v
+    //           };
+    //           hasUpdates = true;
+    //         }
+    //       }
+    //     });
+    //     
+    //     return hasUpdates ? newList : prevList;
+    //   });
+    //   
+    //   return 1;
+    // });
   }, []);
 
   // 添加获取加密货币详细信息的函数
-  const fetchCryptoDetails = async (symbol: string) => {
-    try {
-      // 使用 CoinGecko API 或其他数据源获取详细信息
-      const response = await fetch(`https://api.coingecko.com/api/v3/coins/${symbol.toLowerCase()}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false`);
-      const data = await response.json();
-      
-      return {
-        name: data.name,
-        icon: data.image.small,
-        change7d: data.market_data.price_change_percentage_7d.toFixed(2),
-        marketCap: data.market_data.market_cap.usd.toString()
-      };
-    } catch (error) {
-      console.error(`Error fetching details for ${symbol}:`, error);
-      return {
-        name: symbol,
-        icon: '',
-        change7d: '0',
-        marketCap: '0'
-      };
-    }
-  };
+  // const fetchCryptoDetails = async (symbol: string) => {
+  //   try {
+  //     // 使用 CoinGecko API 或其他数据源获取详细信息
+  //     const response = await fetch(`https://api.coingecko.com/api/v3/coins/${symbol.toLowerCase()}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false`);
+  //     const data = await response.json();
+  //     
+  //     return {
+  //       name: data.name,
+  //       icon: data.image.small,
+  //       change7d: data.market_data.price_change_percentage_7d.toFixed(2),
+  //       marketCap: data.market_data.market_cap.usd.toString()
+  //     };
+  //   } catch (error) {
+  //     console.error(`Error fetching details for ${symbol}:`, error);
+  //     return {
+  //       name: symbol,
+  //       icon: '',
+  //       change7d: '0',
+  //       marketCap: '0'
+  //     };
+  //   }
+  // };
 
   // 修改数据获取函数
-  const fetchData = useCallback(async () => {
-    try {
-      setIsLoading(true); // 设置加载状态
-      setError('');
-      const data = await getCryptoList();
-      
-      if (data && Array.isArray(data)) {
-        setAllCryptoList(data);
-        const totalItems = data.length;
-        setTotalPages(Math.ceil(totalItems / ITEMS_PER_PAGE));
-        
-        // 设置当前页显示的数据
-        const start = (currentPage - 1) * ITEMS_PER_PAGE;
-        const end = start + ITEMS_PER_PAGE;
-        setDisplayedCryptoList(data.slice(start, end));
-      }
-    } catch (err) {
-      console.error('Error fetching market data:', err);
-      setError('无法加载市场数据');
-    } finally {
-      setIsLoading(false); // 无论成功失败都关闭加载状态
-    }
-  }, [currentPage]);
+  // const fetchData = useCallback(async () => {
+  //   try {
+  //     setIsLoading(true); // 设置加载状态
+  //     setError('');
+  //     const data = await getCryptoList();
+  //     
+  //     if (data && Array.isArray(data)) {
+  //       setAllCryptoList(data);
+  //       const totalItems = data.length;
+  //       setTotalPages(Math.ceil(totalItems / ITEMS_PER_PAGE));
+  //       
+  //       // 设置当前页显示的数据
+  //       const start = (currentPage - 1) * ITEMS_PER_PAGE;
+  //       const end = start + ITEMS_PER_PAGE;
+  //       setDisplayedCryptoList(data.slice(start, end));
+  //     }
+  //   } catch (err) {
+  //     console.error('Error fetching market data:', err);
+  //     setError('无法加载市场数据');
+  //   } finally {
+  //     setIsLoading(false); // 无论成功失败都关闭加载状态
+  //   }
+  // }, [currentPage]);
 
   // 修改初始加载逻辑
   useEffect(() => {

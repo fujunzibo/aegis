@@ -11,6 +11,17 @@ export default defineConfig({
             '@': path.resolve(__dirname, './src'),
         },
     },
+    define: {
+        global: 'globalThis',
+    },
+    build: {
+        commonjsOptions: {
+            transformMixedEsModules: true,
+        },
+    },
+    optimizeDeps: {
+        include: ['buffer'],
+    },
     server: {
         port: 3000,
         open: true

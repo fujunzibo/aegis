@@ -6,6 +6,7 @@ import store from './store';
 import App from './App';
 import './i18n';
 import './index.css';
+import './demo/multiChainDemo'; // 导入多链钱包演示
 
 function clearPersistedState() {
   localStorage.removeItem('reduxState');

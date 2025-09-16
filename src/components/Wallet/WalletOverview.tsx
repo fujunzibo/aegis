@@ -192,7 +192,7 @@ const WalletOverview: React.FC = () => {
             // 尝试从缓存获取价格
             //const cachedPrice = getPriceFromCache(normalizedSymbol);
             //const price = cachedPrice ? cachedPrice.price : '0';
-            const change24h = userAsset.change24h || '0'; //cachedPrice ? cachedPrice.change24h : '0';
+            const change24h = (userAsset as any).change24h || '0'; //cachedPrice ? cachedPrice.change24h : '0';
             const value = (parseFloat(userAsset.balance || '0') * parseFloat(price || '0')).toFixed(2);
 
             return {
@@ -290,7 +290,7 @@ const WalletOverview: React.FC = () => {
             )}
           </div>
           <AssetsList 
-            assets={assets}
+            assets={assets as any}
             showNetworkColumn={selectedNetwork === ALL_NETWORKS_ID}
             isLoading={isLoading}
           />

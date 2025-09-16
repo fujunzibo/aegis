@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import { register, login, getWallets } from './api/auth';
 import { RootState } from './store';
-import { setUser, logout, setError, setWallets, setUserAndFetchWallets } from './store/slices/userSlice';
+import { setUser, logout, setError, setWallets } from './store/slices/userSlice';
 import { setCurrentWallet } from './store/slices/walletSlice';
 import { saveCurrentWallet, loadCurrentWallet } from './utils/storage';
 import { 
@@ -20,6 +20,7 @@ import MarketList from './components/Market/MarketList';
 import FiatExchange from './components/Fiat/FiatExchange';
 import WalletAuthModal from './components/Wallet/WalletAuthModal';
 import UserOptionsDialog from './components/Auth/UserOptionsDialog';
+import MultiChainWalletManager from './components/Wallet/MultiChainWalletManager';
 
 function App() {
   const [showUserOptions, setShowUserOptions] = useState(false);
@@ -27,13 +28,14 @@ function App() {
   const dispatch = useDispatch();
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showMultiChainManager, setShowMultiChainManager] = useState(false);
   const [activeTab, setActiveTab] = useState('assets');
   const [isLoading, setIsLoading] = useState(false);
   const user = useSelector((state: RootState) => state.user);
 
   // 初始化市场数据
   useEffect(() => {
-    dispatch(updateMarketAssets(mockData.assets));
+    dispatch(updateMarketAssets(mockData));
   }, [dispatch]);
 
   // 检查登录状态
@@ -132,7 +134,7 @@ function App() {
     
     // 延迟一下重新加载市场数据，确保状态已经完全清理
     setTimeout(() => {
-      dispatch(updateMarketAssets(mockData.assets));
+      dispatch(updateMarketAssets(mockData));
     }, 100);
     
     // 重置UI状态
@@ -255,6 +257,12 @@ function App() {
             <div className="hidden sm:ml-6 sm:flex sm:items-center space-x-4">
               {user.isAuthenticated ? (
                 <div className="flex items-center space-x-4">
+                  <button
+                    onClick={() => setShowMultiChainManager(true)}
+                    className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600"
+                  >
+                    {t('wallet.multiChainManager')}
+                  </button>
                   <span 
                     className="text-gray-700 cursor-pointer hover:text-gray-900"
                     onClick={() => setShowUserOptions(true)}
@@ -296,6 +304,14 @@ function App() {
 
       {/* 钱包授权模态框 */}
       <WalletAuthModal />
+      
+      {/* 多链钱包管理器 */}
+      {showMultiChainManager && (
+        <MultiChainWalletManager 
+          onClose={() => setShowMultiChainManager(false)}
+        />
+      )}
+      
       <UserOptionsDialog 
         isOpen={showUserOptions}
         onClose={() => setShowUserOptions(false)}

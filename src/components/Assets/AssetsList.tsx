@@ -14,8 +14,8 @@ import {  useDispatch } from 'react-redux';
 // 定义更新间隔和最后更新时间
 // const RENDER_INTERVAL = 1 * 60 * 1000; // 1分钟的间隔时间（毫秒）
 // let lastGlobalUpdate = Date.now();
-
 interface CryptoAsset extends Omit<Asset, 'network' | 'contractAddress' | 'decimals'> {
+  [x: string]: string | number | undefined;
   price: string;
   value: string;
   network?: string;
@@ -240,7 +240,11 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
           
           stableAssets.forEach(asset => {
             const key = `${asset.network}-${asset.symbol}`;
-            const apiPrice = prices.get(`${asset.symbol}_${asset.network}`)?.toString();
+            // Check if prices is a Map and get the price safely
+            const priceKey = `${asset.symbol}_${asset.network}`;
+            const apiPrice = typeof prices === 'object' && prices !== null && 'get' in prices && typeof prices.get === 'function'
+              ? prices.get(priceKey)?.toString()
+              : undefined;
             
             // 只有当API返回有效价格时才更新
             if (apiPrice && apiPrice !== '0') {

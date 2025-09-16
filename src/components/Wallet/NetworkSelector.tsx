@@ -1,6 +1,17 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
+import { SUPPORTED_NETWORKS } from '../NetworkSelector/networkConstants';
 
-const NetworkSelector: React.FC = () => {
+interface NetworkSelectorProps {
+  onNetworkChange: (network: string) => void;
+  selectedNetwork?: string;
+}
+
+const NetworkSelector: React.FC<NetworkSelectorProps> = ({ 
+  onNetworkChange, 
+  selectedNetwork = 'ETHEREUM' 
+}) => {
+  const [isLoading, setIsLoading] = useState(false);
+
   const handleNetworkChange = useCallback((network: string) => {
     try {
       // 添加 Manta 网络的特殊处理
@@ -21,7 +32,7 @@ const NetworkSelector: React.FC = () => {
             console.error('Error switching to Manta network:', error);
             setIsLoading(false);
             // 如果切换失败，回退到默认网络
-            onNetworkChange('ETH');
+            onNetworkChange('ETHEREUM');
           }
         }, 100);
       } else {
@@ -34,7 +45,23 @@ const NetworkSelector: React.FC = () => {
   }, [onNetworkChange]);
 
   return (
-    // Rest of the component code
+    <div className="network-selector">
+      <select
+        value={selectedNetwork}
+        onChange={(e) => handleNetworkChange(e.target.value)}
+        disabled={isLoading}
+        className="w-full p-2 border rounded-md"
+      >
+        {SUPPORTED_NETWORKS.map((network) => (
+          <option key={network.id} value={network.id}>
+            {network.name}
+          </option>
+        ))}
+      </select>
+      {isLoading && (
+        <div className="text-sm text-gray-500 mt-1">切换网络中...</div>
+      )}
+    </div>
   );
 };
 

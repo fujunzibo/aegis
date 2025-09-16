@@ -5,10 +5,10 @@ import { NETWORKS } from '../utils/constants';
 // 模拟BTC API客户端
 class BTCApiClient {
   private static instance: BTCApiClient;
-  private rpcUrl: string;
+  // private rpcUrl: string;
 
-  private constructor(rpcUrl: string) {
-    this.rpcUrl = rpcUrl;
+  private constructor(_rpcUrl: string) {
+    // this.rpcUrl = rpcUrl;
   }
 
   static getInstance(): BTCApiClient {

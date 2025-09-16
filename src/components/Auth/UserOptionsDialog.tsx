@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';

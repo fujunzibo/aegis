@@ -100,6 +100,15 @@ export const SUPPORTED_NETWORKS: Network[] = [
     rpcUrl: import.meta.env.VITE_SOLANA_NETWORK,
     symbol: 'SOL',
     explorerUrl: import.meta.env.VITE_SOLANA_EXPLORER
+  },
+  {
+    id: 'SUI',
+    name: 'Sui',
+    icon: '/icons/sui.svg',
+    chainId: 101,
+    rpcUrl: 'https://fullnode.mainnet.sui.io:443',
+    symbol: 'SUI',
+    explorerUrl: 'https://suiexplorer.com'
   }
 ];
 

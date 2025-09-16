@@ -111,6 +111,13 @@ export const NETWORKS = {
     rpcUrl: import.meta.env.VITE_ALIENX_NETWORK,
     explorer: import.meta.env.VITE_ALIENX_EXPLORER,
     symbol: 'AIX'
+  },
+  SUI: {
+    name: 'Sui',
+    chainId: 101, // Sui使用101作为chainId
+    rpcUrl: 'https://fullnode.mainnet.sui.io:443',
+    explorer: 'https://suiexplorer.com',
+    symbol: 'SUI'
   }
 };
 
@@ -396,6 +403,12 @@ export const DEX_CONFIGS = {
     type: 'alienx_dex',
     router: import.meta.env.VITE_ALIENX_ROUTER,
     quoter: import.meta.env.VITE_ALIENX_QUOTER,
+    defaultFee: 3000
+  },
+  SUI: {
+    type: 'sui_dex',
+    router: '',
+    quoter: '',
     defaultFee: 3000
   }
 };

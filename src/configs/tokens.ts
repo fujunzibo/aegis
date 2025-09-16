@@ -353,6 +353,36 @@ export const TOKENS: TokenConfigs = {
     address: '0xb73603C5d87fA094B7314C74ACE2e64D165016fb',
     decimals: 18,
     network: 'MANTA'
+  },
+
+  // Sui Tokens
+  SUI_SUI: {
+    symbol: 'SUI',
+    name: 'Sui',
+    address: 'native',
+    decimals: 9,
+    network: 'SUI'
+  },
+  USDC_SUI: {
+    symbol: 'USDC',
+    name: 'USD Coin (Sui)',
+    address: '0x5d4b302506645c37ff133b98c4b50a5ae1484120',
+    decimals: 6,
+    network: 'SUI'
+  },
+  USDT_SUI: {
+    symbol: 'USDT',
+    name: 'Tether USD (Sui)',
+    address: '0xc060006111016b8a020ad5c338d5fa5dc2a773c9',
+    decimals: 6,
+    network: 'SUI'
+  },
+  WETH_SUI: {
+    symbol: 'WETH',
+    name: 'Wrapped Ether (Sui)',
+    address: '0xaf8cd4e70b0c43945e0b06c34e9766c112d1b3f9',
+    decimals: 18,
+    network: 'SUI'
   }
 };
 

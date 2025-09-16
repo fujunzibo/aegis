@@ -121,5 +121,26 @@
     "walletNameTaken": "钱包名称已被使用",
     "networkError": "网络切换失败，请重试",
     "balanceError": "获取余额失败，请重试"
+  },
+  "wallet": {
+    "multiChainManager": "多链管理器",
+    "multiChainWalletManager": "多链钱包管理器",
+    "createWallet": "创建钱包",
+    "importWallet": "导入钱包",
+    "createNewWallet": "创建新钱包",
+    "enterWalletName": "输入钱包名称",
+    "selectNetworks": "选择网络",
+    "selectNetwork": "选择网络",
+    "privateKey": "私钥",
+    "enterPrivateKey": "输入私钥",
+    "create": "创建",
+    "import": "导入",
+    "existingWallets": "现有钱包",
+    "noWalletsFound": "未找到钱包",
+    "networks": "个网络",
+    "nameAndNetworksRequired": "钱包名称和至少一个网络是必需的",
+    "nameAndPrivateKeyRequired": "钱包名称和私钥是必需的",
+    "createFailed": "创建钱包失败",
+    "importFailed": "导入钱包失败"
   }
 }

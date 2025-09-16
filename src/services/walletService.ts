@@ -3,6 +3,9 @@ import store  from '../store';
 import { updateAsset } from '../store/slices/userSlice';
 import { NETWORKS, TOKENS } from '../utils/constants';
 import { getTokenBalance, getBatchTokenBalances } from './balance';
+import { fetchSolanaWalletBalances } from './solanaWalletService';
+import { fetchBTCWalletBalances } from './btcWalletService';
+import { fetchSuiWalletBalances } from './suiWalletService';
 
 type SupportedNetworks = keyof typeof NETWORKS;
 
@@ -122,76 +125,99 @@ export const fetchWalletBalances = async (networkId: string = 'ETHEREUM') => {
 
     console.log(`开始获取 ${networkId} 网络资产余额`);
 
-    // 获取 Web3 实例，添加重试机制
-    let web3;
-    try {
-      web3 = await getWeb3Instance(upperNetworkId);
-    } catch (error) {
-      console.error(`获取Web3实例失败: ${networkId}`, error);
-      return;
-    }
-
-    // 获取原生代币余额
-    try {
-      const nativeBalance = await getTokenBalance(
-        web3,
-        'native',
-        selectedWallet.address,
-        18,
-        upperNetworkId
-      );
-
-      console.log(`${upperNetworkId} 原生代币余额:`, nativeBalance);
-
-      // 更新Redux中的原生代币余额
-      store.dispatch(updateAsset({
-        symbol: networkConfig.symbol,
-        name: networkConfig.name,
-        balance: nativeBalance,
-        network: upperNetworkId,
-        contractAddress: 'native',
-        decimals: 18
-      }));
-    } catch (error) {
-      console.error(`获取原生代币余额失败: ${networkId}`, error);
-    }
-
-    // 获取ERC20代币余额
-    const networkTokens = getNetworkTokens(upperNetworkId);
-    console.log(`发现 ${networkTokens.length} 个 ${upperNetworkId} 网络的代币`);
-    
-    // 准备批量获取余额的请求
-    const balanceRequests = networkTokens.map(token => ({
-      symbol: token.symbol,
-      network: upperNetworkId,
-      address: selectedWallet.address
-    }));
-
-    try {
-      // 批量获取代币余额
-      const balances = await getBatchTokenBalances(web3, balanceRequests);
-
-      // 更新Redux中的代币余额
-      networkTokens.forEach(token => {
-        const balance = balances.get(`${token.symbol}_${upperNetworkId}`) || '0';
-        store.dispatch(updateAsset({
-          symbol: token.symbol,
-          name: token.name,
-          balance: balance,
-          contractAddress: token.address,
-          decimals: token.decimals,
-          network: upperNetworkId
-        }));
-        console.log(`${token.symbol} 余额更新成功:`, balance);
-      });
-    } catch (error) {
-      console.error(`批量获取代币余额失败: ${networkId}`, error);
+    // 根据网络类型选择不同的处理方式
+    switch (upperNetworkId) {
+      case 'SOLANA':
+        await fetchSolanaWalletBalances();
+        break;
+      case 'BITCOIN':
+        await fetchBTCWalletBalances();
+        break;
+      case 'SUI':
+        await fetchSuiWalletBalances();
+        break;
+      default:
+        // EVM兼容网络（Ethereum, Polygon, Arbitrum等）
+        await fetchEVMWalletBalances(upperNetworkId, networkConfig);
+        break;
     }
 
     console.log(`${networkId} 网络资产余额获取完成`);
   } catch (error) {
     console.error('获取钱包余额失败:', error);
     throw error;
+  }
+};
+
+// EVM兼容网络的余额获取
+const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: NetworkConfig) => {
+  const selectedWallet = store.getState().user.selectedWallet;
+  if (!selectedWallet) return;
+
+  // 获取 Web3 实例，添加重试机制
+  let web3;
+  try {
+    web3 = await getWeb3Instance(upperNetworkId);
+  } catch (error) {
+    console.error(`获取Web3实例失败: ${upperNetworkId}`, error);
+    return;
+  }
+
+  // 获取原生代币余额
+  try {
+    const nativeBalance = await getTokenBalance(
+      web3,
+      'native',
+      selectedWallet.address,
+      18,
+      upperNetworkId as any
+    );
+
+    console.log(`${upperNetworkId} 原生代币余额:`, nativeBalance);
+
+    // 更新Redux中的原生代币余额
+    store.dispatch(updateAsset({
+      symbol: networkConfig.symbol,
+      name: networkConfig.name,
+      balance: nativeBalance,
+      network: upperNetworkId,
+      contractAddress: 'native',
+      decimals: 18
+    }));
+  } catch (error) {
+    console.error(`获取原生代币余额失败: ${upperNetworkId}`, error);
+  }
+
+  // 获取ERC20代币余额
+  const networkTokens = getNetworkTokens(upperNetworkId);
+  console.log(`发现 ${networkTokens.length} 个 ${upperNetworkId} 网络的代币`);
+  
+  // 准备批量获取余额的请求
+  const balanceRequests = networkTokens.map(token => ({
+    symbol: token.symbol,
+    network: upperNetworkId,
+    address: selectedWallet.address
+  }));
+
+  try {
+    // 批量获取代币余额
+    const balances = await getBatchTokenBalances(web3, balanceRequests);
+
+    // 更新Redux中的代币余额
+    networkTokens.forEach(token => {
+      const balance = balances.get(`${token.symbol}_${upperNetworkId}`) || '0';
+      store.dispatch(updateAsset({
+        symbol: token.symbol,
+        name: token.name,
+        balance: balance,
+        contractAddress: token.address,
+        decimals: token.decimals,
+        network: upperNetworkId
+      }));
+      console.log(`${token.symbol} 余额更新成功:`, balance);
+    });
+  } catch (error) {
+    console.error(`批量获取代币余额失败: ${upperNetworkId}`, error);
   }
 };
 
