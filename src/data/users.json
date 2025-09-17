@@ -41,6 +41,26 @@
         "name": "T9",
         "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247",
         "privateKey": "0x01234abcd5ef0123456789abcdef012345cba9a9876bcdef01234edf89a321ef"
+      },
+      {
+        "name": "btc002_ETHEREUM",
+        "address": "0xdCC7bA44d21a03bE064B67d2216AAbe408Ce4D26",
+        "privateKey": "0xe476be75d251d9035ddd1aa115356b51019e3e449c9edcfe8e208799dcfed970"
+      },
+      {
+        "name": "btc002_BITCOIN",
+        "address": "bc1q46371bb43b1b72645c5cd91c39cc8d72569170",
+        "privateKey": "46371bb43b1b72645c5cd91c39cc8d72569170ea0b345b7a6ebd7914fcb0e8d9"
+      },
+      {
+        "name": "sol003_SOLANA",
+        "address": "2LxuJVbvHfkoq8ChsDnUBG4m1C6TGdcWYpojUqUREQSo",
+        "privateKey": "9276bfc769de0c4735fc50880c294efbcde9356c08658a8429cf68e427c40bdb13f8ee3c8710d93b14004f4c5ca1c1bd318d436f840c86f0f57c4d237d156afc"
+      },
+      {
+        "name": "sui001_SUI",
+        "address": "0x04017eb2",
+        "privateKey": "6f479b64baa08e676d041fb79f87d87c64fb6a68d856ab9e286add55b8cabc05"
       }
     ]
   },

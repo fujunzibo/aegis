@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { 
-  createMultiChainWallet, 
-  importWallet, 
+  createMultiChainWallet,
+  importWallet,
   getAllWallets, 
   getSupportedNetworks,
   MultiChainWallet 
 } from '../../services/multiChainWalletService';
-import { fetchWalletBalances } from '../../services/walletService';
 import { useDispatch, useSelector } from 'react-redux';
 import { setSelectedWallet, setWallets } from '../../store/slices/userSlice';
 import { RootState } from '../../store';
@@ -36,9 +35,31 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
     loadWallets();
   }, []);
 
-  const loadWallets = () => {
-    const allWallets = getAllWallets();
-    setWalletsState(allWallets);
+  const loadWallets = async () => {
+    if (!user.username) {
+      setError('请先登录');
+      return;
+    }
+    
+    setLoading(true);
+    try {
+      const allWallets = await getAllWallets(user.username);
+      setWalletsState(allWallets);
+      
+      // 更新Redux状态
+      const walletInfos = allWallets.map(wallet => ({
+        name: wallet.name,
+        address: Object.values(wallet.networks)[0]?.address || '',
+        privateKey: Object.values(wallet.networks)[0]?.privateKey || ''
+      }));
+      dispatch(setWallets(walletInfos));
+      
+    } catch (error) {
+      console.error('加载钱包失败:', error);
+      setError('加载钱包失败');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCreateWallet = async () => {
@@ -47,40 +68,29 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
       return;
     }
 
+    if (!user.username) {
+      setError('请先登录');
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
     try {
-      const newWallet = await createMultiChainWallet({
+      await createMultiChainWallet({
         name: walletName,
-        networks: selectedNetworks
+        networks: selectedNetworks,
+        username: user.username
       });
 
-      setWalletsState(prev => [...prev, newWallet]);
+      // 重新加载钱包列表
+      await loadWallets();
+      
       setWalletName('');
       setSelectedNetworks(['ETHEREUM']);
       setShowCreateForm(false);
-      
-      // 更新Redux状态 - 将MultiChainWallet转换为WalletInfo格式
-      const allWallets = getAllWallets();
-      const walletInfos = allWallets.map(wallet => ({
-        name: wallet.name,
-        address: Object.values(wallet.networks)[0]?.address || '',
-        privateKey: Object.values(wallet.networks)[0]?.privateKey || ''
-      }));
-      dispatch(setWallets(walletInfos));
-      
-      // 选择新创建的钱包
-      dispatch(setSelectedWallet({
-        name: newWallet.name,
-        address: newWallet.networks[selectedNetworks[0]]?.address || '',
-        privateKey: newWallet.networks[selectedNetworks[0]]?.privateKey || ''
-      }));
 
-      // 获取余额
-      for (const networkId of selectedNetworks) {
-        await fetchWalletBalances(networkId);
-      }
+      setError(null);
     } catch (error) {
       console.error('创建钱包失败:', error);
       setError(t('wallet.createFailed'));
@@ -95,40 +105,31 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
       return;
     }
 
+    if (!user.username) {
+      setError('请先登录');
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
     try {
-      const importedWallet = await importWallet({
+      await importWallet({
         name: walletName,
         network: importNetwork,
-        privateKey: importPrivateKey
+        privateKey: importPrivateKey,
+        username: user.username
       });
 
-      setWalletsState(prev => [...prev, importedWallet]);
+      // 重新加载钱包列表
+      await loadWallets();
+      
       setWalletName('');
       setImportPrivateKey('');
       setImportNetwork('ETHEREUM');
       setShowImportForm(false);
-      
-      // 更新Redux状态 - 将MultiChainWallet转换为WalletInfo格式
-      const allWallets = getAllWallets();
-      const walletInfos = allWallets.map(wallet => ({
-        name: wallet.name,
-        address: Object.values(wallet.networks)[0]?.address || '',
-        privateKey: Object.values(wallet.networks)[0]?.privateKey || ''
-      }));
-      dispatch(setWallets(walletInfos));
-      
-      // 选择导入的钱包
-      dispatch(setSelectedWallet({
-        name: importedWallet.name,
-        address: importedWallet.networks[importNetwork]?.address || '',
-        privateKey: importedWallet.networks[importNetwork]?.privateKey || ''
-      }));
 
-      // 获取余额
-      await fetchWalletBalances(importNetwork);
+      setError(null);
     } catch (error) {
       console.error('导入钱包失败:', error);
       setError(t('wallet.importFailed'));
@@ -138,53 +139,74 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
   };
 
   const handleSelectWallet = (wallet: MultiChainWallet) => {
-    // 选择第一个可用的网络地址
+    // 选择第一个网络的地址作为主地址
     const firstNetwork = Object.keys(wallet.networks)[0];
-    if (firstNetwork) {
+    const networkData = wallet.networks[firstNetwork];
+    
+    if (networkData) {
       dispatch(setSelectedWallet({
         name: wallet.name,
-        address: wallet.networks[firstNetwork].address,
-        privateKey: wallet.networks[firstNetwork].privateKey
+        address: networkData.address,
+        privateKey: networkData.privateKey
       }));
     }
   };
 
-  const toggleNetwork = (networkId: string) => {
-    setSelectedNetworks(prev => 
-      prev.includes(networkId) 
-        ? prev.filter(id => id !== networkId)
-        : [...prev, networkId]
-    );
+  const formatDate = (timestamp: number) => {
+    return new Date(timestamp).toLocaleDateString('zh-CN');
   };
 
   const getNetworkDisplayName = (networkId: string) => {
     const networkNames: { [key: string]: string } = {
-      'ETHEREUM': 'Ethereum',
-      'BITCOIN': 'Bitcoin',
-      'SOLANA': 'Solana',
-      'SUI': 'Sui',
+      'ETHEREUM': '以太坊',
       'POLYGON': 'Polygon',
       'ARBITRUM': 'Arbitrum',
       'OPTIMISM': 'Optimism',
+      'BASE': 'Base',
       'BNB': 'BNB Chain',
       'AVALANCHE': 'Avalanche',
+      'CELO': 'Celo',
+      'ZKSYNC_ERA': 'zkSync Era',
+      'WORLD_CHAIN': 'World Chain',
+      'ZORA': 'Zora',
       'BLAST': 'Blast',
       'MANTA': 'Manta',
-      'ALIENX': 'AlienX'
+      'ALIENX': 'AlienX',
+      'BITCOIN': '比特币',
+      'SOLANA': 'Solana',
+      'SUI': 'Sui'
     };
     return networkNames[networkId] || networkId;
   };
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[80vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-6">
-          <h2 className="text-2xl font-bold">{t('wallet.multiChainWalletManager')}</h2>
+          <h2 className="text-2xl font-bold text-gray-800">
+            {t('wallet.multiChainWalletManager')}
+          </h2>
           <button
             onClick={onClose}
             className="text-gray-500 hover:text-gray-700 text-2xl"
           >
             ×
+          </button>
+        </div>
+
+        {/* 操作按钮 */}
+        <div className="flex space-x-4 mb-6">
+          <button
+            onClick={() => setShowCreateForm(true)}
+            className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600"
+          >
+            {t('wallet.createWallet')}
+          </button>
+          <button
+            onClick={() => setShowImportForm(true)}
+            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+          >
+            {t('wallet.importWallet')}
           </button>
         </div>
 
@@ -194,76 +216,62 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
           </div>
         )}
 
-        {/* 操作按钮 */}
-        <div className="flex gap-4 mb-6">
-          <button
-            onClick={() => {
-              setShowCreateForm(true);
-              setShowImportForm(false);
-              setError(null);
-            }}
-            className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
-          >
-            {t('wallet.createWallet')}
-          </button>
-          <button
-            onClick={() => {
-              setShowImportForm(true);
-              setShowCreateForm(false);
-              setError(null);
-            }}
-            className="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600"
-          >
-            {t('wallet.importWallet')}
-          </button>
-        </div>
-
         {/* 创建钱包表单 */}
         {showCreateForm && (
-          <div className="border rounded-lg p-4 mb-6">
-            <h3 className="text-lg font-semibold mb-4">{t('wallet.createNewWallet')}</h3>
+          <div className="bg-gray-50 p-4 rounded-lg mb-6">
+            <h3 className="text-lg font-semibold mb-4">创建多链钱包</h3>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-2">{t('wallet.walletName')}</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  钱包名称
+                </label>
                 <input
                   type="text"
                   value={walletName}
                   onChange={(e) => setWalletName(e.target.value)}
-                  className="w-full border rounded px-3 py-2"
-                  placeholder={t('wallet.enterWalletName')}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="请输入钱包名称"
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium mb-2">{t('wallet.selectNetworks')}</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  选择网络
+                </label>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  {supportedNetworks.map(networkId => (
-                    <label key={networkId} className="flex items-center space-x-2">
+                  {supportedNetworks.map(network => (
+                    <label key={network} className="flex items-center">
                       <input
                         type="checkbox"
-                        checked={selectedNetworks.includes(networkId)}
-                        onChange={() => toggleNetwork(networkId)}
-                        className="rounded"
+                        checked={selectedNetworks.includes(network)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedNetworks([...selectedNetworks, network]);
+                          } else {
+                            setSelectedNetworks(selectedNetworks.filter(n => n !== network));
+                          }
+                        }}
+                        className="mr-2"
                       />
-                      <span className="text-sm">{getNetworkDisplayName(networkId)}</span>
+                      <span className="text-sm">{getNetworkDisplayName(network)}</span>
                     </label>
                   ))}
                 </div>
               </div>
-
-              <div className="flex gap-2">
+              
+              <div className="flex space-x-2">
                 <button
                   onClick={handleCreateWallet}
                   disabled={loading}
-                  className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 disabled:opacity-50"
+                  className="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 disabled:opacity-50"
                 >
-                  {loading ? t('common.creating') : t('wallet.create')}
+                  {loading ? '创建中...' : '创建钱包'}
                 </button>
                 <button
                   onClick={() => setShowCreateForm(false)}
-                  className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
+                  className="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600"
                 >
-                  {t('common.cancel')}
+                  取消
                 </button>
               </div>
             </div>
@@ -272,102 +280,152 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
 
         {/* 导入钱包表单 */}
         {showImportForm && (
-          <div className="border rounded-lg p-4 mb-6">
-            <h3 className="text-lg font-semibold mb-4">{t('wallet.importWallet')}</h3>
+          <div className="bg-gray-50 p-4 rounded-lg mb-6">
+            <h3 className="text-lg font-semibold mb-4">导入钱包</h3>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-2">{t('wallet.walletName')}</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  钱包名称
+                </label>
                 <input
                   type="text"
                   value={walletName}
                   onChange={(e) => setWalletName(e.target.value)}
-                  className="w-full border rounded px-3 py-2"
-                  placeholder={t('wallet.enterWalletName')}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="请输入钱包名称"
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium mb-2">{t('wallet.selectNetwork')}</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  选择网络
+                </label>
                 <select
                   value={importNetwork}
                   onChange={(e) => setImportNetwork(e.target.value)}
-                  className="w-full border rounded px-3 py-2"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  {supportedNetworks.map(networkId => (
-                    <option key={networkId} value={networkId}>
-                      {getNetworkDisplayName(networkId)}
+                  {supportedNetworks.map(network => (
+                    <option key={network} value={network}>
+                      {getNetworkDisplayName(network)}
                     </option>
                   ))}
                 </select>
               </div>
-
+              
               <div>
-                <label className="block text-sm font-medium mb-2">{t('wallet.privateKey')}</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  私钥
+                </label>
                 <textarea
                   value={importPrivateKey}
                   onChange={(e) => setImportPrivateKey(e.target.value)}
-                  className="w-full border rounded px-3 py-2 h-20"
-                  placeholder={t('wallet.enterPrivateKey')}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="请输入私钥"
+                  rows={3}
                 />
               </div>
-
-              <div className="flex gap-2">
+              
+              <div className="flex space-x-2">
                 <button
                   onClick={handleImportWallet}
                   disabled={loading}
-                  className="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600 disabled:opacity-50"
+                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50"
                 >
-                  {loading ? t('common.importing') : t('wallet.import')}
+                  {loading ? '导入中...' : '导入钱包'}
                 </button>
                 <button
                   onClick={() => setShowImportForm(false)}
-                  className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
+                  className="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600"
                 >
-                  {t('common.cancel')}
+                  取消
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* 钱包列表 */}
-        <div>
-          <h3 className="text-lg font-semibold mb-4">{t('wallet.existingWallets')}</h3>
-          {wallets.length === 0 ? (
-            <p className="text-gray-500">{t('wallet.noWalletsFound')}</p>
-          ) : (
-            <div className="space-y-4">
-              {wallets.map(wallet => (
-                <div
-                  key={wallet.id}
-                  className={`border rounded-lg p-4 cursor-pointer hover:bg-gray-50 ${
-                    user.selectedWallet?.name === wallet.name ? 'bg-blue-50 border-blue-500' : ''
-                  }`}
-                  onClick={() => handleSelectWallet(wallet)}
-                >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h4 className="font-semibold">{wallet.name}</h4>
-                      <p className="text-sm text-gray-500">
-                        {Object.keys(wallet.networks).map(networkId => 
-                          getNetworkDisplayName(networkId)
-                        ).join(', ')}
-                      </p>
-                      <p className="text-xs text-gray-400">
-                        {new Date(wallet.createdAt).toLocaleDateString()}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm text-gray-600">
-                        {Object.keys(wallet.networks).length} {t('wallet.networks')}
-                      </p>
-                    </div>
-                  </div>
+        {loading ? (
+          <div className="text-center py-8">
+            <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+            <p className="mt-2 text-gray-600">加载钱包中...</p>
+          </div>
+        ) : (
+          <div>
+            <div className="mb-6">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4">
+                现有钱包
+              </h3>
+              
+              {wallets.length === 0 ? (
+                <div className="text-center py-8 text-gray-500">
+                  <p>暂无钱包</p>
+                  <p className="text-sm mt-2">钱包信息将从 users.json 文件中加载</p>
                 </div>
-              ))}
+              ) : (
+                <div className="space-y-4">
+                  {wallets.map((wallet) => (
+                    <div
+                      key={wallet.id}
+                      className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 cursor-pointer"
+                      onClick={() => handleSelectWallet(wallet)}
+                    >
+                      <div className="flex justify-between items-start">
+                        <div className="flex-1">
+                          <h4 className="text-lg font-medium text-gray-800 mb-2">
+                            {wallet.name}
+                          </h4>
+                          <div className="text-sm text-gray-600 mb-2">
+                            支持网络: {Object.keys(wallet.networks).map(getNetworkDisplayName).join(', ')}
+                          </div>
+                          <div className="text-sm text-gray-500">
+                            创建时间: {formatDate(wallet.createdAt)}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-sm text-gray-500 mb-1">
+                            {Object.keys(wallet.networks).length} 个网络
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectWallet(wallet);
+                            }}
+                            className="px-3 py-1 bg-blue-500 text-white text-sm rounded hover:bg-blue-600"
+                          >
+                            选择
+                          </button>
+                        </div>
+                      </div>
+                      
+                      {/* 显示各网络地址 */}
+                      <div className="mt-3 pt-3 border-t border-gray-100">
+                        <div className="text-sm text-gray-600 mb-2">网络地址:</div>
+                        <div className="space-y-1">
+                          {Object.entries(wallet.networks).map(([networkId, networkData]) => (
+                            <div key={networkId} className="flex justify-between items-center text-xs">
+                              <span className="text-gray-500">
+                                {getNetworkDisplayName(networkId)}:
+                              </span>
+                              <span className="font-mono text-gray-700 truncate ml-2">
+                                {networkData.address}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
+
+            <div className="text-center text-sm text-gray-500">
+              <p>钱包信息从 users.json 文件中加载和保存</p>
+              <p>支持创建和导入多链钱包</p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -145,6 +145,40 @@ export const createWallet = async (username: string, walletName: string): Promis
   }
 };
 
+// 创建自定义钱包（支持指定私钥和地址）
+export const createCustomWallet = async (username: string, walletInfo: WalletInfo): Promise<WalletInfo> => {
+  logDebug('Creating custom wallet', { username, walletName: walletInfo.name });
+
+  try {
+    // 保存到服务器
+    const response = await axios.post(
+      `${API_BASE_URL}/api/wallets/${username}`, 
+      { wallet: walletInfo },
+      {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+
+    logDebug('Custom wallet created successfully', { 
+      username, 
+      walletName: walletInfo.name, 
+      address: walletInfo.address 
+    });
+    
+    return response.data;
+  } catch (error: unknown) {
+    const axiosError = error as AxiosError;
+    logDebug('Create custom wallet failed', { 
+      username, 
+      walletName: walletInfo.name, 
+      error: axiosError.response?.data || axiosError.message
+    });
+    throw new Error((axiosError.response?.data as { error: string })?.error || 'Failed to create custom wallet');
+  }
+};
+
 export const changePassword = async (username: string, currentPassword: string, newPassword: string): Promise<void> => {
   logDebug('Changing password', { username });
 

@@ -3,6 +3,8 @@ import { createSolanaWallet, importSolanaWalletFromPrivateKey } from './solanaWa
 import { createBTCWallet, importBTCWalletFromPrivateKey } from './btcWalletService';
 import { createSuiWallet, importSuiWalletFromPrivateKey } from './suiWalletService';
 import { NETWORKS } from '../utils/constants';
+import { createCustomWallet } from '../api/auth';
+import { WalletInfo } from '../types/auth';
 
 export interface MultiChainWallet {
   id: string;
@@ -20,12 +22,14 @@ export interface MultiChainWallet {
 export interface CreateWalletParams {
   name: string;
   networks: string[];
+  username: string; // 添加用户名参数
 }
 
 export interface ImportWalletParams {
   name: string;
   network: string;
   privateKey: string;
+  username: string; // 添加用户名参数
 }
 
 // 多链钱包服务类
@@ -33,19 +37,40 @@ class MultiChainWalletService {
   private wallets: Map<string, MultiChainWallet> = new Map();
 
   constructor() {
-    this.loadWalletsFromStorage();
+    // 不再从localStorage加载钱包，改为从users.json加载
+    // this.loadWalletsFromStorage();
   }
 
   // 创建多链钱包
   async createMultiChainWallet(params: CreateWalletParams): Promise<MultiChainWallet> {
     const walletId = this.generateWalletId();
     const networks: { [networkId: string]: { address: string; privateKey: string; publicKey?: string } } = {};
+    const createdWallets: WalletInfo[] = []; // 存储创建的钱包信息
 
     // 为每个网络创建钱包
     for (const networkId of params.networks) {
       try {
         const networkWallet = await this.createWalletForNetwork(networkId);
         networks[networkId] = networkWallet;
+
+        // 为每个网络创建单独的钱包记录并保存到users.json
+        const walletName = `${params.name}_${networkId}`;
+        const walletInfo: WalletInfo = {
+          name: walletName,
+          address: networkWallet.address,
+          privateKey: networkWallet.privateKey
+        };
+
+        // 调用API保存钱包到users.json
+        try {
+          await createCustomWallet(params.username, walletInfo);
+          console.log(`钱包 ${walletName} 已保存到用户 ${params.username} 的账户中`);
+        } catch (apiError) {
+          console.warn(`保存钱包 ${walletName} 到服务器失败:`, apiError);
+          // 继续执行，不中断整个流程
+        }
+
+        createdWallets.push(walletInfo);
       } catch (error) {
         console.error(`创建 ${networkId} 网络钱包失败:`, error);
         // 继续创建其他网络的钱包
@@ -59,8 +84,9 @@ class MultiChainWalletService {
       createdAt: Date.now()
     };
 
-    this.wallets.set(walletId, wallet);
-    this.saveWalletsToStorage();
+    // 不再保存到localStorage，只保存到users.json
+    // this.wallets.set(walletId, wallet);
+    // this.saveWalletsToStorage();
 
     return wallet;
   }
@@ -95,6 +121,23 @@ class MultiChainWalletService {
     try {
       const networkWallet = await this.importWalletForNetwork(params.network, params.privateKey);
       
+      // 保存导入的钱包到users.json
+      const walletName = `${params.name}_${params.network}`;
+      const walletInfo: WalletInfo = {
+        name: walletName,
+        address: networkWallet.address,
+        privateKey: networkWallet.privateKey
+      };
+
+      // 调用API保存钱包到users.json
+      try {
+        await createCustomWallet(params.username, walletInfo);
+        console.log(`导入的钱包 ${walletName} 已保存到用户 ${params.username} 的账户中`);
+      } catch (apiError) {
+        console.warn(`保存导入的钱包 ${walletName} 到服务器失败:`, apiError);
+        // 继续执行，不中断整个流程
+      }
+      
       const wallet: MultiChainWallet = {
         id: walletId,
         name: params.name,
@@ -104,8 +147,9 @@ class MultiChainWalletService {
         createdAt: Date.now()
       };
 
-      this.wallets.set(walletId, wallet);
-      this.saveWalletsToStorage();
+      // 不再保存到localStorage，只保存到users.json
+      // this.wallets.set(walletId, wallet);
+      // this.saveWalletsToStorage();
 
       return wallet;
     } catch (error) {
@@ -137,9 +181,49 @@ class MultiChainWalletService {
     }
   }
 
-  // 获取所有钱包
-  getAllWallets(): MultiChainWallet[] {
-    return Array.from(this.wallets.values());
+  // 获取所有钱包 - 从users.json加载
+  async getAllWallets(username: string): Promise<MultiChainWallet[]> {
+    try {
+      const response = await fetch(`http://localhost:3003/api/wallets/${username}`);
+      if (!response.ok) {
+        console.error('获取钱包列表失败:', response.statusText);
+        return [];
+      }
+      
+      const wallets: WalletInfo[] = await response.json();
+      
+      // 将WalletInfo转换为MultiChainWallet格式
+      const walletGroups: { [name: string]: MultiChainWallet } = {};
+      
+      wallets.forEach(wallet => {
+        // 解析钱包名称，格式为 "钱包名_网络名"
+        const nameParts = wallet.name.split('_');
+        if (nameParts.length >= 2) {
+          const walletName = nameParts[0];
+          const networkName = nameParts.slice(1).join('_');
+          
+          if (!walletGroups[walletName]) {
+            walletGroups[walletName] = {
+              id: `wallet_${walletName}_${Date.now()}`,
+              name: walletName,
+              networks: {},
+              createdAt: Date.now()
+            };
+          }
+          
+          walletGroups[walletName].networks[networkName] = {
+            address: wallet.address,
+            privateKey: wallet.privateKey,
+            publicKey: wallet.address // 使用地址作为公钥
+          };
+        }
+      });
+      
+      return Object.values(walletGroups);
+    } catch (error) {
+      console.error('从users.json加载钱包失败:', error);
+      return [];
+    }
   }
 
   // 根据ID获取钱包
@@ -173,7 +257,7 @@ class MultiChainWalletService {
     try {
       const networkWallet = await this.createWalletForNetwork(networkId);
       wallet.networks[networkId] = networkWallet;
-      this.saveWalletsToStorage();
+      // 不再保存到localStorage
       return true;
     } catch (error) {
       console.error(`添加 ${networkId} 网络到钱包失败:`, error);
@@ -184,9 +268,7 @@ class MultiChainWalletService {
   // 删除钱包
   deleteWallet(walletId: string): boolean {
     const deleted = this.wallets.delete(walletId);
-    if (deleted) {
-      this.saveWalletsToStorage();
-    }
+    // 不再保存到localStorage
     return deleted;
   }
 
@@ -195,7 +277,7 @@ class MultiChainWalletService {
     const wallet = this.wallets.get(walletId);
     if (wallet) {
       wallet.name = newName;
-      this.saveWalletsToStorage();
+      // 不再保存到localStorage
       return true;
     }
     return false;
@@ -216,28 +298,7 @@ class MultiChainWalletService {
     return `wallet_${Date.now()}_${Math.random().toString(36).substring(2, 15)}`;
   }
 
-  // 从本地存储加载钱包
-  private loadWalletsFromStorage(): void {
-    try {
-      const stored = localStorage.getItem('multiChainWallets');
-      if (stored) {
-        const wallets = JSON.parse(stored);
-        this.wallets = new Map(wallets);
-      }
-    } catch (error) {
-      console.error('加载钱包失败:', error);
-    }
-  }
-
-  // 保存钱包到本地存储
-  private saveWalletsToStorage(): void {
-    try {
-      const walletsArray = Array.from(this.wallets.entries());
-      localStorage.setItem('multiChainWallets', JSON.stringify(walletsArray));
-    } catch (error) {
-      console.error('保存钱包失败:', error);
-    }
-  }
+  // 已移除localStorage相关方法，现在只使用users.json存储
 
   // 验证网络是否支持
   isNetworkSupported(networkId: string): boolean {
@@ -269,7 +330,7 @@ export const createMultiChainWallet = (params: CreateWalletParams) =>
 export const importWallet = (params: ImportWalletParams) => 
   multiChainWalletService.importWallet(params);
 
-export const getAllWallets = () => multiChainWalletService.getAllWallets();
+export const getAllWallets = (username: string) => multiChainWalletService.getAllWallets(username);
 
 export const getWalletById = (walletId: string) => 
   multiChainWalletService.getWalletById(walletId);

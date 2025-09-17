@@ -193,7 +193,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="!max-w-md">
         {mode === 'menu' && renderMenu()}
         {mode === 'password' && renderPasswordChange()}
         {(mode === 'privateKey' || mode === 'privateKeyDisplay') && renderPrivateKey()}
