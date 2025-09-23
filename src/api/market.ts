@@ -210,24 +210,11 @@ class WebSocketManager {
   }
 
   private fallbackToMockData() {
-    // 当WebSocket完全无法连接时，切换到模拟数据
-    console.log('WebSocket: Falling back to mock data');
-    // 通知所有订阅者使用模拟数据
-    this.tickerCallbacks.forEach(callback => {
-      const mockTickerData = this.generateMockTickerData();
-      callback(mockTickerData);
-    });
+    // 禁用模拟数据回退，确保不会显示模拟价格
+    console.warn('WebSocket: Disabled fallback to mock data');
   }
 
-  private generateMockTickerData(): WebSocketTickerData[] {
-    // 生成模拟的ticker数据
-    return mockData.map((asset: { symbol: string; price: string; change24h: string; volume: string }) => ({
-      s: `${asset.symbol}USDT`,
-      c: asset.price,
-      P: asset.change24h,
-      v: asset.volume
-    }));
-  }
+  // 已禁用模拟ticker生成
 
   // 其他方法保持不变...
   subscribe(subscription: string) {
@@ -510,26 +497,11 @@ const generateMockKlineData = (symbol: string, interval: string) => {
 
 // 修改 WebSocket 连接逻辑，使用模拟数据更新
 export const setupWebSocket = (callback: (data: WebSocketTickerData[]) => void) => {
-  console.log('Setting up mock WebSocket updates');
+  console.log('Setting up real WebSocket updates from Binance');
+  const wsManager = WebSocketManager.getInstance();
+  wsManager.addTickerCallback(callback);
   
-  // 创建模拟的价格更新
-  const interval = setInterval(() => {
-    const mockUpdates = assets.map(asset => {
-      // 添加一些随机波动
-      const priceChange = parseFloat(asset.price) * (Math.random() * 0.02 - 0.01);
-      const newPrice = (parseFloat(asset.price) + priceChange).toFixed(2);
-      const percentChange = ((priceChange / parseFloat(asset.price)) * 100).toFixed(2);
-      
-      return {
-        s: `${asset.symbol}USDT`,
-        c: newPrice,
-        P: percentChange,
-        v: asset.volume
-      };
-    });
-    
-    callback(mockUpdates);
-  }, 5000); // 每5秒更新一次
-  
-  return () => clearInterval(interval);
+  return () => {
+    wsManager.removeTickerCallback(callback);
+  };
 };

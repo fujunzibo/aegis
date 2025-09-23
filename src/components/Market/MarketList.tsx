@@ -38,45 +38,57 @@ const MarketList: React.FC = () => {
   // const [priceUpdateCounter, setPriceUpdateCounter] = useState(0);
   // const PRICE_UPDATE_THRESHOLD = 2000; // 2秒内的更新限制
 
-  // 修改价格更新回调
-  const updatePrices = useCallback((_data: WebSocketTickerData[]) => {
-    // 使用节流来限制更新频率
-    // setPriceUpdateCounter(prev => {
-    //   if (prev > 0) return prev;
-    //   
-    //   setTimeout(() => setPriceUpdateCounter(0), 2000); // 2秒内不重复更新
-      
-    //   setAllCryptoList(prevList => {
-    //     let hasUpdates = false;
-    //     const newList = [...prevList];
-    //     
-    //     data.forEach(ticker => {
-    //       const symbol = ticker.s.replace('USDT', '');
-    //       const index = newList.findIndex(crypto => crypto.symbol === symbol);
-    //       
-    //       if (index !== -1) {
-    //         const currentPrice = parseFloat(newList[index].price);
-    //         const newPrice = parseFloat(ticker.c);
-    //         
-    //         // 只在价格变化超过5%时更新，减少抖动
-    //         if (Math.abs(currentPrice - newPrice) / currentPrice > 0.05) {
-    //           newList[index] = {
-    //             ...newList[index],
-    //             price: ticker.c,
-    //             change24h: ticker.P,
-    //             volume: ticker.v
-    //           };
-    //           hasUpdates = true;
-    //         }
-    //       }
-    //     });
-    //     
-    //     return hasUpdates ? newList : prevList;
-    //   });
-    //   
-    //   return 1;
-    // });
-  }, []);
+  // WebSocket价格更新：10分钟去抖，<2% 变化忽略
+  const updatePrices = useCallback((data: WebSocketTickerData[]) => {
+    if (!data || data.length === 0) return;
+
+    const DEBOUNCE_MS = 10 * 60 * 1000; // 10分钟
+    const MIN_CHANGE = 0.02; // 2%
+
+    setAllCryptoList(prevList => {
+      if (prevList.length === 0) return prevList;
+
+      let hasUpdates = false;
+      const updated = [...prevList];
+
+      data.forEach(ticker => {
+        const symbol = ticker.s.replace('USDT', '');
+        const idx = updated.findIndex(item => item.symbol === symbol);
+        if (idx !== -1) {
+          const current = updated[idx];
+          const nextPriceStr = ticker.c;
+          const nextPrice = parseFloat(nextPriceStr);
+          if (!isNaN(nextPrice) && nextPrice > 0) {
+            const now = Date.now();
+            const lastTs = (current as any)._lastTs ?? 0;
+            const lastPrice = parseFloat(current.price);
+            const baseline = isNaN(lastPrice) || lastPrice <= 0 ? nextPrice : lastPrice;
+            const changeRatio = Math.abs((nextPrice - baseline) / baseline);
+
+            const allowUpdate = changeRatio >= MIN_CHANGE || (now - lastTs) >= DEBOUNCE_MS;
+            if (allowUpdate && (current.price !== nextPriceStr || current.change24h !== ticker.P || current.volume !== ticker.v)) {
+              updated[idx] = {
+                ...current,
+                price: nextPriceStr,
+                change24h: ticker.P,
+                volume: ticker.v,
+                _lastTs: now as unknown as any
+              } as any;
+              hasUpdates = true;
+            }
+          }
+        }
+      });
+
+      if (hasUpdates) {
+        const start = (currentPage - 1) * ITEMS_PER_PAGE;
+        const end = start + ITEMS_PER_PAGE;
+        setDisplayedCryptoList(updated.slice(start, end));
+        return updated;
+      }
+      return prevList;
+    });
+  }, [currentPage]);
 
   // 添加获取加密货币详细信息的函数
   // const fetchCryptoDetails = async (symbol: string) => {
