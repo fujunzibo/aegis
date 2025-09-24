@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo, useCallback, memo } from 'react';
+import { useState, useEffect, useMemo, useCallback, memo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent } from '../ui/Dialog';
 import ExchangeForm from '../Exchange/ExchangeForm';
 import { Asset } from '../../types/auth';
-import { getBatchTokenPrices } from '../../services/price';
+// import { getBatchTokenPrices } from '../../services/price';
+import { setupWebSocket, WebSocketTickerData } from '../../api/market';
 import { updateAsset } from '../../store/slices/userSlice';
 import {  useDispatch } from 'react-redux';
 //import { RootState } from '../../store';
@@ -171,6 +172,7 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const [priceData, setPriceData] = useState(new Map());
+  const priceUpdateTimestamps = useRef(new Map<string, number>());
 
   useEffect(() => {
     // 创建一个标记，表示组件是否已卸载
@@ -192,13 +194,9 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
     const initialPriceData = new Map(priceData); // 保留现有价格
     stableAssets.forEach(asset => {
       const key = `${asset.network}-${asset.symbol}`;
-      // 只有当资产没有价格时才设置模拟价格
+      // 只有当资产没有价格时才设置初始价格为0，等待实时/API数据
       if (!initialPriceData.has(key)) {
-        const mockAsset = window.mockAssets?.find(
-          ma => ma.symbol.toLowerCase() === asset.symbol.toLowerCase()
-        );
-        const price = mockAsset?.price || '1'; // 默认价格为 1
-        initialPriceData.set(key, price);
+        initialPriceData.set(key, '0');
         priceLoadedStatus.set(key, false); // 标记为未加载实时价格
       } else {
         priceLoadedStatus.set(key, true); // 标记为已有价格
@@ -209,94 +207,57 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
       setPriceData(initialPriceData);
     }
 
-    // 异步获取实际价格，添加错误处理和重试逻辑
-    const fetchPrices = async (retryCount = 0) => {
-      if (!isMounted) return;
-      
-      try {
-        // 为每个资产创建价格请求
-        const priceRequests = stableAssets.map(asset => ({
-          symbol: asset.symbol,
-          network: asset.network
-        }));
+    // 订阅 WebSocket 实时价格
+    const unsubscribe = setupWebSocket((data: WebSocketTickerData[]) => {
+      if (!isMounted || !Array.isArray(data) || data.length === 0) return;
+      const now = Date.now();
 
-        // 添加超时处理
-        const timeoutPromise = new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Price fetch timeout')), 10000)
-        );
-        
-        // 使用 Promise.race 添加超时
-        const prices = await Promise.race([
-          getBatchTokenPrices(priceRequests),
-          timeoutPromise
-        ]);
-        
-        if (!isMounted) return;
-        
-        // 更新价格，但只更新那些有有效API返回的价格
-        setPriceData(prevPrices => {
-          const newPriceData = new Map(prevPrices);
-          let hasUpdates = false;
-          
+      setPriceData(prev => {
+        let hasUpdates = false;
+        const next = new Map(prev);
+
+        // 建立快速查找集合（本地需要的symbol集合）
+        const neededSymbols = new Set(stableAssets.map(a => a.symbol.toUpperCase()));
+
+        data.forEach(ticker => {
+          // 仅处理 USDT 计价的ticker
+          if (!ticker?.s || !ticker?.c) return;
+          if (!ticker.s.endsWith('USDT')) return;
+          const symbol = ticker.s.replace('USDT', '').toUpperCase();
+          if (!neededSymbols.has(symbol)) return;
+
+          const priceStr = ticker.c;
+          const priceNum = parseFloat(priceStr);
+          if (isNaN(priceNum) || priceNum <= 0) return;
+
+          // 针对每个网络的相同symbol都要更新
           stableAssets.forEach(asset => {
+            if (asset.symbol.toUpperCase() !== symbol) return;
             const key = `${asset.network}-${asset.symbol}`;
-            // Check if prices is a Map and get the price safely
-            const priceKey = `${asset.symbol}_${asset.network}`;
-            const apiPrice = typeof prices === 'object' && prices !== null && 'get' in prices && typeof prices.get === 'function'
-              ? prices.get(priceKey)?.toString()
-              : undefined;
-            
-            // 只有当API返回有效价格时才更新
-            if (apiPrice && apiPrice !== '0') {
-              // 如果价格有显著变化或者之前没有实时价格，才更新
-              const currentPrice = newPriceData.get(key);
-              const isFirstLoad = !priceLoadedStatus.get(key);
-              
-              // 避免无效价格比较导致的错误
-              let hasPriceChanged = false;
-              try {
-                const currentPriceNum = parseFloat(currentPrice || '0');
-                const apiPriceNum = parseFloat(apiPrice);
-                if (!isNaN(currentPriceNum) && !isNaN(apiPriceNum) && currentPriceNum > 0) {
-                  hasPriceChanged = Math.abs((apiPriceNum - currentPriceNum) / currentPriceNum) > 0.005;
-                } else {
-                  hasPriceChanged = true; // 如果无法比较，则认为价格已变化
-                }
-              } catch (e) {
-                console.error('Error comparing prices:', e);
-                hasPriceChanged = true;
-              }
-              
-              if (isFirstLoad || hasPriceChanged) {
-                newPriceData.set(key, apiPrice);
-                priceLoadedStatus.set(key, true); // 标记为已加载实时价格
+            const last = prev.get(key);
+            const lastNum = parseFloat(last || '0');
+            const lastTs = priceUpdateTimestamps.current.get(key) || 0;
+
+            const elapsedOk = now - lastTs > 10 * 60 * 1000; // 10分钟去抖
+            const changeOk = !lastNum || Math.abs((priceNum - lastNum) / Math.max(lastNum, 1e-12)) > 0.02; // >2%
+
+            if (elapsedOk || changeOk || !last) {
+              if (last !== priceStr) {
+                next.set(key, priceStr);
+                priceUpdateTimestamps.current.set(key, now);
                 hasUpdates = true;
               }
             }
           });
-          
-          return hasUpdates ? newPriceData : prevPrices;
         });
-      } catch (error) {
-        console.error('Error updating prices:', error);
-        
-        // 添加重试逻辑
-        if (retryCount < 3 && isMounted) {
-          console.log(`Retrying price fetch (${retryCount + 1}/3)...`);
-          setTimeout(() => fetchPrices(retryCount + 1), 2000);
-        }
-      }
-    };
 
-    // 立即获取一次价格
-    fetchPrices();
-    
-    // 设置定时刷新价格，但使用较长的间隔
-    const intervalId = setInterval(() => fetchPrices(), 60000); // 每60秒刷新一次
-    
+        return hasUpdates ? next : prev;
+      });
+    });
+
     return () => {
       isMounted = false;
-      clearInterval(intervalId);
+      if (typeof unsubscribe === 'function') unsubscribe();
     };
   }, [assets]);
   // 使用useMemo缓存资产列表渲染

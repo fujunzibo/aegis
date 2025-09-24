@@ -1,4 +1,3 @@
-import mockData from './mockMarketData';
 import { assets } from './mockMarketData';
 
 const API = {
@@ -306,8 +305,8 @@ export const getRealtimePrice = async (symbol: string) => {
     return data.price;
   } catch (error) {
     console.error(`Error fetching realtime price for ${symbol}:`, error);
-    const mockAsset = mockData.find((asset: { symbol: string; }) => asset.symbol === symbol);
-    return mockAsset?.price || '0';
+    // 坚决不要回退到模拟数据，返回0并等待下一次实时更新
+    return '0';
   }
 };
 
