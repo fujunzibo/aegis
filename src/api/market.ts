@@ -338,13 +338,78 @@ export const getCryptoList = async () => {
     
     // 扩展模拟数据集，添加更多加密货币
     const extendedAssets = [...assets];
+
+    // 常见代币图标映射（优先使用稳定CDN）
+    const iconMap: Record<string, string> = {
+      MANA: 'https://assets.coingecko.com/coins/images/878/small/decentraland-mana.png',
+      SAND: 'https://assets.coingecko.com/coins/images/12129/small/sand.png',
+      AAVE: 'https://assets.coingecko.com/coins/images/12645/small/AAVE.png',
+      UNI: 'https://assets.coingecko.com/coins/images/12504/small/uniswap-uni.png',
+      LINK: 'https://assets.coingecko.com/coins/images/877/small/chainlink-new-logo.png',
+      // Compound (COMP)
+      COMP: 'https://assets.coingecko.com/coins/images/10775/small/COMP.png',
+      BNT: 'https://assets.coingecko.com/coins/images/736/small/bancor-bnt.png',
+      OMG: 'https://assets.coingecko.com/coins/images/776/small/OMG_Network.jpg',
+      ZRX: 'https://assets.coingecko.com/coins/images/863/small/0x.png',
+      XTZ: 'https://assets.coingecko.com/coins/images/976/small/Tezos-logo.png',
+      BAT: 'https://assets.coingecko.com/coins/images/677/small/basic-attention-token.png',
+      FTM: 'https://assets.coingecko.com/coins/images/4001/small/Fantom.png',
+      BAL: 'https://assets.coingecko.com/coins/images/11683/small/Balancer.png',
+      // Zilliqa (ZIL)
+      ZIL: 'https://assets.coingecko.com/coins/images/2687/small/zilliqa.png',
+      THETA: 'https://assets.coingecko.com/coins/images/2538/small/theta-token-logo.png',
+      HBAR: 'https://assets.coingecko.com/coins/images/3688/small/hbar.png',
+      KSM: 'https://assets.coingecko.com/coins/images/9568/small/KSM.png',
+      REN: 'https://assets.coingecko.com/coins/images/3139/small/REN.png',
+      MKR: 'https://assets.coingecko.com/coins/images/1364/small/Mark_Maker.png',
+      FIL: 'https://assets.coingecko.com/coins/images/12817/small/filecoin.png',
+      CHZ: 'https://assets.coingecko.com/coins/images/8834/small/CHZ_Token_updated.png',
+      SKL: 'https://assets.coingecko.com/coins/images/13616/small/Logo.png',
+      RVN: 'https://assets.coingecko.com/coins/images/3412/small/ravencoin.png',
+      DASH: 'https://assets.coingecko.com/coins/images/19/small/dash-logo.png',
+      LUNA: 'https://assets.coingecko.com/coins/images/25767/small/01_Luna_color.png',
+      ONT: 'https://assets.coingecko.com/coins/images/3447/small/ONT.png',
+      ENJ: 'https://assets.coingecko.com/coins/images/1102/small/enjin-coin-logo.png',
+      SC: 'https://assets.coingecko.com/coins/images/289/small/siacoin.png',
+      ONE: 'https://assets.coingecko.com/coins/images/4344/small/Y88JAze.png',
+      XMR: 'https://assets.coingecko.com/coins/images/69/small/monero_logo.png',
+      CAKE: 'https://assets.coingecko.com/coins/images/12632/small/pancakeswap-cake-logo.png',
+      SUSHI: 'https://assets.coingecko.com/coins/images/12271/small/512x512_Sushi.png',
+      SNX: 'https://assets.coingecko.com/coins/images/3406/small/SNX.png',
+      EGLD: 'https://assets.coingecko.com/coins/images/12335/small/Elrond.png',
+      WAVES: 'https://assets.coingecko.com/coins/images/425/small/waves.png',
+      ICX: 'https://assets.coingecko.com/coins/images/61/small/icon2.png',
+      HOT: 'https://assets.coingecko.com/coins/images/3348/small/Holologo_Profile.png',
+      CTK: 'https://assets.coingecko.com/coins/images/13761/small/certik.png',
+      ALGO: 'https://assets.coingecko.com/coins/images/4380/small/download.png',
+      ZEC: 'https://assets.coingecko.com/coins/images/486/small/circle-zcash-color.png',
+      ALPHA: 'https://assets.coingecko.com/coins/images/14197/small/AlphaToken_256x256.png',
+      ANKR: 'https://assets.coingecko.com/coins/images/4324/small/U85xTl2.png',
+      QTUM: 'https://assets.coingecko.com/coins/images/684/small/qtum.png',
+      RUNE: 'https://assets.coingecko.com/coins/images/6595/small/RUNE.png',
+      STORJ: 'https://assets.coingecko.com/coins/images/949/small/storj.png',
+      KNC: 'https://assets.coingecko.com/coins/images/14899/small/knc-logo.png',
+      VET: 'https://assets.coingecko.com/coins/images/1167/small/VET_Token_Blue_Icon.png',
+      NEO: 'https://assets.coingecko.com/coins/images/480/small/NEO_512_512.png',
+      BAND: 'https://assets.coingecko.com/coins/images/9545/small/Band_token_blue_v2.png',
+      KAVA: 'https://assets.coingecko.com/coins/images/9761/small/kava.png',
+      OGN: 'https://assets.coingecko.com/coins/images/3296/small/OGN.png',
+      '1INCH': 'https://assets.coingecko.com/coins/images/13469/small/1inch-token.png',
+      YFI: 'https://assets.coingecko.com/coins/images/11849/small/yearn-finance-yfi.png',
+      GRT: 'https://assets.coingecko.com/coins/images/13397/small/Graph_Logo.png',
+      FLOW: 'https://assets.coingecko.com/coins/images/13446/small/flow_logo.png',
+      OP: 'https://assets.coingecko.com/coins/images/25244/small/optimism.png',
+      DGB: 'https://assets.coingecko.com/coins/images/63/small/digibyte.png',
+      EOS: 'https://assets.coingecko.com/coins/images/738/small/eos-eos-logo.png',
+      NKN: 'https://assets.coingecko.com/coins/images/3375/small/nkn.png'
+    };
     
     // 添加更多模拟数据
     const additionalCoins = [
       'LINK', 'UNI', 'AAVE', 'MATIC', 'ATOM', 'ALGO', 'VET', 'FIL', 
       'XTZ', 'EOS', 'XMR', 'DASH', 'ZEC', 'NEO', 'ONT', 'ICX', 
       'ZIL', 'BAT', 'RVN', 'WAVES', 'DGB', 'SC', 'HBAR', 'ONE',
-      'NEAR', 'FTM', 'EGLD', 'FLOW', 'CHZ', 'HOT', 'ENJ', 'MANA',
+      'FTM', 'EGLD', 'FLOW', 'CHZ', 'HOT', 'ENJ', 'MANA',
       'SAND', 'THETA', 'CRO', 'CAKE', 'COMP', 'SNX', 'YFI', 'MKR',
       'SUSHI', '1INCH', 'GRT', 'AVAX', 'LUNA', 'RUNE', 'KSM', 'KAVA',
       'CELO', 'QTUM', 'ZRX', 'OMG', 'KNC', 'BNT', 'REN', 'BAL',
@@ -353,7 +418,9 @@ export const getCryptoList = async () => {
     
     // 为每个额外的币种创建模拟数据
     let id = assets.length + 1;
+    const existingSymbols = new Set(extendedAssets.map(a => a.symbol));
     for (const symbol of additionalCoins) {
+      if (existingSymbols.has(symbol)) continue; // 跳过已存在的币种，避免覆盖已有图标
       // 随机生成价格和变化率
       const price = (Math.random() * 100 + 1).toFixed(2);
       const change24h = (Math.random() * 20 - 10).toFixed(2);
@@ -365,7 +432,7 @@ export const getCryptoList = async () => {
         id: id.toString(),
         symbol,
         name: symbol,
-        icon: `/icons/${symbol.toLowerCase()}.png`,
+        icon: iconMap[symbol] || `/icons/${symbol.toLowerCase()}.png`,
         price,
         change24h,
         change7d,

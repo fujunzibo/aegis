@@ -37,7 +37,17 @@ const CryptoCard: React.FC<CryptoCardProps> = ({
     >
       <div className="flex items-start justify-between">
         <div className="flex items-center space-x-3">
-          <img src={icon} alt={name} className="w-8 h-8" />
+          <img
+            src={icon}
+            alt={name}
+            className="w-8 h-8"
+            onError={(e) => {
+              const img = e.currentTarget as HTMLImageElement;
+              if (img.dataset.fallbackApplied === 'true') return;
+              img.dataset.fallbackApplied = 'true';
+              img.src = '/icons/eth.svg';
+            }}
+          />
           <div>
             <h3 className="text-lg font-semibold text-gray-900">{symbol}</h3>
             <p className="text-sm text-gray-500">{name}</p>

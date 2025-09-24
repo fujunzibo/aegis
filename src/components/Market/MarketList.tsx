@@ -379,7 +379,17 @@ const MarketList: React.FC = () => {
                 >
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center">
-                      <img src={crypto.icon} alt={crypto.name} className="w-6 h-6 mr-2" />
+                      <img
+                        src={crypto.icon}
+                        alt={crypto.name}
+                        className="w-6 h-6 mr-2"
+                        onError={(e) => {
+                          const img = e.currentTarget as HTMLImageElement;
+                          if (img.dataset.fallbackApplied === 'true') return;
+                          img.dataset.fallbackApplied = 'true';
+                          img.src = '/icons/eth.svg';
+                        }}
+                      />
                       <div>
                         <div className="text-sm font-medium text-gray-900">
                           {crypto.symbol}

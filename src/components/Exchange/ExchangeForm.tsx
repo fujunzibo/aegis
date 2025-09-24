@@ -93,6 +93,21 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
           };
         });
 
+        // 若 initialAsset 不在 TOKENS 配置中，补充到列表最前，确保可选中
+        if (initialAsset && !tokenList.find(t => t.symbol === initialAsset.symbol && t.network === initialAsset.network)) {
+          const priceIcon = priceMap.get(initialAsset.symbol) || { price: initialAsset.price || '0', icon: initialAsset.icon || `/icons/${initialAsset.symbol.toLowerCase()}.svg` };
+          tokenList.unshift({
+            symbol: initialAsset.symbol,
+            name: initialAsset.name || initialAsset.symbol,
+            balance: initialAsset.balance || '0',
+            icon: priceIcon.icon,
+            price: priceIcon.price,
+            address: initialAsset.contractAddress || '',
+            decimals: initialAsset.decimals || 18,
+            network: initialAsset.network || (selectedWallet as any)?.network || ''
+          });
+        }
+
         setTokens(tokenList);
       } catch (error) {
         console.error('Failed to fetch tokens:', error);
@@ -109,11 +124,28 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
   // 可用代币列表
   const availableTokens = useMemo(() => {
-    if (!selectedWallet) return [];
+    const ensureInitialPresent = (list: TokenData[]) => {
+      if (!initialAsset) return list;
+      const exists = list.find(t => t.symbol === initialAsset.symbol && t.network === initialAsset.network);
+      if (exists) return list;
+      const fallback: TokenData = {
+        symbol: initialAsset.symbol,
+        name: initialAsset.name || initialAsset.symbol,
+        balance: initialAsset.balance || '0',
+        icon: initialAsset.icon || `/icons/${initialAsset.symbol.toLowerCase()}.svg`,
+        price: '0',
+        address: initialAsset.contractAddress || '',
+        decimals: initialAsset.decimals || 18,
+        network: initialAsset.network || ''
+      };
+      return [fallback, ...list];
+    };
+
+    if (!selectedWallet) return ensureInitialPresent([]);
 
     const walletAssets = assets.filter(asset => parseFloat(asset.balance) > 0);
 
-    return tokens
+    const list = tokens
       .map(token => {
         const assetInfo = walletAssets.find(
           asset => asset.symbol === token.symbol && asset.network === token.network
@@ -132,7 +164,9 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         parseFloat(b.balance) * parseFloat(b.price) - 
         parseFloat(a.balance) * parseFloat(a.price)
       );
-  }, [selectedWallet, assets, tokens]);
+
+    return ensureInitialPresent(list);
+  }, [selectedWallet, assets, tokens, initialAsset]);
 
   // 可接收代币列表
   const availableToTokens = useMemo(() => {
@@ -254,6 +288,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       if (token) {
         setFromTokenKey(`${token.symbol}-${token.network}`);
         setAmount(initialAsset.balance);
+        setSelectedNetwork(initialAsset.network);
       }
     }
   }, [initialAsset, tokens]);
@@ -494,7 +529,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
                 }}
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg"
                 required
-                disabled={!selectedWallet}
+                disabled={!selectedWallet || !!initialAsset}
               >
                 <option value="">{t('common.select')}</option>
                 {availableTokens.map((token) => (

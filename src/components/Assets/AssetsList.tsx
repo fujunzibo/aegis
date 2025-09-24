@@ -73,7 +73,31 @@ const areAssetsEqual = (prevAssets: CryptoAsset[], nextAssets: CryptoAsset[]): b
 // 提取资产信息组件以优化重渲染
 const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => (
   <div className="flex items-center">
-    <img src={asset.icon} alt={asset.symbol} className="w-6 h-6 mr-2" />
+    <img
+      src={asset.icon}
+      alt={asset.symbol}
+      className="w-6 h-6 mr-2"
+      onError={(e) => {
+        const img = e.currentTarget as HTMLImageElement;
+        if (img.dataset.fallbackApplied === 'true') return;
+        img.dataset.fallbackApplied = 'true';
+        // 二级兜底：尝试根据网络图标
+        const network = (asset.network || '').toUpperCase();
+        const networkFallback: Record<string, string> = {
+          ALIENX: '/icons/alienx.svg',
+          ETHEREUM: '/icons/eth.svg',
+          OPTIMISM: '/icons/optimism.svg',
+          POLYGON: '/icons/polygon.svg',
+          ARBITRUM: '/icons/arbitrum.svg',
+          BNB: '/icons/bsc.svg',
+          AVALANCHE: '/icons/avalanche.svg',
+          SOLANA: '/icons/solana.svg',
+          SUI: '/icons/sui.svg',
+          BLAST: '/icons/blast.svg'
+        };
+        img.src = networkFallback[network] || '/icons/eth.svg';
+      }}
+    />
     <span>{asset.name}</span>
     <span className="ml-2 text-gray-500">({asset.symbol})</span>
   </div>

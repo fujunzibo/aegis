@@ -176,6 +176,10 @@ const WalletOverview: React.FC = () => {
       setIsLoading(true);
       try {
         const marketData = await getCryptoList();
+        const networkIconMap: Record<string, string> = SUPPORTED_NETWORKS.reduce((acc, net) => {
+          acc[net.id] = net.icon;
+          return acc;
+        }, {} as Record<string, string>);
         
         // 使用更清晰的过滤逻辑
         const filteredAssets = userAssets
@@ -202,7 +206,7 @@ const WalletOverview: React.FC = () => {
               price,
               value,
               change24h,
-              icon: marketInfo?.icon || userAsset.icon || '',
+              icon: marketInfo?.icon || userAsset.icon || networkIconMap[userAsset.network?.toUpperCase() || ''] || '',
               network: userAsset.network?.toUpperCase()
             };
           });
