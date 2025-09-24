@@ -16,7 +16,7 @@ export const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) 
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
-      onOpenChange(true);    // modal dialog
+      onOpenChange(false);    // modal dialog
     }
   };
 

@@ -5,6 +5,7 @@ import { getWallets } from '../../api/auth';
 import { saveCurrentWallet } from '../../utils/storage';
 // import { BrowserProvider, parseEther } from 'ethers';
 import { setSelectedWallet } from '../../store/slices/userSlice';
+import SendAssetDialog from './SendAssetDialog';
 
 interface Wallet {
   name: string;
@@ -28,6 +29,8 @@ const WalletList: React.FC = () => {
   // const [assets, setAssets] = useState<Asset[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showSendDialog, setShowSendDialog] = useState(false);
+  const [selectedWalletForSend, setSelectedWalletForSend] = useState<Wallet | null>(null);
 
   // 加载钱包列表
   const loadWallets = useCallback(async () => {
@@ -67,8 +70,8 @@ const WalletList: React.FC = () => {
 
   // 发送资产
   const sendAssets = (wallet: Wallet) => {
-    // 这里可以添加发送资产的逻辑
-    console.log('发送资产:', wallet);
+    setSelectedWalletForSend(wallet);
+    setShowSendDialog(true);
   };
 
   useEffect(() => {
@@ -173,6 +176,13 @@ const WalletList: React.FC = () => {
         <p>创建和导入钱包功能已移除</p>
         <p>钱包信息从 users.json 文件中加载</p>
       </div>
+
+      {/* 发送资产对话框 */}
+      <SendAssetDialog
+        open={showSendDialog}
+        onOpenChange={setShowSendDialog}
+        selectedWallet={selectedWalletForSend}
+      />
     </div>
   );
 };

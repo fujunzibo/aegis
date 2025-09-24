@@ -148,7 +148,7 @@ function App() {
     if (!showAuthModal) return null;
 
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[40]">
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[40]" style={{zIndex: 9999}}>
         <div className="bg-white rounded-lg shadow-lg p-6 w-full max-w-md">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-xl font-bold">

@@ -112,7 +112,21 @@
     "address": "钱包地址",
     "copyAddress": "复制地址",
     "copied": "已复制到剪贴板",
-    "networkBalance": "${network}网络余额"
+    "networkBalance": "${network}网络余额",
+    "sendAsset": "发送资产",
+    "selectAsset": "选择资产",
+    "selectAssetPlaceholder": "请选择要发送的资产",
+    "recipientAddress": "接收地址",
+    "recipientAddressPlaceholder": "请输入接收方地址",
+    "amount": "发送数量",
+    "max": "最大",
+    "availableBalance": "可用余额",
+    "memo": "备注",
+    "memoPlaceholder": "可选，添加备注信息",
+    "send": "发送",
+    "sending": "发送中...",
+    "gasFee": "交易费用",
+    "transactionHash": "交易哈希"
   },
   "errors": {
     "usernameTaken": "用户名已被使用",
