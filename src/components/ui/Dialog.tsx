@@ -25,7 +25,7 @@ export const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) 
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999] p-4"
       onClick={handleBackdropClick}
     >
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl pointer-events-auto relative">
+      <div className="bg-white rounded-lg shadow-xl w-auto pointer-events-auto relative">
         {children}
       </div>
     </div>

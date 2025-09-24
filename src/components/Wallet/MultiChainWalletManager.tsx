@@ -184,7 +184,7 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
       <div className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[80vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-2xl font-bold text-gray-800">
-            {t('wallet.multiChainWalletManager')}
+            {t('wallet.multiChainManager')}
           </h2>
           <button
             onClick={onClose}
