@@ -230,7 +230,12 @@ class SendAssetService {
     const { asset, recipientAddress, amount, privateKey, fromAddress } = params;
     
     try {
-      const web3 = createWeb3Instance(asset.network);
+      // 将网络名称转换为小写，因为 createWeb3Instance 期望小写
+      const networkName = asset.network.toLowerCase();
+      console.log('EVM发送 - 原始网络:', asset.network);
+      console.log('EVM发送 - 转换后网络:', networkName);
+      
+      const web3 = createWeb3Instance(networkName);
       
       // 添加账户
       const account = web3.eth.accounts.privateKeyToAccount(privateKey);
@@ -257,9 +262,27 @@ class SendAssetService {
         txHash
       };
     } catch (error) {
+      console.error('EVM发送失败:', error);
+      
+      // 解析具体的错误信息
+      let errorMessage = 'EVM发送失败';
+      if (error instanceof Error) {
+        if (error.message.includes('reverted by the EVM')) {
+          errorMessage = '交易被EVM回滚，可能原因：余额不足、gas费用不足、合约调用失败';
+        } else if (error.message.includes('insufficient funds')) {
+          errorMessage = '余额不足，无法完成交易';
+        } else if (error.message.includes('gas required exceeds allowance')) {
+          errorMessage = 'Gas限制不足，请增加gas limit';
+        } else if (error.message.includes('nonce too low')) {
+          errorMessage = 'Nonce值过低，请稍后重试';
+        } else {
+          errorMessage = `EVM发送失败: ${error.message}`;
+        }
+      }
+      
       return {
         success: false,
-        error: `EVM发送失败: ${error instanceof Error ? error.message : '未知错误'}`
+        error: errorMessage
       };
     }
   }
@@ -270,15 +293,27 @@ class SendAssetService {
   private async sendNativeToken(web3: any, fromAddress: string, toAddress: string, amount: string, asset: Asset): Promise<string> {
     const amountInWei = web3.utils.toWei(amount, 'ether');
     
+    console.log('发送原生代币:', {
+      from: fromAddress,
+      to: toAddress,
+      amount: amount,
+      amountInWei: amountInWei,
+      asset: asset.symbol
+    });
+    
     // 检查余额
     const balance = await web3.eth.getBalance(fromAddress);
+    const balanceInEth = web3.utils.fromWei(balance, 'ether');
+    console.log('账户余额:', balanceInEth, 'ETH');
+    
     if (BigInt(balance) < BigInt(amountInWei)) {
-      throw new Error(`余额不足: 需要 ${amount} ${asset.symbol}`);
+      throw new Error(`余额不足: 需要 ${amount} ${asset.symbol}，当前余额: ${balanceInEth} ETH`);
     }
 
     // 获取 gas 价格
     const gasPrice = await web3.eth.getGasPrice();
     const gasPriceWithBuffer = BigInt(gasPrice) * BigInt(12) / BigInt(10); // 增加20%缓冲
+    console.log('Gas价格:', web3.utils.fromWei(gasPrice, 'gwei'), 'Gwei');
 
     // 构建交易对象
     const txObject = {
@@ -292,10 +327,21 @@ class SendAssetService {
     // 估算 gas
     try {
       const estimatedGas = await web3.eth.estimateGas(txObject);
+      console.log('估算Gas:', estimatedGas);
       txObject.gas = estimatedGas;
     } catch (error) {
       console.warn('Gas估算失败，使用默认值:', error);
+      // 如果估算失败，增加 gas limit
+      txObject.gas = 50000;
     }
+
+    // 检查是否有足够的余额支付 gas 费用
+    const totalCost = BigInt(amountInWei) + BigInt(txObject.gas) * BigInt(gasPriceWithBuffer);
+    if (BigInt(balance) < totalCost) {
+      throw new Error(`余额不足支付交易费用: 需要 ${web3.utils.fromWei(totalCost.toString(), 'ether')} ETH`);
+    }
+
+    console.log('发送交易:', txObject);
 
     // 发送交易
     const tx = await web3.eth.sendTransaction(txObject);
@@ -327,20 +373,38 @@ class SendAssetService {
       }
     ];
 
+    console.log('发送ERC-20代币:', {
+      from: fromAddress,
+      to: toAddress,
+      amount: amount,
+      contractAddress: asset.contractAddress,
+      symbol: asset.symbol
+    });
+
     const contract = new web3.eth.Contract(ERC20_ABI, asset.contractAddress);
     
     // 根据代币精度计算数量
     const amountInWei = web3.utils.toWei(amount, 'ether').toString();
+    console.log('代币数量(Wei):', amountInWei);
     
     // 检查代币余额
     const balance = await contract.methods.balanceOf(fromAddress).call();
+    const balanceInTokens = web3.utils.fromWei(balance, 'ether');
+    console.log('代币余额:', balanceInTokens, asset.symbol);
+    
     if (BigInt(balance) < BigInt(amountInWei)) {
-      throw new Error(`代币余额不足: 需要 ${amount} ${asset.symbol}`);
+      throw new Error(`代币余额不足: 需要 ${amount} ${asset.symbol}，当前余额: ${balanceInTokens} ${asset.symbol}`);
     }
+
+    // 检查 ETH 余额是否足够支付 gas 费用
+    const ethBalance = await web3.eth.getBalance(fromAddress);
+    const ethBalanceInEth = web3.utils.fromWei(ethBalance, 'ether');
+    console.log('ETH余额:', ethBalanceInEth, 'ETH');
 
     // 获取 gas 价格
     const gasPrice = await web3.eth.getGasPrice();
     const gasPriceWithBuffer = BigInt(gasPrice) * BigInt(12) / BigInt(10);
+    console.log('Gas价格:', web3.utils.fromWei(gasPrice, 'gwei'), 'Gwei');
 
     // 构建交易对象
     const txObject = {
@@ -352,10 +416,21 @@ class SendAssetService {
     // 估算 gas
     try {
       const estimatedGas = await contract.methods.transfer(toAddress, amountInWei).estimateGas(txObject);
+      console.log('估算Gas:', estimatedGas);
       txObject.gas = estimatedGas;
     } catch (error) {
       console.warn('Gas估算失败，使用默认值:', error);
+      // 如果估算失败，增加 gas limit
+      txObject.gas = 150000;
     }
+
+    // 检查是否有足够的 ETH 支付 gas 费用
+    const gasCost = BigInt(txObject.gas) * BigInt(gasPriceWithBuffer);
+    if (BigInt(ethBalance) < gasCost) {
+      throw new Error(`ETH余额不足支付gas费用: 需要 ${web3.utils.fromWei(gasCost.toString(), 'ether')} ETH`);
+    }
+
+    console.log('发送ERC-20交易:', txObject);
 
     // 发送交易
     const tx = await contract.methods.transfer(toAddress, amountInWei).send(txObject);
@@ -403,7 +478,7 @@ class SendAssetService {
       }
 
       // EVM 网络费用估算
-      const web3 = createWeb3Instance(asset.network);
+      const web3 = createWeb3Instance(asset.network.toLowerCase());
       const gasPrice = await web3.eth.getGasPrice();
       const gasLimit = asset.contractAddress === 'native' || asset.contractAddress === '' ? 21000 : 100000;
       const feeInWei = BigInt(gasPrice) * BigInt(gasLimit);

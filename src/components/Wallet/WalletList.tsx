@@ -145,14 +145,17 @@ const WalletList: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex space-x-2 ml-4">
-                  {selectedWallet?.address !== wallet.address && (
-                    <button
-                      onClick={() => selectWallet(wallet)}
-                      className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
-                    >
-                      选择
-                    </button>
-                  )}
+                  <button
+                    onClick={() => selectWallet(wallet)}
+                    className={`px-3 py-1 text-sm rounded ${
+                      selectedWallet?.address === wallet.address
+                        ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
+                        : 'bg-blue-500 text-white hover:bg-blue-600'
+                    }`}
+                    disabled={selectedWallet?.address === wallet.address}
+                  >
+                    {selectedWallet?.address === wallet.address ? '已选择' : '选择'}
+                  </button>
                   <button
                     onClick={() => copyAddress(wallet.address)}
                     className="px-3 py-1 text-sm bg-gray-500 text-white rounded hover:bg-gray-600"
