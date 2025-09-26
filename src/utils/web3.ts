@@ -4,13 +4,19 @@ import { ethers } from 'ethers';
 // 创建独立的Web3实例，直接连接到区块链网络
 export const createWeb3Instance = (networkId: string = 'ethereum'): Web3 => {
   const networks: { [key: string]: string } = {
-    ethereum: import.meta.env.VITE_ETH_NETWORK,
-    optimism: import.meta.env.VITE_OPTIMISM_NETWORK,
-    polygon: import.meta.env.VITE_POLYGON_NETWORK,
-    arbitrum: import.meta.env.VITE_ARBITRUM_NETWORK,
-    bsc: import.meta.env.VITE_BSC_NETWORK,
-    avalanche: import.meta.env.VITE_AVALANCHE_NETWORK,
-    blast: import.meta.env.VITE_BLAST_NETWORK
+    ethereum: 'https://ethereum.publicnode.com',
+    optimism: 'https://optimism.publicnode.com',
+    polygon: 'https://polygon.publicnode.com',
+    arbitrum: 'https://arbitrum.publicnode.com',
+    bsc: 'https://bsc.publicnode.com',
+    avalanche: 'https://avalanche.publicnode.com',
+    blast: 'https://rpc.blast.io',
+    manta: 'https://pacific-rpc.manta.network/http',
+    base: 'https://base.publicnode.com',
+    celo: 'https://1rpc.io/celo',
+    zksync: 'https://mainnet.era.zksync.io',
+    worldchain: 'https://worldchain.drpc.org',
+    zora: 'https://rpc.zora.energy'
   };
 
   const rpcUrl = networks[networkId];

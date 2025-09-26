@@ -327,57 +327,25 @@ export const fetchAllNetworkAssets = async () => {
       }
 
       try {
-        // 获取Web3实例，带有重试机制
-        const web3 = await withRetry(() => getWeb3Instance(networkId));
         const upperNetworkId = networkId.toUpperCase() as NetworkKeys;
         const networkConfig = NETWORKS[upperNetworkId] as NetworkConfig;
 
-        // 获取原生代币余额，带有重试机制
-        const nativeBalance = await withRetry(() => 
-          getTokenBalance(
-            web3,
-            'native',
-            selectedWallet.address,
-            18,
-            upperNetworkId
-          )
-        );
-
-        // 更新原生代币余额
-        store.dispatch(updateAsset({
-          symbol: networkConfig.symbol,
-          name: networkConfig.name,
-          balance: nativeBalance,
-          network: upperNetworkId,
-          contractAddress: 'native',
-          decimals: 18     //2025.01.04
-        }));
-
-        // 获取网络代币列表
-        const networkTokens = getNetworkTokens(upperNetworkId);
-        
-        // 批量获取代币余额，带有重试机制
-        const tokenBalances = await withRetry(() => 
-          batchGetTokenBalances(
-            web3,
-            networkTokens,
-            selectedWallet.address,
-            upperNetworkId
-          )
-        );
-
-        // 更新代币余额
-        networkTokens.forEach(token => {
-          const balance = tokenBalances.get(token.symbol) || '0';
-          store.dispatch(updateAsset({
-            symbol: token.symbol,
-            name: token.name,
-            balance: balance,
-            network: upperNetworkId,
-            contractAddress: token.address,
-            decimals: token.decimals     //2025.01.04
-          }));
-        });
+        // 根据网络类型选择不同的处理方式
+        switch (upperNetworkId) {
+          case 'SOLANA':
+            await fetchSolanaWalletBalances();
+            break;
+          case 'BITCOIN':
+            await fetchBTCWalletBalances();
+            break;
+          case 'SUI':
+            await fetchSuiWalletBalances();
+            break;
+          default:
+            // EVM兼容网络（Ethereum, Polygon, Arbitrum等）
+            await fetchEVMWalletBalances(upperNetworkId, networkConfig);
+            break;
+        }
 
         console.log(`${networkId} 网络资产余额获取成功`);
       } catch (error) {

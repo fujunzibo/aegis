@@ -3,7 +3,7 @@ export const NETWORKS = {
   ETHEREUM: {
     name: 'Ethereum',
     chainId: 1,
-    rpcUrl: 'https://eth.llamarpc.com',
+    rpcUrl: 'https://ethereum.publicnode.com',
     explorer: 'https://etherscan.io',
     symbol: 'ETH'
   },
@@ -17,28 +17,28 @@ export const NETWORKS = {
   SOLANA: {
     name: 'Solana',
     chainId: 101, // Solana的chainId
-    rpcUrl: 'https://api.mainnet-beta.solana.com',
+    rpcUrl: 'https://solana.publicnode.com',
     explorer: 'https://explorer.solana.com',
     symbol: 'SOL'
   },
   OPTIMISM: {
     name: 'Optimism',
     chainId: 10,
-    rpcUrl: 'https://optimism.llamarpc.com',
+    rpcUrl: 'https://optimism.publicnode.com',
     explorer: 'https://optimistic.etherscan.io',
     symbol: 'ETH'
   },
   ARBITRUM: {
     name: 'Arbitrum',
     chainId: 42161,
-    rpcUrl: 'https://arbitrum.llamarpc.com',
+    rpcUrl: 'https://arbitrum.publicnode.com',
     explorer: 'https://arbiscan.io',
     symbol: 'ETH'
   },
   POLYGON: {
     name: 'Polygon',
     chainId: 137,
-    rpcUrl: 'https://polygon.llamarpc.com',
+    rpcUrl: 'https://polygon.publicnode.com',
     explorer: 'https://polygonscan.com',
     symbol: 'MATIC'
   },
@@ -52,14 +52,14 @@ export const NETWORKS = {
   BNB: {
     name: 'BNB Chain',
     chainId: 56,
-    rpcUrl: 'https://binance.llamarpc.com',
+    rpcUrl: 'https://bsc.publicnode.com',
     explorer: 'https://bscscan.com',
     symbol: 'BNB'
   },
   AVALANCHE: {
     name: 'Avalanche',
     chainId: 43114,
-    rpcUrl: 'https://api.avax.network/ext/bc/C/rpc',
+    rpcUrl: 'https://avalanche.publicnode.com',
     explorer: 'https://snowtrace.io',
     symbol: 'AVAX'
   },
@@ -103,7 +103,7 @@ export const NETWORKS = {
     chainId: 169,
     rpcUrl: 'https://pacific-rpc.manta.network/http',
     explorer: 'https://pacific-explorer.manta.network',
-    symbol: 'ETH'
+    symbol: 'MANTA'
   },
   ALIENX: {
     name: 'AlienX',
@@ -115,7 +115,7 @@ export const NETWORKS = {
   SUI: {
     name: 'Sui',
     chainId: 101, // Sui使用101作为chainId
-    rpcUrl: 'https://fullnode.mainnet.sui.io:443',
+    rpcUrl: 'https://sui.publicnode.com',
     explorer: 'https://suiexplorer.com',
     symbol: 'SUI'
   }
@@ -394,9 +394,9 @@ export const DEX_CONFIGS = {
     defaultFee: 3000
   },
   MANTA: {
-    type: 'quickswap_v3',
-    router: '0xF6Ad3CcF71Abb3E12beCf6b3D2a74C963859ADCd',
-    quoter: '0x55BeE1bD3Eb9986f6d2d963278de09eE92a3eF1D',
+    type: 'uniswap_v3',
+    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',  // 使用 Uniswap V3 Router
+    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',  // 使用 Uniswap V3 Quoter
     defaultFee: 3000
   },
   ALIENX: {

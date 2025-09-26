@@ -6,6 +6,7 @@ export class Token {
   public readonly decimals: number;
   public readonly symbol: string;
   public readonly name: string;
+  public readonly network?: string;
   public readonly isNative = false as const;
   public readonly isToken = true as const;
   public readonly wrapped: Token;
@@ -15,13 +16,15 @@ export class Token {
     address: string,
     decimals: number,
     symbol: string,
-    name: string
+    name: string,
+    network?: string
   ) {
     this.chainId = chainId;
     this.address = address;
     this.decimals = decimals;
     this.symbol = symbol;
     this.name = name;
+    this.network = network;
     this.wrapped = this;
   }
 
@@ -45,13 +48,14 @@ export class Token {
   }
 
   // 添加一个静态方法，用于从 UniswapToken 创建我们的 Token
-  static fromUniswapToken(token: UniswapToken): Token {
+  static fromUniswapToken(token: UniswapToken, network?: string): Token {
     return new Token(
       token.chainId,
       token.address,
       token.decimals,
       token.symbol || '',  // 处理可能的 undefined
-      token.name || ''     // 处理可能的 undefined
+      token.name || '',    // 处理可能的 undefined
+      network
     );
   }
 }

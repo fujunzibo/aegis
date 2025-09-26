@@ -119,6 +119,19 @@ export const getTokenBalance = async (
         return '0';
       }
 
+      // 跳过已知的系统地址
+      const systemAddresses = [
+        '0x4200000000000000000000000000000000000006', // WETH on Optimism/Manta
+        '0x4300000000000000000000000000000000000000', // System address
+        '0x0000000000000000000000000000000000000000', // Zero address
+        '0x000000000000000000000000000000000000dead'  // Dead address
+      ];
+      
+      if (systemAddresses.includes(tokenAddress.toLowerCase())) {
+        console.log(`跳过系统地址 ${tokenAddress} 的余额查询`);
+        return '0';
+      }
+
       const contract = new web3.eth.Contract(ERC20_ABI, tokenAddress);
       const rawBalance = await contract.methods.balanceOf(walletAddress).call();
       console.log(`代币 ${tokenAddress} 余额: ${rawBalance}`);

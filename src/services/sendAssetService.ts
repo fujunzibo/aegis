@@ -381,6 +381,18 @@ class SendAssetService {
       symbol: asset.symbol
     });
 
+    // 跳过已知的系统地址
+    const systemAddresses = [
+      '0x4200000000000000000000000000000000000006', // WETH on Optimism/Manta
+      '0x4300000000000000000000000000000000000000', // System address
+      '0x0000000000000000000000000000000000000000', // Zero address
+      '0x000000000000000000000000000000000000dead'  // Dead address
+    ];
+    
+    if (systemAddresses.includes(asset.contractAddress.toLowerCase())) {
+      throw new Error(`不能发送系统地址 ${asset.contractAddress} 的代币`);
+    }
+
     const contract = new web3.eth.Contract(ERC20_ABI, asset.contractAddress);
     
     // 根据代币精度计算数量

@@ -336,7 +336,7 @@ export const TOKENS: TokenConfigs = {
   WMANTA_MANTA: {
     symbol: 'WMANTA',
     name: 'Wrapped Manta',
-    address: '0x0Dc808adcE2099A9F62AA87D9670745AbA741746',
+    address: '0x4200000000000000000000000000000000000006',  // 与 DirectDexService 中的 WETH 地址保持一致
     decimals: 18,
     network: 'MANTA'
   },

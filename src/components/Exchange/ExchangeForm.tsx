@@ -63,12 +63,29 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
   const getTokenKey = (token: TokenData) => `${token.symbol}-${token.network}`;
 
   const convertToToken = (tokenData: TokenData): Token => {
+    // 根据网络获取正确的 chainId
+    const getChainId = (network: string): number => {
+      const chainIds: { [key: string]: number } = {
+        'ETHEREUM': 1,
+        'OPTIMISM': 10,
+        'ARBITRUM': 42161,
+        'POLYGON': 137,
+        'BSC': 56,
+        'AVALANCHE': 43114,
+        'BLAST': 81457,
+        'MANTA': 169,
+        'ALIENX': Number(import.meta.env.VITE_ALIENX_CHAIN_ID) || 1
+      };
+      return chainIds[network] || 1;
+    };
+
     return new Token(
-      1,
+      getChainId(tokenData.network),
       tokenData.address,
       tokenData.decimals,
       tokenData.symbol,
-      tokenData.name
+      tokenData.name,
+      tokenData.network
     );
   };
 
@@ -102,7 +119,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
             balance: initialAsset.balance || '0',
             icon: priceIcon.icon,
             price: priceIcon.price,
-            address: initialAsset.contractAddress || '',
+            address: initialAsset.contractAddress || 'native',
             decimals: initialAsset.decimals || 18,
             network: initialAsset.network || (selectedWallet as any)?.network || ''
           });
@@ -134,7 +151,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         balance: initialAsset.balance || '0',
         icon: initialAsset.icon || `/icons/${initialAsset.symbol.toLowerCase()}.svg`,
         price: '0',
-        address: initialAsset.contractAddress || '',
+        address: initialAsset.contractAddress || 'native',
         decimals: initialAsset.decimals || 18,
         network: initialAsset.network || ''
       };
