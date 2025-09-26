@@ -109,6 +109,15 @@ export const SUPPORTED_NETWORKS: Network[] = [
     rpcUrl: 'https://fullnode.mainnet.sui.io:443',
     symbol: 'SUI',
     explorerUrl: 'https://suiexplorer.com'
+  },
+  {
+    id: 'BITCOIN',
+    name: 'Bitcoin',
+    icon: '/icons/btc.svg',
+    chainId: 0, // Bitcoin 不使用 chainId
+    rpcUrl: 'https://btc.publicnode.com',
+    symbol: 'BTC',
+    explorerUrl: 'https://blockstream.info'
   }
 ];
 

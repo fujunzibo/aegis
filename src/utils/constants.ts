@@ -115,7 +115,7 @@ export const NETWORKS = {
   SUI: {
     name: 'Sui',
     chainId: 101, // Sui使用101作为chainId
-    rpcUrl: 'https://sui.publicnode.com',
+    rpcUrl: 'https://fullnode.mainnet.sui.io:443',
     explorer: 'https://suiexplorer.com',
     symbol: 'SUI'
   }
