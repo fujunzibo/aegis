@@ -79,6 +79,11 @@ const getCoinGeckoPrice = async (network: SupportedNetworks, tokenSymbol: string
  */
 const getDexPrice = async (network: SupportedNetworks, tokenSymbol: string): Promise<number> => {
   try {
+    // 非 EVM 网络直接跳过 DEX 路径
+    const nonEvm: SupportedNetworks[] = ['BITCOIN', 'SOLANA', 'SUI'] as any;
+    if ((nonEvm as any).includes(network)) {
+      return 0;
+    }
     // 获取网络配置
     const networkConfig = NETWORKS[network];
     if (!networkConfig) {
@@ -210,6 +215,11 @@ const getTokenAddress = (symbol: string, network: SupportedNetworks): string | n
 
   const token = TOKENS[tokenKey as keyof typeof TOKENS];
   if (token.address === 'native') {
+    // 仅对 EVM 网络使用包装地址
+    const evmNetworks: SupportedNetworks[] = ['ETHEREUM','OPTIMISM','POLYGON','ARBITRUM','BSC','AVALANCHE','BASE','CELO','ZKSYNC','MANTA','BLAST','WORLDCHAIN','ZORA'] as any;
+    if (!(evmNetworks as any).includes(network)) {
+      return null;
+    }
     // 如果是原生代币，根据网络使用相应的包装代币地址
     const wrappedTokenSymbol = network === 'POLYGON' ? 'WMATIC' : 'WETH';
     const wrappedKey = Object.keys(TOKENS).find(key => {

@@ -212,7 +212,8 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
         balance: balance,
         contractAddress: token.address,
         decimals: token.decimals,
-        network: upperNetworkId
+        network: upperNetworkId,
+        lastUpdate: Date.now() // 添加更新时间戳
       }));
       console.log(`${token.symbol} 余额更新成功:`, balance);
     });

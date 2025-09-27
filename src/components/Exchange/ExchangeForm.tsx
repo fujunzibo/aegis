@@ -185,10 +185,10 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     return ensureInitialPresent(list);
   }, [selectedWallet, assets, tokens, initialAsset]);
 
-  // 可接收代币列表
+  // 可接收代币列表（恢复为仅同网络代币）
   const availableToTokens = useMemo(() => {
     if (!fromTokenKey) return [];
-    
+
     const fromToken = tokens.find(t => getTokenKey(t) === fromTokenKey);
     if (!fromToken) return [];
 

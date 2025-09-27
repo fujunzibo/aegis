@@ -129,14 +129,22 @@ class WebSocketManager {
         this.reconnectCount = 0;
         this.setupPingPong();
         
-        // 重新订阅所有订阅
-        this.subscriptions.forEach(subscription => {
-          this.ws?.send(JSON.stringify({
-            method: 'SUBSCRIBE',
-            params: [subscription],
-            id: Date.now()
-          }));
-        });
+        // 等待连接完全建立后再发送订阅
+        setTimeout(() => {
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.subscriptions.forEach(subscription => {
+              try {
+                this.ws?.send(JSON.stringify({
+                  method: 'SUBSCRIBE',
+                  params: [subscription],
+                  id: Date.now()
+                }));
+              } catch (error) {
+                console.error('WebSocket: Failed to send subscription:', error);
+              }
+            });
+          }
+        }, 100);
       };
 
       this.ws.onmessage = (event) => {

@@ -181,11 +181,15 @@ const WalletOverview: React.FC = () => {
           return acc;
         }, {} as Record<string, string>);
         
-        // 使用更清晰的过滤逻辑
+        // 过滤逻辑：只显示有余额的资产
         const filteredAssets = userAssets
           .filter(userAsset => {
             const balance = parseFloat(userAsset.balance || '0');
-            if (balance <= 0.00000001) return false;
+            // 只显示余额大于 0 的资产
+            if (balance <= 0) {
+              return false;
+            }
+            // 网络过滤
             return selectedNetwork === ALL_NETWORKS_ID || userAsset.network === selectedNetwork;
           })
           .map(userAsset => {

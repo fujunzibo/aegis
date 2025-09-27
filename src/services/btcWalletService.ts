@@ -22,12 +22,17 @@ class BTCApiClient {
     return BTCApiClient.instance;
   }
 
-  // 模拟获取BTC余额
+  // 获取BTC余额
   async getBalance(address: string): Promise<number> {
     console.log(`获取地址 ${address} 的BTC余额`);
     // 这里应该实现与BTC节点交互获取余额
-    // 由于实现复杂度较高，这里提供一个模拟实现
-    return Math.random() * 0.1; // 模拟0-0.1 BTC的余额
+    // 目前暂时返回0，不进行任何模拟
+    if (!isValidBTCAddress(address)) {
+      console.log(`地址 ${address} 不是有效的BTC地址，返回0余额`);
+      return 0;
+    }
+    console.log(`地址 ${address} 的BTC余额为0（未实现真实余额获取）`);
+    return 0;
   }
 
   // 模拟发送BTC交易
@@ -76,9 +81,16 @@ export const importBTCWalletFromPrivateKey = (privateKey: string): { publicKey: 
 // 获取BTC余额
 export const getBTCBalance = async (address: string): Promise<string> => {
   try {
-    const client = BTCApiClient.getInstance();
-    const balance = await client.getBalance(address);
-    return balance.toString();
+    // 检查地址是否为有效的BTC地址
+    if (!isValidBTCAddress(address)) {
+      console.log(`地址 ${address} 不是有效的BTC地址，返回0余额`);
+      return '0';
+    }
+    
+    // 这里应该实现与BTC节点交互获取真实余额
+    // 目前暂时返回0，不进行任何模拟
+    console.log(`获取地址 ${address} 的BTC余额（返回0）`);
+    return '0';
   } catch (error) {
     console.error('获取BTC余额失败:', error);
     return '0';
@@ -113,21 +125,18 @@ export const fetchBTCWalletBalances = async () => {
 
     console.log('开始获取BTC网络资产余额');
 
-    // 获取BTC余额
-    const btcBalance = await getBTCBalance(selectedWallet.address);
-    
-    // 更新Redux中的BTC余额
-    store.dispatch(updateAsset({
-      symbol: 'BTC',
-      name: 'Bitcoin',
-      balance: btcBalance,
-      network: 'BITCOIN',
-      contractAddress: 'native',
-      decimals: 8
-    }));
+    // 检查地址是否为有效的BTC地址
+    if (!isValidBTCAddress(selectedWallet.address)) {
+      console.log('当前钱包地址不是有效的BTC地址，跳过BTC余额获取');
+      return;
+    }
 
+    // 获取真实BTC余额（这里应该实现与BTC节点交互）
+    // 目前暂时返回0，不添加任何BTC资产
+    const btcBalance = '0';
+    
     console.log('BTC余额:', btcBalance);
-    console.log('BTC网络资产余额获取完成');
+    console.log('BTC网络资产余额获取完成（未添加BTC资产）');
   } catch (error) {
     console.error('获取BTC钱包余额失败:', error);
     throw error;
@@ -138,5 +147,10 @@ export const fetchBTCWalletBalances = async () => {
 export const isValidBTCAddress = (address: string): boolean => {
   // 这里应该实现验证BTC地址的逻辑
   // 由于实现复杂度较高，这里提供一个简单的验证
+  // 检查是否为EVM地址格式（0x开头），如果是则不是BTC地址
+  if (address.startsWith('0x')) {
+    return false;
+  }
+  // 检查是否为BTC地址格式
   return address.startsWith('bc1q') || address.startsWith('1') || address.startsWith('3');
 };

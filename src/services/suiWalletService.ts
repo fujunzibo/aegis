@@ -72,6 +72,11 @@ class SuiWalletService {
   // 获取SUI余额
   async getSuiBalance(address: string): Promise<string> {
     try {
+      // 地址格式校验，非法则直接返回 0，避免 Invalid params
+      if (!this.isValidAddress(address)) {
+        console.warn('无效的 Sui 地址，跳过查询:', address);
+        return '0';
+      }
       // 模拟API调用获取余额
       const response = await fetch(`${this.rpcUrl}`, {
         method: 'POST',
@@ -82,7 +87,7 @@ class SuiWalletService {
           jsonrpc: '2.0',
           id: 1,
           method: 'suix_getBalance',
-          params: [address]
+          params: [{ owner: address }]
         })
       });
 
@@ -97,12 +102,11 @@ class SuiWalletService {
       }
 
       // 转换余额（从MIST到SUI，1 SUI = 10^9 MIST）
-      const balance = data.result?.totalBalance || '0';
+      const balance = data.result?.totalBalance || data.result?.coinObjectCount || '0';
       return (parseInt(balance) / 1000000000).toString();
     } catch (error) {
       console.error('获取SUI余额失败:', error);
-      // 返回模拟数据
-      return (Math.random() * 10).toFixed(4);
+      return '0';
     }
   }
 
@@ -113,6 +117,10 @@ class SuiWalletService {
     decimals: number
   ): Promise<string> {
     try {
+      if (!this.isValidAddress(walletAddress)) {
+        console.warn('无效的 Sui 地址，跳过代币余额查询:', walletAddress);
+        return '0';
+      }
       const response = await fetch(`${this.rpcUrl}`, {
         method: 'POST',
         headers: {
@@ -122,7 +130,7 @@ class SuiWalletService {
           jsonrpc: '2.0',
           id: 1,
           method: 'suix_getBalance',
-          params: [walletAddress, tokenAddress]
+          params: [{ owner: walletAddress, coinType: tokenAddress }]
         })
       });
 

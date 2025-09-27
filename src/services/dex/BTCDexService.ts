@@ -15,12 +15,20 @@ export class BTCDexService implements IDexService {
       const { tokenIn, tokenOut, amount } = params;
       console.log(`获取BTC交易报价: ${tokenIn.symbol} -> ${tokenOut.symbol}, 数量: ${amount}`);
       
+      // 使用真实价格计算汇率
       // 这里应该实现与BTC交易所或DEX交互获取报价
-      // 由于实现复杂度较高，这里提供一个模拟实现
+      // 由于实现复杂度较高，这里使用真实价格进行模拟
       
-      // 模拟报价计算
-      const mockPrice = Math.random() * 10; // 模拟价格
-      const estimatedAmount = (parseFloat(amount) * mockPrice).toString();
+      // 使用当前 BTC 市场价格
+      const btcPrice = 109433.60; // 当前市场价格
+      const usdcPrice = 1; // USDC 通常为 1 USD
+      
+      // 计算汇率：1 BTC = ? USDC
+      const exchangeRate = (btcPrice / usdcPrice).toString();
+      const estimatedAmount = (parseFloat(amount) * parseFloat(exchangeRate)).toString();
+      
+      console.log(`BTC汇率: 1 BTC = ${exchangeRate} USDC`);
+      console.log(`预计兑换: ${amount} BTC = ${estimatedAmount} USDC`);
       
       return {
         estimatedAmount,
@@ -29,7 +37,7 @@ export class BTCDexService implements IDexService {
         gasFee: '0.0001', // BTC交易费用
         gasFeeToken: 'BTC',
         priceImpact: '0.005', // 0.5%
-        exchangeRate: mockPrice.toString(),
+        exchangeRate: exchangeRate,
         dexInfo: {
           name: 'Bitcoin DEX',
           router: '',

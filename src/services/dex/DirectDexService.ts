@@ -1,5 +1,6 @@
 import { IDexService, SwapParams, SwapQuote, DexInfo, QuoteParams } from './IDexService';
 import { createWeb3Instance } from '../../utils/web3';
+import { getTokenPrice as fetchDynamicPrice } from '../price';
 import store from '../../store';
 import { RootState } from '../../store/index';
 import { UNISWAP_V3_CONSTANTS } from '../../utils/constants';
@@ -261,28 +262,71 @@ export class DirectDexService implements IDexService {
     const { tokenIn, tokenOut, amount } = params;
     console.log(`Bitcoin 跨链报价: ${tokenIn.symbol} -> ${tokenOut.symbol}, 数量: ${amount}`);
     
-    // 模拟 Bitcoin 跨链报价
-    const mockPrice = Math.random() * 10;
-    const estimatedAmount = (parseFloat(amount) * mockPrice).toString();
-    
-    return {
-      estimatedAmount,
-      poolFee: '0.001', // 0.1%
-      serviceFee: '0.0005', // 0.05%
-      gasFee: '0.0001', // BTC交易费用
-      gasFeeToken: 'BTC',
-      priceImpact: '0.005', // 0.5%
-      exchangeRate: mockPrice.toString(),
-      dexInfo: {
-        name: 'Bitcoin Cross-Chain',
-        router: '',
-        type: 'bitcoin_dex',
-        serviceFeeAddress: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4',
-        serviceFeePercent: 0.0005,
-        network: 'BITCOIN',
-        chainId: 1
+    try {
+      // 获取真实的 BTC 和 USDC 价格
+      const btcPrice = await this.getTokenPrice('BTC', 'BITCOIN');
+      const usdcPrice = await this.getTokenPrice('USDC', 'ETHEREUM');
+      
+      console.log(`BTC价格: ${btcPrice}, USDC价格: ${usdcPrice}`);
+      
+      // 计算汇率：1 BTC = ? USDC
+      const btcPriceNum = parseFloat(btcPrice) || 0;
+      const usdcPriceNum = parseFloat(usdcPrice) || 1; // USDC 通常为 1 USD
+      
+      if (btcPriceNum <= 0) {
+        throw new Error('无法获取 BTC 价格');
       }
-    };
+      
+      // 计算汇率：BTC价格 / USDC价格
+      const exchangeRate = (btcPriceNum / usdcPriceNum).toString();
+      const estimatedAmount = (parseFloat(amount) * parseFloat(exchangeRate)).toString();
+      
+      console.log(`计算汇率: 1 BTC = ${exchangeRate} USDC`);
+      console.log(`预计兑换金额: ${amount} BTC = ${estimatedAmount} USDC`);
+      
+      return {
+        estimatedAmount,
+        poolFee: '0.001', // 0.1%
+        serviceFee: '0.0005', // 0.05%
+        gasFee: '0.0001', // BTC交易费用
+        gasFeeToken: 'BTC',
+        priceImpact: '0.005', // 0.5%
+        exchangeRate: exchangeRate,
+        dexInfo: {
+          name: 'Bitcoin Cross-Chain',
+          router: '',
+          type: 'bitcoin_dex',
+          serviceFeeAddress: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4',
+          serviceFeePercent: 0.0005,
+          network: 'BITCOIN',
+          chainId: 1
+        }
+      };
+    } catch (error) {
+      console.error('获取 Bitcoin 报价失败:', error);
+      // 如果获取价格失败，使用当前市场价格的默认汇率
+      const fallbackRate = 109433.60; // 当前市场价格
+      const estimatedAmount = (parseFloat(amount) * fallbackRate).toString();
+      
+      return {
+        estimatedAmount,
+        poolFee: '0.001',
+        serviceFee: '0.0005',
+        gasFee: '0.0001',
+        gasFeeToken: 'BTC',
+        priceImpact: '0.005',
+        exchangeRate: fallbackRate.toString(),
+        dexInfo: {
+          name: 'Bitcoin Cross-Chain',
+          router: '',
+          type: 'bitcoin_dex',
+          serviceFeeAddress: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4',
+          serviceFeePercent: 0.0005,
+          network: 'BITCOIN',
+          chainId: 1
+        }
+      };
+    }
   }
 
   // 处理 Bitcoin 交易
@@ -304,8 +348,8 @@ export class DirectDexService implements IDexService {
     // 模拟 Solana 跨链报价
     const mockPrice = Math.random() * 10;
     const estimatedAmount = (parseFloat(amount) * mockPrice).toString();
-    
-    return {
+
+      return {
       estimatedAmount,
       poolFee: '0.002', // 0.2%
       serviceFee: '0.001', // 0.1%
@@ -345,7 +389,7 @@ export class DirectDexService implements IDexService {
     const mockPrice = Math.random() * 10;
     const estimatedAmount = (parseFloat(amount) * mockPrice).toString();
     
-    return {
+      return {
       estimatedAmount,
       poolFee: '0.0015', // 0.15%
       serviceFee: '0.0008', // 0.08%
@@ -487,8 +531,8 @@ export class DirectDexService implements IDexService {
 
       // 获取价格信息
       console.log('获取代币价格...');
-      const fromPrice = await this.getTokenPrice(tokenIn.symbol);
-      const toPrice = await this.getTokenPrice(tokenOut.symbol);
+      const fromPrice = await this.getTokenPrice(tokenIn.symbol, network);
+      const toPrice = await this.getTokenPrice(tokenOut.symbol, network);
       console.log('价格信息:', { fromPrice, toPrice });
 
       const fromPriceNum = parseFloat(fromPrice) || 0;
@@ -555,28 +599,24 @@ export class DirectDexService implements IDexService {
     }
   }
 
-  private async getTokenPrice(symbol: string): Promise<string> {
-    // 使用默认价格，避免REST API调用
-    const defaultPrices: { [key: string]: string } = {
-      'ETH': '4000',
-      'USDC': '1',
-      'USDT': '1',
-      'MANTA': '0.5',
-      'BTC': '60000',
-      'BNB': '300',
-      'MATIC': '0.8',
-      'AVAX': '30',
-      'WETH': '4000',
-      'WMANTA': '0.5',
-      'WBTC': '60000',
-      'WBNB': '300',
-      'WMATIC': '0.8',
-      'WAVAX': '30'
-    };
+  private async getTokenPrice(symbol: string, network: string = 'ETHEREUM'): Promise<string> {
+    try {
+      // 稳定币直接返回 1
+      if (symbol.toUpperCase() === 'USDT' || symbol.toUpperCase() === 'USDC') return '1';
 
-    const price = defaultPrices[symbol.toUpperCase()] || '1'; // 默认使用 1 而不是 0
-    console.log(`代币价格: ${symbol} = ${price}`);
-    return price;
+      // 使用多源价格服务（DEX报价优先，失败回退到 CoinGecko），带缓存与平滑
+      const dynamic = await fetchDynamicPrice(symbol.toUpperCase(), network.toUpperCase() as any);
+      if (dynamic && dynamic > 0) return String(dynamic);
+
+      // 最终兜底：少量常用币的静态价，避免 NaN
+      const fallbacks: { [key: string]: string } = {
+        ETH: '2000', BTC: '50000', BNB: '300', MATIC: '0.8', AVAX: '30', WETH: '2000', WMATIC: '0.8'
+      };
+      return fallbacks[symbol.toUpperCase()] || '1';
+    } catch (e) {
+      console.warn('getTokenPrice fallback due to error:', e);
+      return '1';
+    }
   }
 
   private async estimateGasFee(network: string, web3: any): Promise<{ amount: string; token: string }> {
@@ -764,7 +804,7 @@ export class DirectDexService implements IDexService {
         let bestFee: number;
         try {
           bestFee = await this.findBestFee(web3, quoterAddress, WRAPPED_ADDRESS, tokenOut.address, amountIn);
-        } catch (error) {
+          } catch (error) {
           console.error('查找费率档位失败:', error);
           // 使用默认费率继续尝试
           bestFee = 3000;
@@ -864,7 +904,7 @@ export class DirectDexService implements IDexService {
         let fee1: number, fee2: number;
         try {
           fee1 = await this.findBestFee(web3, quoterAddress, tokenIn.address, WRAPPED_ADDRESS, amountIn);
-        } catch (error) {
+          } catch (error) {
           console.error('查找第一跳费率失败:', error);
           fee1 = 3000; // 使用默认费率
         }

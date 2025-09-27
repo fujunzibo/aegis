@@ -14,7 +14,7 @@ export const createWeb3Instance = (networkId: string = 'ethereum'): Web3 => {
     manta: 'https://pacific-rpc.manta.network/http',
     base: 'https://base.publicnode.com',
     celo: 'https://1rpc.io/celo',
-    zksync: 'https://mainnet.era.zksync.io',
+           zksync: 'https://zksync.publicnode.com',
     worldchain: 'https://worldchain.publicnode.com',
     zora: 'https://rpc.zora.energy'
   };

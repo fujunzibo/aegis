@@ -55,6 +55,11 @@ export const importSolanaWalletFromPrivateKey = (privateKey: string): { publicKe
 // 获取SOL余额
 export const getSolanaBalance = async (address: string): Promise<string> => {
   try {
+    // 基本地址校验，避免 Non-base58 character 异常
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+      console.warn('无效的 Solana 地址，跳过查询:', address);
+      return '0';
+    }
     const connection = getSolanaConnection();
     const publicKey = new PublicKey(address);
     const balance = await connection.getBalance(publicKey);
