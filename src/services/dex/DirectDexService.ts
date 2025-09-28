@@ -156,71 +156,126 @@ export class DirectDexService implements IDexService {
   private async findBestFee(web3: any, quoterAddress: string, tokenIn: string, tokenOut: string, amountIn: string): Promise<number> {
     console.log(`开始查找最佳费率档位: ${tokenIn} -> ${tokenOut}, 金额: ${amountIn}`);
     
-    const quoter = new web3.eth.Contract(QUOTER_ABI, quoterAddress);
-    
-    // 首先尝试使用默认的 3000 费率（最常用）
-    const defaultFees = [3000, 500, 10000];
-    
-    for (const fee of defaultFees) {
-      try {
-        console.log(`尝试费率档位: ${fee}`);
-        const amountOut = await quoter.methods.quoteExactInputSingle(
-          tokenIn,
-          tokenOut,
-          fee,
-          amountIn,
-          0 // sqrtPriceLimitX96 = 0 表示无限制
-        ).call();
-        
-        if (BigInt(amountOut) > 0) {
-          console.log(`找到可用费率: ${fee}, 输出: ${amountOut}`);
-          return fee;
-        }
-      } catch (error) {
-        console.log(`费率 ${fee} 不可用:`, error instanceof Error ? error.message : '未知错误');
-      }
+    // 检查Quoter地址是否有效
+    if (!quoterAddress || quoterAddress === '') {
+      console.log('Quoter地址未配置，使用默认费率 3000');
+      return 3000;
     }
-    
-    // 如果默认费率都不可用，尝试所有费率
-    console.log('默认费率不可用，尝试所有费率档位...');
-    for (const fee of this.V3_FEES) {
-      if (defaultFees.includes(fee)) continue; // 跳过已经尝试过的
-      
-      try {
-        console.log(`尝试费率档位: ${fee}`);
-        const amountOut = await quoter.methods.quoteExactInputSingle(
-          tokenIn,
-          tokenOut,
-          fee,
-          amountIn,
-          0
-        ).call();
-        
-        if (BigInt(amountOut) > 0) {
-          console.log(`找到可用费率: ${fee}, 输出: ${amountOut}`);
-          return fee;
-        }
-      } catch (error) {
-        console.log(`费率 ${fee} 不可用:`, error instanceof Error ? error.message : '未知错误');
-      }
-    }
-    
-    // 如果仍然找不到，检查是否是代币地址问题
-    console.log('所有费率档位都不可用，检查代币地址...');
-    console.log(`代币输入地址: ${tokenIn}`);
-    console.log(`代币输出地址: ${tokenOut}`);
     
     // 检查代币地址是否有效
     if (!web3.utils.isAddress(tokenIn)) {
-      throw new Error(`无效的输入代币地址: ${tokenIn}`);
+      console.warn(`无效的输入代币地址: ${tokenIn}，使用默认费率 3000`);
+      return 3000;
     }
     if (!web3.utils.isAddress(tokenOut)) {
-      throw new Error(`无效的输出代币地址: ${tokenOut}`);
+      console.warn(`无效的输出代币地址: ${tokenOut}，使用默认费率 3000`);
+      return 3000;
     }
     
-    // 如果地址都有效，可能是流动性池不存在，返回默认费率让交易尝试
-    console.log('代币地址有效，使用默认费率 3000 继续尝试');
-    return 3000;
+    try {
+      const quoter = new web3.eth.Contract(QUOTER_ABI, quoterAddress);
+      
+      // 首先尝试使用默认的 3000 费率（最常用）
+      const defaultFees = [3000, 500, 10000];
+      
+      for (const fee of defaultFees) {
+        try {
+          console.log(`尝试费率档位: ${fee}`);
+          const amountOut = await quoter.methods.quoteExactInputSingle(
+            tokenIn,
+            tokenOut,
+            fee,
+            amountIn,
+            0 // sqrtPriceLimitX96 = 0 表示无限制
+          ).call();
+          
+          if (BigInt(amountOut?.toString() || '0') > 0) {
+            console.log(`找到可用费率: ${fee}, 输出: ${amountOut}`);
+            return fee;
+          }
+        } catch (error) {
+          console.log(`费率 ${fee} 不可用:`, error instanceof Error ? error.message : '未知错误');
+        }
+      }
+      
+      // 如果默认费率都不可用，尝试所有费率
+      console.log('默认费率不可用，尝试所有费率档位...');
+      for (const fee of this.V3_FEES) {
+        if (defaultFees.includes(fee)) continue; // 跳过已经尝试过的
+        
+        try {
+          console.log(`尝试费率档位: ${fee}`);
+          const amountOut = await quoter.methods.quoteExactInputSingle(
+            tokenIn,
+            tokenOut,
+            fee,
+            amountIn,
+            0
+          ).call();
+          
+          if (BigInt(amountOut?.toString() || '0') > 0) {
+            console.log(`找到可用费率: ${fee}, 输出: ${amountOut}`);
+            return fee;
+          }
+        } catch (error) {
+          console.log(`费率 ${fee} 不可用:`, error instanceof Error ? error.message : '未知错误');
+        }
+      }
+      
+      // 如果仍然找不到，返回默认费率让交易尝试
+      console.log('所有费率档位都不可用，使用默认费率 3000 继续尝试');
+      return 3000;
+    } catch (error) {
+      console.error('查找费率档位时发生错误:', error);
+      console.log('使用默认费率 3000 继续尝试');
+      return 3000;
+    }
+  }
+
+  // 改进的代币授权方法
+  private async ensureTokenApproval(web3: any, account: any, tokenIn: any, amountIn: string, routerAddress: string): Promise<void> {
+    console.log(`检查代币授权: ${tokenIn.symbol} (${tokenIn.address})`);
+    
+    const tokenContract = new web3.eth.Contract(ERC20_ABI, tokenIn.address);
+    const allowance = await tokenContract.methods.allowance(account.address, routerAddress).call();
+    
+    console.log(`当前授权额度: ${allowance}, 需要额度: ${amountIn}`);
+    
+    if (BigInt(allowance?.toString() || '0') < BigInt(amountIn)) {
+      console.log('授权额度不足，正在申请授权...');
+      
+      try {
+        // 使用更大的授权额度，避免频繁授权
+        const approveAmount = BigInt(amountIn) * BigInt(2); // 授权2倍金额
+        
+        const approveTx = await tokenContract.methods.approve(routerAddress, approveAmount.toString())
+          .send({ 
+            from: account.address, 
+            gas: '200000' // 增加gas限制
+          });
+        
+        console.log('授权交易已提交:', approveTx.transactionHash);
+        
+        // 等待授权交易确认
+        console.log('等待授权交易确认...');
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        
+        // 验证授权是否成功
+        const newAllowance = await tokenContract.methods.allowance(account.address, routerAddress).call();
+        console.log(`授权后额度: ${newAllowance}`);
+        
+        if (BigInt(newAllowance?.toString() || '0') < BigInt(amountIn)) {
+          throw new Error('授权失败，额度仍然不足');
+        }
+        
+        console.log('代币授权成功');
+      } catch (error) {
+        console.error('授权失败:', error);
+        throw new Error(`代币授权失败: ${error instanceof Error ? error.message : '未知错误'}`);
+      }
+    } else {
+      console.log('代币授权充足，无需重新授权');
+    }
   }
 
   // 处理跨链报价
@@ -836,15 +891,8 @@ export class DirectDexService implements IDexService {
       }
       // 如果是代币到原生代币的交易
       else if (tokenOut.address === 'native') {
-        // 检查代币授权
-        const tokenContract = new web3.eth.Contract(ERC20_ABI, tokenIn.address);
-        const allowance = await tokenContract.methods.allowance(account.address, dexConfig.router).call();
-        
-        if (BigInt(allowance?.toString() || '0') < BigInt(amountIn)) {
-          console.log('授权额度不足，正在申请授权...');
-            await tokenContract.methods.approve(dexConfig.router, amountIn)
-            .send({ from: account.address, gas: '100000' });
-        }
+        // 使用改进的授权方法
+        await this.ensureTokenApproval(web3, account, tokenIn, amountIn, dexConfig.router);
         
         // 计算最小输出金额
         const minAmountOut = (BigInt(amountIn) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000);
@@ -874,6 +922,39 @@ export class DirectDexService implements IDexService {
         
         console.log(`执行代币到原生代币交换:`, params);
         
+        // 验证代币地址
+        if (!web3.utils.isAddress(tokenIn.address)) {
+          throw new Error(`无效的输入代币地址: ${tokenIn.address}`);
+        }
+        if (!web3.utils.isAddress(WRAPPED_ADDRESS)) {
+          throw new Error(`无效的包装代币地址: ${WRAPPED_ADDRESS}`);
+        }
+        
+        // 检查流动性池是否存在（可选验证，如果失败则跳过）
+        if (quoterAddress && quoterAddress !== '') {
+          try {
+            const quoter = new web3.eth.Contract(QUOTER_ABI, quoterAddress);
+            const testQuote = await quoter.methods.quoteExactInputSingle(
+              tokenIn.address,
+              WRAPPED_ADDRESS,
+              bestFee,
+              amountIn,
+              0
+            ).call();
+            
+            if (BigInt(testQuote?.toString() || '0') === BigInt(0)) {
+              console.warn('流动性池验证警告：预计输出为0，但继续尝试交易');
+            } else {
+              console.log(`流动性池验证通过，预计输出: ${testQuote}`);
+            }
+          } catch (error) {
+            console.warn('流动性池验证失败，但继续尝试交易:', error instanceof Error ? error.message : '未知错误');
+            // 不抛出错误，继续尝试交易
+          }
+        } else {
+          console.log('跳过流动性池验证（Quoter地址未配置）');
+        }
+        
         tx = await router.methods.exactInputSingle(params).send({
           from: account.address,
           gas: '300000'
@@ -884,15 +965,8 @@ export class DirectDexService implements IDexService {
       }
       // 代币到代币交易
       else {
-        // 检查代币授权
-        const tokenContract = new web3.eth.Contract(ERC20_ABI, tokenIn.address);
-        const allowance = await tokenContract.methods.allowance(account.address, dexConfig.router).call();
-        
-        if (BigInt(allowance?.toString() || '0') < BigInt(amountIn)) {
-          console.log('授权额度不足，正在申请授权...');
-            await tokenContract.methods.approve(dexConfig.router, amountIn)
-            .send({ from: account.address, gas: '100000' });
-        }
+        // 使用改进的授权方法
+        await this.ensureTokenApproval(web3, account, tokenIn, amountIn, dexConfig.router);
         
         // 计算最小输出金额
         const minAmountOut = (BigInt(amountIn) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000);
@@ -931,6 +1005,56 @@ export class DirectDexService implements IDexService {
         };
         
         console.log(`执行代币到代币交换:`, params);
+        
+        // 验证代币地址
+        if (!web3.utils.isAddress(tokenIn.address)) {
+          throw new Error(`无效的输入代币地址: ${tokenIn.address}`);
+        }
+        if (!web3.utils.isAddress(tokenOut.address)) {
+          throw new Error(`无效的输出代币地址: ${tokenOut.address}`);
+        }
+        if (!web3.utils.isAddress(WRAPPED_ADDRESS)) {
+          throw new Error(`无效的包装代币地址: ${WRAPPED_ADDRESS}`);
+        }
+        
+        // 检查流动性池是否存在（可选验证，如果失败则跳过）
+        if (quoterAddress && quoterAddress !== '') {
+          try {
+            const quoter = new web3.eth.Contract(QUOTER_ABI, quoterAddress);
+            const testQuote1 = await quoter.methods.quoteExactInputSingle(
+              tokenIn.address,
+              WRAPPED_ADDRESS,
+              fee1,
+              amountIn,
+              0
+            ).call();
+            
+            if (BigInt(testQuote1?.toString() || '0') === BigInt(0)) {
+              console.warn('第一跳流动性池验证警告：预计输出为0，但继续尝试交易');
+            } else {
+              console.log(`第一跳流动性池验证通过，预计输出: ${testQuote1}`);
+            }
+            
+            const testQuote2 = await quoter.methods.quoteExactInputSingle(
+              WRAPPED_ADDRESS,
+              tokenOut.address,
+              fee2,
+              testQuote1,
+              0
+            ).call();
+            
+            if (BigInt(testQuote2?.toString() || '0') === BigInt(0)) {
+              console.warn('第二跳流动性池验证警告：预计输出为0，但继续尝试交易');
+            } else {
+              console.log(`第二跳流动性池验证通过，预计输出: ${testQuote2}`);
+            }
+          } catch (error) {
+            console.warn('流动性池验证失败，但继续尝试交易:', error instanceof Error ? error.message : '未知错误');
+            // 不抛出错误，继续尝试交易
+          }
+        } else {
+          console.log('跳过流动性池验证（Quoter地址未配置）');
+        }
         
         tx = await router.methods.exactInput(params).send({
           from: account.address,

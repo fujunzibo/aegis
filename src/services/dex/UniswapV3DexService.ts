@@ -17,10 +17,7 @@ const UNISWAP_V3_QUOTER_ABI = [
     ],
     name: 'quoteExactInputSingle',
     outputs: [
-      { name: 'amountOut', type: 'uint256' },
-      { name: 'sqrtPriceX96After', type: 'uint160' },
-      { name: 'initializedTicksCrossed', type: 'uint32' },
-      { name: 'gasEstimate', type: 'uint256' }
+      { name: 'amountOut', type: 'uint256' }
     ],
     stateMutability: 'nonpayable',
     type: 'function'
@@ -140,7 +137,7 @@ export class UniswapV3DexService implements IDexService {
       const amountIn = ethers.parseUnits(amount, tokenIn.decimals);
       const fee = DEX_CONFIGS[this.networkKey as keyof typeof DEX_CONFIGS].defaultFee;
 
-      const quote = await this.quoter.quoteExactInputSingle(
+      const quote = await this.quoter.quoteExactInputSingle.staticCall(
         tokenInAddress,
         tokenOutAddress,
         fee,
@@ -148,7 +145,7 @@ export class UniswapV3DexService implements IDexService {
         0
       );
 
-      const estimatedAmount = ethers.formatUnits(quote.amountOut, tokenOut.decimals);
+      const estimatedAmount = ethers.formatUnits(quote, tokenOut.decimals);
       const exchangeRate = (parseFloat(estimatedAmount) / parseFloat(amount)).toString();
 
       // 获取池子信息计算价格影响
