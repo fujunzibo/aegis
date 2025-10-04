@@ -167,11 +167,23 @@ class SuiWalletService {
       // 获取SUI余额
       const suiBalance = await this.getSuiBalance(selectedWallet.address);
       
+      // 获取SUI价格
+      let suiPrice = '0';
+      try {
+        const { getTokenPrice } = await import('./price');
+        const tokenPrice = await getTokenPrice('SUI', 'SUI' as any);
+        suiPrice = tokenPrice > 0 ? tokenPrice.toString() : '0';
+        console.log(`💰 获取 SUI 价格: $${suiPrice}`);
+      } catch (error) {
+        console.warn(`获取 SUI 价格失败:`, error);
+      }
+      
       // 更新Redux中的SUI余额
       store.dispatch(updateAsset({
         symbol: 'SUI',
         name: 'Sui',
         balance: suiBalance,
+        price: suiPrice,
         network: 'SUI',
         contractAddress: 'native',
         decimals: 9
@@ -204,11 +216,23 @@ class SuiWalletService {
             decimals
           );
           
+          // 获取代币价格
+          let tokenPrice = '0';
+          try {
+            const { getTokenPrice } = await import('./price');
+            const price = await getTokenPrice(symbol, 'SUI' as any);
+            tokenPrice = price > 0 ? price.toString() : '0';
+            console.log(`💰 获取 ${symbol} 价格: $${tokenPrice}`);
+          } catch (error) {
+            console.warn(`获取 ${symbol} 价格失败:`, error);
+          }
+          
           // 更新Redux中的代币余额
           store.dispatch(updateAsset({
             symbol,
             name: symbol,
             balance: tokenBalance,
+            price: tokenPrice,
             network: 'SUI',
             contractAddress: address,
             decimals

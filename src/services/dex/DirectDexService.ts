@@ -232,6 +232,81 @@ export class DirectDexService implements IDexService {
     }
   }
 
+  // 检查网络健康状态
+  private async checkNetworkHealth(web3: any, network: string): Promise<void> {
+    console.log(`检查网络健康状态: ${network}`);
+    
+    try {
+      // 检查RPC连接
+      const blockNumber = await web3.eth.getBlockNumber();
+      console.log(`当前区块高度: ${blockNumber}`);
+      
+      // 检查Gas价格
+      const gasPrice = await web3.eth.getGasPrice();
+      const gasPriceGwei = parseFloat(web3.utils.fromWei(gasPrice, 'gwei'));
+      console.log(`当前Gas价格: ${gasPriceGwei} Gwei`);
+      
+      // 检查Gas价格是否异常
+      if (gasPriceGwei > 200) {
+        console.warn(`Gas价格异常高: ${gasPriceGwei} Gwei，可能影响交易成功率`);
+      }
+      
+      // 检查网络ID
+      const chainId = await web3.eth.getChainId();
+      console.log(`网络ID: ${chainId}`);
+      
+      console.log('网络健康检查通过');
+    } catch (error) {
+      console.error('网络健康检查失败:', error);
+      throw new Error(`网络连接异常: ${error instanceof Error ? error.message : '未知错误'}`);
+    }
+  }
+
+  // 验证交易参数
+  private validateTradeParams(web3: any, tokenIn: any, tokenOut: any, amount: string, recipient: string, slippageTolerance: number): void {
+    console.log('验证交易参数...');
+    
+    // 验证代币地址
+    if (tokenIn.address !== 'native' && !web3.utils.isAddress(tokenIn.address)) {
+      throw new Error(`无效的输入代币地址: ${tokenIn.address}`);
+    }
+    
+    if (tokenOut.address !== 'native' && !web3.utils.isAddress(tokenOut.address)) {
+      throw new Error(`无效的输出代币地址: ${tokenOut.address}`);
+    }
+    
+    // 验证接收者地址
+    if (!web3.utils.isAddress(recipient)) {
+      throw new Error(`无效的接收者地址: ${recipient}`);
+    }
+    
+    // 验证交易金额
+    if (!amount || amount === '0' || amount === '0x0') {
+      throw new Error(`无效的交易金额: ${amount}`);
+    }
+    
+    const amountNum = parseFloat(amount);
+    if (isNaN(amountNum) || amountNum <= 0) {
+      throw new Error(`无效的交易金额: ${amount}`);
+    }
+    
+    // 验证滑点容忍度
+    if (!slippageTolerance || slippageTolerance <= 0 || slippageTolerance >= 100) {
+      throw new Error(`无效的滑点容忍度: ${slippageTolerance}`);
+    }
+    
+    // 验证代币精度
+    if (tokenIn.decimals === undefined || tokenIn.decimals < 0 || tokenIn.decimals > 18) {
+      throw new Error(`无效的输入代币精度: ${tokenIn.decimals}`);
+    }
+    
+    if (tokenOut.decimals === undefined || tokenOut.decimals < 0 || tokenOut.decimals > 18) {
+      throw new Error(`无效的输出代币精度: ${tokenOut.decimals}`);
+    }
+    
+    console.log('交易参数验证通过');
+  }
+
   // 改进的代币授权方法
   private async ensureTokenApproval(web3: any, account: any, tokenIn: any, amountIn: string, routerAddress: string): Promise<void> {
     console.log(`检查代币授权: ${tokenIn.symbol} (${tokenIn.address})`);
@@ -239,14 +314,19 @@ export class DirectDexService implements IDexService {
     const tokenContract = new web3.eth.Contract(ERC20_ABI, tokenIn.address);
     const allowance = await tokenContract.methods.allowance(account.address, routerAddress).call();
     
-    console.log(`当前授权额度: ${allowance}, 需要额度: ${amountIn}`);
+    // 计算需要的总授权额度（包括服务费和滑点保护）
+    const serviceFeeAmount = this.calculateServiceFeeAmount(amountIn);
+    const slippageBuffer = BigInt(amountIn) * BigInt(5) / BigInt(100); // 5%滑点保护
+    const totalRequiredAmount = BigInt(amountIn) + BigInt(serviceFeeAmount) + slippageBuffer;
     
-    if (BigInt(allowance?.toString() || '0') < BigInt(amountIn)) {
+    console.log(`当前授权额度: ${allowance}, 需要额度: ${amountIn}, 服务费: ${serviceFeeAmount}, 总需要: ${totalRequiredAmount}`);
+    
+    if (BigInt(allowance?.toString() || '0') < totalRequiredAmount) {
       console.log('授权额度不足，正在申请授权...');
       
       try {
-        // 使用更大的授权额度，避免频繁授权
-        const approveAmount = BigInt(amountIn) * BigInt(2); // 授权2倍金额
+        // 使用更大的授权额度，避免频繁授权（授权10倍金额）
+        const approveAmount = totalRequiredAmount * BigInt(10);
         
         const approveTx = await tokenContract.methods.approve(routerAddress, approveAmount.toString())
           .send({ 
@@ -264,7 +344,7 @@ export class DirectDexService implements IDexService {
         const newAllowance = await tokenContract.methods.allowance(account.address, routerAddress).call();
         console.log(`授权后额度: ${newAllowance}`);
         
-        if (BigInt(newAllowance?.toString() || '0') < BigInt(amountIn)) {
+        if (BigInt(newAllowance?.toString() || '0') < totalRequiredAmount) {
           throw new Error('授权失败，额度仍然不足');
         }
         
@@ -276,6 +356,14 @@ export class DirectDexService implements IDexService {
     } else {
       console.log('代币授权充足，无需重新授权');
     }
+  }
+
+  // 计算服务费金额
+  private calculateServiceFeeAmount(amountIn: string): string {
+    const serviceFeePercent = UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT; // 0.001 = 0.1%
+    const amount = BigInt(amountIn);
+    const feeAmount = (amount * BigInt(Math.floor(serviceFeePercent * 10000))) / BigInt(10000);
+    return feeAmount.toString();
   }
 
   // 处理跨链报价
@@ -556,8 +644,12 @@ export class DirectDexService implements IDexService {
       console.log('输入参数:', { tokenIn: tokenIn.symbol, tokenOut: tokenOut.symbol, amount });
 
       // 修复网络识别逻辑，优先使用 tokenIn 的网络属性
-      const network = tokenIn.network || (tokenIn.symbol.includes('_') ? tokenIn.symbol.split('_')[1] : 'ETHEREUM');
+      const network = tokenIn.network || 'ETHEREUM';
       console.log('识别网络:', network);
+      console.log('代币信息:', {
+        tokenIn: { symbol: tokenIn.symbol, network: tokenIn.network, address: tokenIn.address },
+        tokenOut: { symbol: tokenOut.symbol, network: tokenOut.network, address: tokenOut.address }
+      });
       
       // 检查是否为跨链交易
       const crossChainNetworks = ['BITCOIN', 'SOLANA', 'SUI'];
@@ -740,12 +832,23 @@ export class DirectDexService implements IDexService {
     return gasTokens[network] || 'ETH';
   }
 
-  async executeTrade(params: SwapParams): Promise<string> {
+  async executeTrade(params: SwapParams, retryCount: number = 0): Promise<string> {
     const { tokenIn, tokenOut, amount, recipient, slippageTolerance } = params;
+    const maxRetries = 3;
 
     try {
+      console.log('=== 开始执行交易 ===');
+      console.log('交易参数:', { 
+        tokenIn: tokenIn.symbol, 
+        tokenOut: tokenOut.symbol, 
+        amount, 
+        recipient,
+        slippageTolerance 
+      });
+
       // 修复网络识别逻辑，优先使用 tokenIn 的网络属性
       const network = tokenIn.network || (tokenIn.symbol.includes('_') ? tokenIn.symbol.split('_')[1] : 'ETHEREUM');
+      console.log('识别网络:', network);
       
       // 检查是否为跨链交易
       const crossChainNetworks = ['BITCOIN', 'SOLANA', 'SUI'];
@@ -755,6 +858,8 @@ export class DirectDexService implements IDexService {
       }
       
       const dexConfig = this.getDexConfig(network);
+      console.log('DEX配置:', dexConfig);
+      
       // 将网络名称转换为小写，因为 createWeb3Instance 期望小写
       const networkLower = network.toLowerCase();
       const web3 = createWeb3Instance(networkLower);
@@ -772,42 +877,32 @@ export class DirectDexService implements IDexService {
         privateKey: selectedWallet.privateKey
       };
 
+      console.log('钱包地址:', account.address);
+
       // 添加账户到 Web3 实例
       const web3Account = web3.eth.accounts.privateKeyToAccount(account.privateKey);
       web3.eth.accounts.wallet.add(web3Account);
 
-      // 验证交易金额
-      if (!amount || amount === '0' || amount === '0x0') {
-        throw new Error(`无效的交易金额: ${amount}`);
-      }
+      // 验证交易参数
+      this.validateTradeParams(web3, tokenIn, tokenOut, amount, recipient, slippageTolerance);
 
-      // 验证输出代币地址
-      if (!web3.utils.isAddress(tokenOut.address)) {
-        throw new Error(`无效的输出代币地址: ${tokenOut.address}`);
-      }
+      // 检查网络健康状态
+      await this.checkNetworkHealth(web3, network);
 
-      // 验证接收者地址
-      if (!web3.utils.isAddress(recipient)) {
-        throw new Error(`无效的接收者地址: ${recipient}`);
-      }
-
-      // 验证最小输出金额
-      if (!slippageTolerance || slippageTolerance <= 0 || slippageTolerance >= 100) {
-        throw new Error(`无效的滑点容忍度: ${slippageTolerance}`);
-      }
-
-      // 验证网络连接
-      try {
-        await web3.eth.getBlockNumber();
-        console.log(`RPC连接正常，网络: ${network}`);
-      } catch (error) {
-        console.error(`RPC连接失败，网络: ${network}`, error);
-        throw new Error(`无法连接到${network}网络，请检查网络连接`);
+      // 检查账户余额
+      const balance = await web3.eth.getBalance(account.address);
+      console.log(`账户余额: ${web3.utils.fromWei(balance, 'ether')} ETH`);
+      
+      if (BigInt(balance) === BigInt(0)) {
+        throw new Error('账户余额不足，无法支付Gas费用');
       }
 
       // 使用 Uniswap V3 方法
       const router = new web3.eth.Contract(DEX_ROUTER_ABI, dexConfig.router);
       const quoterAddress = dexConfig.quoter;
+
+      console.log('路由器地址:', dexConfig.router);
+      console.log('报价器地址:', quoterAddress);
 
       // 准备交易参数
       const deadline = Math.floor(Date.now() / 1000) + 60 * 20; // 20分钟后过期
@@ -830,18 +925,46 @@ export class DirectDexService implements IDexService {
         throw new Error(`不支持的网络: ${network}`);
       }
       
+      console.log('包装代币地址:', WRAPPED_ADDRESS);
+      
       let tx: any;
       
       // 转换金额为正确的精度
       const tokenInDecimals = tokenIn.decimals || 18;
-      let amountIn = web3.utils.toWei(amount, 'ether');
+      let amountIn: string;
+      
+      if (tokenInDecimals === 18) {
+        // 18位精度，直接使用toWei
+        amountIn = web3.utils.toWei(amount, 'ether');
+      } else {
+        // 非18位精度，手动计算避免精度丢失
+        const amountFloat = parseFloat(amount);
+        const multiplier = 10 ** tokenInDecimals;
+        amountIn = Math.floor(amountFloat * multiplier).toString();
+      }
+      
       console.log(`代币精度: ${tokenInDecimals}, 原始金额: ${amount}, 转换后: ${amountIn}`);
-      if (tokenInDecimals !== 18) {
-        const adjustment = 18 - tokenInDecimals;
-        const amountInWei = BigInt(amountIn);
-        const adjustedAmount = amountInWei / BigInt(10 ** adjustment);
-        amountIn = adjustedAmount.toString();
-        console.log(`调整后金额 (精度${tokenInDecimals}): ${amountIn}`);
+
+      // 估算Gas费用
+      let gasEstimate: number;
+      try {
+        console.log('开始估算Gas费用...');
+        const gasPrice = await web3.eth.getGasPrice();
+        console.log(`当前Gas价格: ${web3.utils.fromWei(gasPrice, 'gwei')} Gwei`);
+        
+        // 根据交易类型估算Gas
+        if (tokenIn.address === 'native') {
+          gasEstimate = 200000; // 原生代币交易
+        } else if (tokenOut.address === 'native') {
+          gasEstimate = 250000; // 代币到原生代币
+        } else {
+          gasEstimate = 300000; // 代币到代币
+        }
+        
+        console.log(`估算Gas限制: ${gasEstimate}`);
+      } catch (error) {
+        console.warn('Gas估算失败，使用默认值:', error);
+        gasEstimate = 300000;
       }
       
       // 如果是原生代币交易（如ETH）
@@ -852,23 +975,30 @@ export class DirectDexService implements IDexService {
             throw new Error(`原生代币余额不足: 需要 ${web3.utils.fromWei(amountIn, 'ether')} ${tokenIn.symbol}`);
           }
 
-        // 计算最小输出金额
-        const minAmountOut = (BigInt(amountIn) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000);
+        // 计算最小输出金额 - 修复滑点计算
+        const slippageMultiplier = BigInt(Math.floor((100 - slippageTolerance) * 100));
+        const minAmountOut = ((BigInt(amountIn) * slippageMultiplier) / BigInt(10000)).toString();
+        console.log(`滑点容忍度: ${slippageTolerance}%, 最小输出金额: ${minAmountOut}`);
         
-        // 检测最佳费率
+        // 检测最佳费率 - 对于原生ETH，使用WETH地址查询费率
         let bestFee: number;
         try {
           bestFee = await this.findBestFee(web3, quoterAddress, WRAPPED_ADDRESS, tokenOut.address, amountIn);
-          } catch (error) {
+          console.log(`找到最佳费率: ${bestFee}`);
+        } catch (error) {
           console.error('查找费率档位失败:', error);
           // 使用默认费率继续尝试
           bestFee = 3000;
           console.log('使用默认费率 3000 继续交易');
         }
+
+        // 简化流动性池检查 - 只记录信息，不阻止交易
+        console.log(`准备交易: WETH(${WRAPPED_ADDRESS}) -> ${tokenOut.symbol}(${tokenOut.address}) 费率: ${bestFee}`);
+        console.log(`注意: 如果交易失败，可能是流动性池不存在或代币地址错误`);
         
-        // 使用 exactInputSingle
+        // 使用 exactInputSingle - 对于原生ETH，tokenIn应该是零地址
         const params = {
-          tokenIn: WRAPPED_ADDRESS,
+          tokenIn: '0x0000000000000000000000000000000000000000', // 原生ETH使用零地址
           tokenOut: tokenOut.address,
           fee: bestFee,
           recipient: recipient,
@@ -879,11 +1009,47 @@ export class DirectDexService implements IDexService {
         };
         
         console.log(`执行原生代币交换:`, params);
+        console.log(`交易详情:`, {
+          tokenIn: 'ETH (native)',
+          tokenOut: tokenOut.symbol,
+          tokenOutAddress: tokenOut.address,
+          amountIn: web3.utils.fromWei(amountIn, 'ether'),
+          minAmountOut: web3.utils.fromWei(minAmountOut, 'ether'),
+          fee: bestFee,
+          gasEstimate: gasEstimate,
+          slippageTolerance: slippageTolerance
+        });
+        
+        // 验证代币地址
+        console.log(`验证代币地址:`);
+        console.log(`  - tokenOut.address: ${tokenOut.address}`);
+        console.log(`  - 是否为有效地址: ${web3.utils.isAddress(tokenOut.address)}`);
+        console.log(`  - WETH地址: ${WRAPPED_ADDRESS}`);
+        
+        console.log('发送原生代币交易...');
+        
+        // 添加交易前的最后检查
+        console.log('交易前检查:');
+        console.log(`  - 发送者地址: ${account.address}`);
+        console.log(`  - 发送金额: ${web3.utils.fromWei(amountIn, 'ether')} ETH`);
+        console.log(`  - 接收代币: ${tokenOut.symbol} (${tokenOut.address})`);
+        console.log(`  - 最小输出: ${web3.utils.fromWei(minAmountOut, 'ether')} ${tokenOut.symbol}`);
+        console.log(`  - Gas限制: ${gasEstimate}`);
+        console.log(`  - 费率: ${bestFee}`);
+        
+        // 检查账户余额
+        const accountBalance = await web3.eth.getBalance(account.address);
+        console.log(`  - 账户ETH余额: ${web3.utils.fromWei(accountBalance, 'ether')} ETH`);
+        
+        if (BigInt(accountBalance) < BigInt(amountIn)) {
+          throw new Error(`账户ETH余额不足: 需要 ${web3.utils.fromWei(amountIn, 'ether')} ETH，实际 ${web3.utils.fromWei(accountBalance, 'ether')} ETH`);
+        }
         
         tx = await router.methods.exactInputSingle(params).send({
           from: account.address,
           value: amountIn,
-          gas: '300000'
+          gas: gasEstimate.toString(),
+          gasPrice: (await web3.eth.getGasPrice()).toString()
         });
         
         // 发送服务费
@@ -895,7 +1061,7 @@ export class DirectDexService implements IDexService {
         await this.ensureTokenApproval(web3, account, tokenIn, amountIn, dexConfig.router);
         
         // 计算最小输出金额
-        const minAmountOut = (BigInt(amountIn) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000);
+        const minAmountOut = ((BigInt(amountIn) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000)).toString();
         
         // 检测最佳费率
         let bestFee: number;
@@ -955,9 +1121,11 @@ export class DirectDexService implements IDexService {
           console.log('跳过流动性池验证（Quoter地址未配置）');
         }
         
+        console.log('发送代币到原生代币交易...');
         tx = await router.methods.exactInputSingle(params).send({
           from: account.address,
-          gas: '300000'
+          gas: gasEstimate.toString(),
+          gasPrice: (await web3.eth.getGasPrice()).toString()
         });
         
         // 发送服务费
@@ -969,7 +1137,7 @@ export class DirectDexService implements IDexService {
         await this.ensureTokenApproval(web3, account, tokenIn, amountIn, dexConfig.router);
         
         // 计算最小输出金额
-        const minAmountOut = (BigInt(amountIn) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000);
+        const minAmountOut = ((BigInt(amountIn) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000)).toString();
         
         // 构建多跳路径: tokenIn -> WETH -> tokenOut
         const tokens = [tokenIn.address, WRAPPED_ADDRESS, tokenOut.address];
@@ -1056,9 +1224,11 @@ export class DirectDexService implements IDexService {
           console.log('跳过流动性池验证（Quoter地址未配置）');
         }
         
+        console.log('发送代币到代币交易...');
         tx = await router.methods.exactInput(params).send({
           from: account.address,
-          gas: '400000'
+          gas: gasEstimate.toString(),
+          gasPrice: (await web3.eth.getGasPrice()).toString()
         });
         
         // 发送服务费
@@ -1075,7 +1245,17 @@ export class DirectDexService implements IDexService {
     } catch (error) {
       console.error('执行交易失败:', error);
       const errorMessage = error instanceof Error ? error.message : '未知错误';
-      if (errorMessage.includes('Transaction has been reverted by the EVM')) {
+      
+      // 详细的错误分析和处理
+      if (errorMessage.includes('Parameter decoding error') || errorMessage.includes('Returned values aren\'t valid')) {
+        // 对于参数解码错误，尝试重试
+        if (retryCount < maxRetries) {
+          console.log(`参数解码错误，尝试重试 (${retryCount + 1}/${maxRetries})...`);
+          await new Promise(resolve => setTimeout(resolve, 2000 * (retryCount + 1))); // 递增延迟
+          return this.executeTrade(params, retryCount + 1);
+        }
+        throw new Error(`参数解码错误: ${errorMessage}。可能原因：1) Gas不足 2) ABI不匹配 3) 合约地址错误 4) 网络不同步。建议：检查网络连接，确保有足够的Gas费用，验证代币地址是否正确。`);
+      } else if (errorMessage.includes('Transaction has been reverted by the EVM')) {
         throw new Error(`交易被 EVM 回滚: ${errorMessage}。可能原因：1) 代币授权不足 2) 流动性不足 3) 滑点过大 4) 代币地址错误。请检查代币授权状态和交易参数。`);
       } else if (errorMessage.includes('tx fee') && errorMessage.includes('exceeds')) {
         throw new Error(`Gas费用过高: ${errorMessage}。建议降低交易金额或等待网络拥堵缓解。`);
@@ -1083,8 +1263,38 @@ export class DirectDexService implements IDexService {
         throw new Error(`余额不足: ${errorMessage}。请检查账户余额。`);
       } else if (errorMessage.includes('execution reverted')) {
         throw new Error(`交易执行失败: ${errorMessage}。可能是流动性不足或参数错误。`);
+      } else if (errorMessage.includes('out of gas')) {
+        // 对于Gas不足，尝试重试
+        if (retryCount < maxRetries) {
+          console.log(`Gas不足，尝试重试 (${retryCount + 1}/${maxRetries})...`);
+          await new Promise(resolve => setTimeout(resolve, 2000 * (retryCount + 1)));
+          return this.executeTrade(params, retryCount + 1);
+        }
+        throw new Error(`Gas不足: ${errorMessage}。建议增加Gas限制或等待网络拥堵缓解。`);
+      } else if (errorMessage.includes('nonce')) {
+        // 对于Nonce错误，尝试重试
+        if (retryCount < maxRetries) {
+          console.log(`Nonce错误，尝试重试 (${retryCount + 1}/${maxRetries})...`);
+          await new Promise(resolve => setTimeout(resolve, 3000 * (retryCount + 1)));
+          return this.executeTrade(params, retryCount + 1);
+        }
+        throw new Error(`Nonce错误: ${errorMessage}。请等待前一个交易确认后再试。`);
+      } else if (errorMessage.includes('network')) {
+        // 对于网络错误，尝试重试
+        if (retryCount < maxRetries) {
+          console.log(`网络错误，尝试重试 (${retryCount + 1}/${maxRetries})...`);
+          await new Promise(resolve => setTimeout(resolve, 5000 * (retryCount + 1)));
+          return this.executeTrade(params, retryCount + 1);
+        }
+        throw new Error(`网络错误: ${errorMessage}。请检查网络连接和RPC节点状态。`);
       } else {
-        throw new Error(`执行交易失败: ${errorMessage}`);
+        // 对于其他错误，也尝试重试
+        if (retryCount < maxRetries) {
+          console.log(`未知错误，尝试重试 (${retryCount + 1}/${maxRetries})...`);
+          await new Promise(resolve => setTimeout(resolve, 2000 * (retryCount + 1)));
+          return this.executeTrade(params, retryCount + 1);
+        }
+        throw new Error(`执行交易失败: ${errorMessage}。请检查网络连接、账户余额和交易参数。`);
       }
     }
   }

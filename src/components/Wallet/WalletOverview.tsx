@@ -131,9 +131,10 @@ const WalletOverview: React.FC = () => {
   // 初始化钱包余额更新
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
+    let isMounted = true;
     
     const initializeBalances = async () => {
-      if (selectedWallet && selectedNetwork) {
+      if (selectedWallet && selectedNetwork && isMounted) {
         console.log('初始化钱包余额，地址:', selectedWallet.address, '网络:', selectedNetwork);
         try {
           if (selectedNetwork === ALL_NETWORKS_ID) {
@@ -142,15 +143,19 @@ const WalletOverview: React.FC = () => {
             await fetchWalletBalances(selectedNetwork);
           }
           
-          intervalId = startBalanceUpdates({
-            intervalMs: 1200000, // 20分钟更新间隔
-            networkId: selectedNetwork,
-            allNetworks: selectedNetwork === ALL_NETWORKS_ID
-          });
+          if (isMounted) {
+            intervalId = startBalanceUpdates({
+              intervalMs: 3000000, // 50分钟更新间隔，减少频繁更新
+              networkId: selectedNetwork,
+              allNetworks: selectedNetwork === ALL_NETWORKS_ID
+            });
+          }
         } catch (error) {
           console.error('初始化余额失败:', error);
         } finally {
-          setIsLoading(false);
+          if (isMounted) {
+            setIsLoading(false);
+          }
         }
       }
     };
@@ -158,6 +163,7 @@ const WalletOverview: React.FC = () => {
     initializeBalances();
 
     return () => {
+      isMounted = false;
       if (intervalId) {
         clearInterval(intervalId);
       }
@@ -234,7 +240,13 @@ const WalletOverview: React.FC = () => {
   // }, [updatePrices]);
 
   const totalValue = useMemo(() => {
-    return assets.reduce((sum, asset) => sum + parseFloat(asset.value || '0'), 0);
+    const total = assets.reduce((sum, asset) => {
+      const value = parseFloat(asset.value || '0');
+      console.log(`💰 ${asset.symbol}: 余额=${asset.balance}, 价格=${asset.price}, 价值=${value}`);
+      return sum + value;
+    }, 0);
+    console.log(`📊 总资产计算: ${total.toFixed(2)}`);
+    return total;
   }, [assets]);
 
   const selectedNetworkInfo = selectedNetwork === ALL_NETWORKS_ID 

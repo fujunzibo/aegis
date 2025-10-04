@@ -54,7 +54,7 @@ export const TOKENS: TokenConfigs = {
   ETH_ETHEREUM: {
     symbol: 'ETH',
     name: 'Ethereum',
-    address: '0x0000000000000000000000000000000000000000',
+    address: 'native',
     decimals: 18,
     network: 'ETHEREUM'
   },
@@ -129,14 +129,14 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDT',
     name: 'Tether USD (Polygon)',
     address: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F',
-    decimals: 18,
+    decimals: 6,
     network: 'POLYGON'
   },
   USDC_POLYGON: {
     symbol: 'USDC',
     name: 'USD Coin (Polygon)',
     address: '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174',
-    decimals: 18,
+    decimals: 6,
     network: 'POLYGON'
   },
 
@@ -144,7 +144,7 @@ export const TOKENS: TokenConfigs = {
   ETH_ARBITRUM: {
     symbol: 'ETH',
     name: 'Ethereum',
-    address: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+    address: 'native',
     decimals: 18,
     network: 'ARBITRUM'
   },
@@ -159,14 +159,14 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDT',
     name: 'Tether USD (Arbitrum)',
     address: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
-    decimals: 18,
+    decimals: 6,
     network: 'ARBITRUM'
   },
   USDC_ARBITRUM: {
     symbol: 'USDC',
     name: 'USD Coin (Arbitrum)',
     address: '0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8',
-    decimals: 18,
+    decimals: 6,
     network: 'ARBITRUM'
   },
   DAI_ARBITRUM: {
@@ -226,14 +226,14 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDT',
     name: 'Tether USD (Avalanche)',
     address: '0xc7198437980c041c805A1EDcbA50c1Ce5db95118',
-    decimals: 18,
+    decimals: 6,
     network: 'AVALANCHE'
   },
   USDC_AVALANCHE: {
     symbol: 'USDC',
     name: 'USD Coin (Avalanche)',
     address: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E',
-    decimals: 18,
+    decimals: 6,
     network: 'AVALANCHE'
   },
   DAI_AVALANCHE: {
@@ -291,7 +291,7 @@ export const TOKENS: TokenConfigs = {
     symbol: 'USDC',
     name: 'USD Coin (Base)',
     address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
-    decimals: 18,
+    decimals: 6,
     network: 'BASE'
   },
 
@@ -353,6 +353,98 @@ export const TOKENS: TokenConfigs = {
     address: '0xb73603C5d87fA094B7314C74ACE2e64D165016fb',
     decimals: 18,
     network: 'MANTA'
+  },
+
+  // Celo Tokens
+  CELO_CELO: {
+    symbol: 'CELO',
+    name: 'Celo',
+    address: 'native',
+    decimals: 18,
+    network: 'CELO'
+  },
+  ETH_CELO: {
+    symbol: 'ETH',
+    name: 'Ethereum (Celo)',
+    address: '0x122013fd7dF1C6F636a5bb8f03108E876548b455',
+    decimals: 18,
+    network: 'CELO'
+  },
+  USDC_CELO: {
+    symbol: 'USDC',
+    name: 'USD Coin (Celo)',
+    address: '0xceba9300f2b948710d2653dd7b07f33a8b32118c',
+    decimals: 6,
+    network: 'CELO'
+  },
+  USDT_CELO: {
+    symbol: 'USDT',
+    name: 'Tether USD (Celo)',
+    address: '0x88eeC49252c8cbc6DCc1a3A8DD2b7A2EE5F4D4B5',
+    decimals: 6,
+    network: 'CELO'
+  },
+
+  // zkSync Era Tokens
+  ETH_ZKSYNC: {
+    symbol: 'ETH',
+    name: 'Ethereum (zkSync)',
+    address: 'native',
+    decimals: 18,
+    network: 'ZKSYNC'
+  },
+  USDC_ZKSYNC: {
+    symbol: 'USDC',
+    name: 'USD Coin (zkSync)',
+    address: '0x3355df6D4c9C3035724Fd0e3914dE96A5a83aaf4',
+    decimals: 6,
+    network: 'ZKSYNC'
+  },
+  USDT_ZKSYNC: {
+    symbol: 'USDT',
+    name: 'Tether USD (zkSync)',
+    address: '0x493257fD37EDB34451f62EDf8D2a0C418852bA4C',
+    decimals: 6,
+    network: 'ZKSYNC'
+  },
+
+  // World Chain Tokens
+  WLD_WORLD_CHAIN: {
+    symbol: 'WLD',
+    name: 'Worldcoin',
+    address: 'native',
+    decimals: 18,
+    network: 'WORLD_CHAIN'
+  },
+  ETH_WORLD_CHAIN: {
+    symbol: 'ETH',
+    name: 'Ethereum (World Chain)',
+    address: '0x4200000000000000000000000000000000000006',
+    decimals: 18,
+    network: 'WORLD_CHAIN'
+  },
+  USDC_WORLD_CHAIN: {
+    symbol: 'USDC',
+    name: 'USD Coin (World Chain)',
+    address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+    decimals: 6,
+    network: 'WORLD_CHAIN'
+  },
+
+  // Zora Network Tokens
+  ETH_ZORA: {
+    symbol: 'ETH',
+    name: 'Ethereum (Zora)',
+    address: 'native',
+    decimals: 18,
+    network: 'ZORA'
+  },
+  USDC_ZORA: {
+    symbol: 'USDC',
+    name: 'USD Coin (Zora)',
+    address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+    decimals: 6,
+    network: 'ZORA'
   },
 
   // Sui Tokens

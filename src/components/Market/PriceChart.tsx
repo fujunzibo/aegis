@@ -55,38 +55,62 @@ const calculatePriceAxisConfig = (prices: number[]) => {
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const range = max - min;
+  const latestPrice = prices[prices.length - 1];
 
-  // 根据价格范围决定精度和步长
+  // 根据最新价格决定精度和步长
   let precision = 2;
   let stepSize;
 
-  if (max >= 10000) {
+  if (latestPrice >= 10000) {
     // 如 BTC
     precision = 0;
-    stepSize = Math.pow(10, Math.floor(Math.log10(range / 10)));
-  } else if (max >= 100) {
+    stepSize = Math.pow(10, Math.floor(Math.log10(latestPrice / 100)));
+  } else if (latestPrice >= 100) {
     // 如 ETH, BNB
     precision = 1;
-    stepSize = Math.pow(10, Math.floor(Math.log10(range / 10)));
-  } else if (max >= 1) {
+    stepSize = Math.pow(10, Math.floor(Math.log10(latestPrice / 50)));
+  } else if (latestPrice >= 1) {
     // 如 MATIC, LINK
     precision = 2;
-    stepSize = Math.pow(10, Math.floor(Math.log10(range / 10)));
-  } else if (max >= 0.1) {
+    stepSize = Math.pow(10, Math.floor(Math.log10(latestPrice / 20)));
+  } else if (latestPrice >= 0.1) {
     // 如 XRP, CRO
     precision = 3;
-    stepSize = Math.pow(10, Math.floor(Math.log10(range / 10)));
-  } else {
-    // 如 DOGE, SHIB
+    stepSize = Math.pow(10, Math.floor(Math.log10(latestPrice / 20)));
+  } else if (latestPrice >= 0.01) {
+    // 如 DOGE
     precision = 4;
-    stepSize = Math.pow(10, Math.floor(Math.log10(range / 10)));
+    stepSize = Math.pow(10, Math.floor(Math.log10(latestPrice / 20)));
+  } else {
+    // 如 SHIB, PEPE
+    precision = 6;
+    stepSize = Math.pow(10, Math.floor(Math.log10(latestPrice / 20)));
   }
 
-  // 扩展范围以便更好地显示
-  const padding = range * 0.1;
+  // 确保步长不为0
+  if (stepSize <= 0) {
+    stepSize = Math.pow(10, Math.floor(Math.log10(latestPrice / 20)));
+  }
+
+  // 扩展范围以便更好地显示，但不要过度扩展
+  const padding = Math.max(range * 0.05, latestPrice * 0.02);
+  const axisMin = Math.max(0, min - padding);
+  const axisMax = max + padding;
+
+  console.log(`📊 价格轴计算:`, {
+    latestPrice,
+    min,
+    max,
+    range,
+    precision,
+    stepSize,
+    axisMin,
+    axisMax
+  });
+
   return {
-    min: Math.max(0, min - padding),
-    max: max + padding,
+    min: axisMin,
+    max: axisMax,
     stepSize,
     precision
   };
@@ -111,6 +135,7 @@ const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
     const fetchData = async () => {
       setIsLoading(true);
       try {
+        console.log(`📊 获取价格数据: ${symbol} ${interval}`);
         const klineData = await getCryptoKlines(symbol, interval);
         const processedData = klineData.map((item: { time: number; close: number }) => ({
           timestamp: item.time,
@@ -120,7 +145,17 @@ const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
 
         // 计算价格轴配置
         const prices = processedData.map((d: { price: number }) => d.price);
-        setPriceAxisConfig(calculatePriceAxisConfig(prices));
+        const newConfig = calculatePriceAxisConfig(prices);
+        setPriceAxisConfig(newConfig);
+        
+        console.log(`📊 价格轴配置更新:`, {
+          symbol,
+          min: newConfig.min,
+          max: newConfig.max,
+          stepSize: newConfig.stepSize,
+          precision: newConfig.precision,
+          latestPrice: prices[prices.length - 1]
+        });
       } catch (error) {
         console.error('Error fetching price data:', error);
       } finally {
@@ -130,8 +165,8 @@ const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
 
     fetchData();
 
-    // 设置定时更新
-    const intervalId = setInterval(fetchData, 10000); // 每10秒更新一次
+    // 设置定时更新：降低为60秒，减少后台负载
+    const intervalId = setInterval(fetchData, 60000);
     return () => clearInterval(intervalId);
   }, [symbol, interval]);
 

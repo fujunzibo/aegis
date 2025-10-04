@@ -117,11 +117,23 @@ export const fetchSolanaWalletBalances = async () => {
     // 获取SOL余额
     const solBalance = await getSolanaBalance(selectedWallet.address);
     
+    // 获取SOL价格
+    let solPrice = '0';
+    try {
+      const { getTokenPrice } = await import('./price');
+      const tokenPrice = await getTokenPrice('SOL', 'SOLANA' as any);
+      solPrice = tokenPrice > 0 ? tokenPrice.toString() : '0';
+      console.log(`💰 获取 SOL 价格: $${solPrice}`);
+    } catch (error) {
+      console.warn(`获取 SOL 价格失败:`, error);
+    }
+    
     // 更新Redux中的SOL余额
     store.dispatch(updateAsset({
       symbol: 'SOL',
       name: 'Solana',
       balance: solBalance,
+      price: solPrice,
       network: 'SOLANA',
       contractAddress: 'native',
       decimals: 9
@@ -154,11 +166,23 @@ export const fetchSolanaWalletBalances = async () => {
           decimals
         );
         
+        // 获取代币价格
+        let tokenPrice = '0';
+        try {
+          const { getTokenPrice } = await import('./price');
+          const price = await getTokenPrice(symbol, 'SOLANA' as any);
+          tokenPrice = price > 0 ? price.toString() : '0';
+          console.log(`💰 获取 ${symbol} 价格: $${tokenPrice}`);
+        } catch (error) {
+          console.warn(`获取 ${symbol} 价格失败:`, error);
+        }
+        
         // 更新Redux中的代币余额
         store.dispatch(updateAsset({
           symbol,
           name: symbol, // 使用symbol作为名称，避免token.name可能不存在的问题
           balance: tokenBalance,
+          price: tokenPrice,
           network: 'SOLANA',
           contractAddress: address,
           decimals

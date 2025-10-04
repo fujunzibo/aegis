@@ -4,7 +4,8 @@ import { ThrusterDexService } from './ThrusterDexService';
 import { TraderJoeDexService } from './TraderJoeDexService';
 import { UniswapV3DexService } from './UniswapV3DexService';
 import { SolanaDexService } from './SolanaDexService';
-import { BTCDexService } from './BTCDexService';
+import { BitcoinDexService } from './BitcoinDexService';
+import { SuiDexService } from './SuiDexService';
 import { DEX_CONFIGS, NETWORKS } from '../../utils/constants';
 import { ethers } from 'ethers';
 
@@ -29,6 +30,12 @@ export class DexFactory {
 
     if (!networkKey || !DEX_CONFIGS[networkKey as keyof typeof DEX_CONFIGS]) {
       console.warn(`No DEX configuration found for chainId ${chainId}, using DirectDexService as fallback`);
+      return 'direct';
+    }
+
+    // 对于ETH网络，优先使用DirectDexService，因为它更稳定
+    if (chainId === 1) { // Ethereum mainnet
+      console.log('Using DirectDexService for Ethereum mainnet');
       return 'direct';
     }
 
@@ -57,10 +64,13 @@ export class DexFactory {
         dexService = new UniswapV3DexService(provider, chainId);
         break;
       case 'solana_dex':
-        dexService = new SolanaDexService(chainId);
+        dexService = SolanaDexService.getInstance();
         break;
       case 'bitcoin_dex':
-        dexService = new BTCDexService(chainId);
+        dexService = BitcoinDexService.getInstance();
+        break;
+      case 'sui_dex':
+        dexService = SuiDexService.getInstance();
         break;
       default:
         dexService = DirectDexService.getInstance();

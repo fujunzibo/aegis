@@ -1,12 +1,10 @@
 import { assets } from './mockMarketData';
+import { websocketPriceService } from '../services/websocketPriceService';
 
 const API = {
   BINANCE: 'https://api.binance.com/api/v3',
   BINANCE_WS: 'wss://stream.binance.com:9443/ws'
 };
-
-// 添加 WebSocket URL 常量
-// const BINANCE_WS_URL = 'wss://stream.binance.com:9443/ws/!ticker@arr';
 
 export interface WebSocketTickerData {
   s: string;  // Symbol
@@ -17,7 +15,7 @@ export interface WebSocketTickerData {
 
 interface WebSocketKlineData {
   e: string;  // Event type
-  E: number;  // Event time
+  E: number;
   s: string;  // Symbol
   k: {
     t: number;  // Kline start time
@@ -30,37 +28,25 @@ interface WebSocketKlineData {
     c: string;  // Close price
     h: string;  // High price
     l: string;  // Low price
-    v: string;  // Base asset volume
+    v: string;  // Volume
     n: number;  // Number of trades
     x: boolean; // Is this kline closed?
     q: string;  // Quote asset volume
     V: string;  // Taker buy base asset volume
     Q: string;  // Taker buy quote asset volume
+    B: string;  // Ignore
   };
 }
 
 // interface BINANCEData {
-//   id: string;
 //   symbol: string;
-//   name: string;
-//   image: string;
-//   current_price: number;
-//   price_change_percentage_24h: number;
-//   price_change_percentage_7d_in_currency?: number;
-//   total_volume: number;
-//   market_cap: number;
+//   price: string;
+//   change24h: string;
+//   change7d: string;
+//   volume: string;
+//   marketCap: string;
 // }
 
-// interface KlineData {
-//   0: number;    // Open time
-//   1: string;    // Open
-//   2: string;    // High
-//   3: string;    // Low
-//   4: string;    // Close
-//   5: string;    // Volume
-// }
-
-// WebSocket连接管理
 class WebSocketManager {
   private static instance: WebSocketManager;
   private ws: WebSocket | null = null;
@@ -73,9 +59,11 @@ class WebSocketManager {
   private klineCallbacks: Map<string, ((data: WebSocketKlineData) => void)[]> = new Map();
   private connectionStatus: 'connecting' | 'connected' | 'disconnected' | 'error' = 'disconnected';
   private pingInterval: NodeJS.Timeout | null = null;
-  private lastPongTime: number = Date.now();
+  // private lastPongTime: number = Date.now();
 
-  private constructor() {}
+  private constructor() {
+    this.connect();
+  }
 
   static getInstance(): WebSocketManager {
     if (!WebSocketManager.instance) {
@@ -84,161 +72,187 @@ class WebSocketManager {
     return WebSocketManager.instance;
   }
 
-  private getReconnectDelay(): number {
-    // 指数退避策略，但有最大限制
-    const delay = Math.min(
-      this.INITIAL_RECONNECT_DELAY * Math.pow(2, this.reconnectCount),
-      this.MAX_RECONNECT_DELAY
-    );
-    return delay;
-  }
-
-  private setupPingPong() {
-    if (this.pingInterval) {
-      clearInterval(this.pingInterval);
+  private connect() {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      return;
     }
 
-    this.pingInterval = setInterval(() => {
-      if (this.ws?.readyState === WebSocket.OPEN) {
-        // 发送ping消息
-        this.ws.send(JSON.stringify({ method: 'ping' }));
-
-        // 检查上次pong时间，如果超过30秒没有收到pong，则重连
-        if (Date.now() - this.lastPongTime > 30000) {
-          console.warn('WebSocket: No pong received for 30 seconds, reconnecting...');
-          this.reconnect();
-        }
-      }
-    }, 15000); // 每15秒ping一次
-  }
-
-  private connect() {
-    if (this.ws?.readyState === WebSocket.OPEN) return;
+    // 清理之前的连接
+    this.cleanup();
 
     this.connectionStatus = 'connecting';
-    console.log(`WebSocket: Attempting connection (attempt ${this.reconnectCount + 1}/${this.MAX_RECONNECT})`);
+    console.log('Connecting to Binance WebSocket...');
 
     try {
-      const subscriptionString = Array.from(this.subscriptions).join('/');
-      this.ws = new WebSocket(`${API.BINANCE_WS}/${subscriptionString}`);
-      
+      this.ws = new WebSocket(API.BINANCE_WS);
 
       this.ws.onopen = () => {
-        console.log('WebSocket: Connected successfully');
+        console.log('✅ Binance WebSocket connected');
         this.connectionStatus = 'connected';
         this.reconnectCount = 0;
-        this.setupPingPong();
-        
-        // 等待连接完全建立后再发送订阅
-        setTimeout(() => {
-          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-            this.subscriptions.forEach(subscription => {
-              try {
-                this.ws?.send(JSON.stringify({
-                  method: 'SUBSCRIBE',
-                  params: [subscription],
-                  id: Date.now()
-                }));
-              } catch (error) {
-                console.error('WebSocket: Failed to send subscription:', error);
-              }
-            });
-          }
-        }, 100);
+        this.startPingInterval();
+        this.resubscribe();
       };
 
       this.ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          
-          // 处理pong消息
-          if (data.result === 'pong') {
-            this.lastPongTime = Date.now();
-            return;
-          }
-
-          if (Array.isArray(data)) {
-            this.tickerCallbacks.forEach(callback => callback(data));
-          } else if (data.e === 'kline') {
-            const symbol = data.s;
-            const callbacks = this.klineCallbacks.get(symbol);
-            if (callbacks) {
-              callbacks.forEach(callback => callback(data));
-            }
-          }
+          this.handleMessage(data);
         } catch (error) {
-          console.error('WebSocket: Error processing message:', error);
+          console.error('Error parsing WebSocket message:', error);
         }
       };
 
       this.ws.onclose = (event) => {
-        console.log(`WebSocket: Connection closed (code: ${event.code}, reason: ${event.reason})`);
+        console.log('WebSocket closed:', event.code, event.reason);
         this.connectionStatus = 'disconnected';
-        this.ws = null;
+        this.cleanup();
         
-        if (this.pingInterval) {
-          clearInterval(this.pingInterval);
-          this.pingInterval = null;
+        // 只有在非正常关闭时才重连
+        if (event.code !== 1000) {
+          this.scheduleReconnect();
         }
-
-        this.handleReconnect();
       };
 
       this.ws.onerror = (error) => {
-        console.error('WebSocket: Error occurred:', error);
+        console.error('WebSocket error:', error);
         this.connectionStatus = 'error';
-        // 错误发生时不立即重连，让onclose处理重连
+        this.cleanup();
       };
 
     } catch (error) {
-      console.error('WebSocket: Connection error:', error);
+      console.error('Failed to create WebSocket connection:', error);
       this.connectionStatus = 'error';
-      this.handleReconnect();
+      this.cleanup();
+      this.scheduleReconnect();
     }
   }
 
-  private handleReconnect() {
-    if (this.reconnectCount < this.MAX_RECONNECT) {
-      this.reconnectCount++;
-      const delay = this.getReconnectDelay();
-      console.log(`WebSocket: Reconnecting in ${delay/1000} seconds...`);
-      setTimeout(() => this.connect(), delay);
-    } else {
-      console.error('WebSocket: Max reconnection attempts reached');
-      // 触发错误回调或使用备用数据源
-      this.fallbackToMockData();
+  private startPingInterval() {
+    this.stopPingInterval();
+    this.pingInterval = setInterval(() => {
+      if (this.ws?.readyState === WebSocket.OPEN) {
+        try {
+          this.ws.send(JSON.stringify({ method: 'PING' }));
+          // this.lastPongTime = Date.now();
+        } catch (error) {
+          console.error('Error sending ping:', error);
+          this.stopPingInterval();
+        }
+      } else {
+        // WebSocket已关闭，停止ping
+        this.stopPingInterval();
+      }
+    }, 30000); // 每30秒发送一次ping
+  }
+
+  private stopPingInterval() {
+    if (this.pingInterval) {
+      clearInterval(this.pingInterval);
+      this.pingInterval = null;
     }
   }
 
-  private reconnect() {
+  private cleanup() {
+    this.stopPingInterval();
+    
     if (this.ws) {
-      this.ws.close();
+      // 移除所有事件监听器
+      this.ws.onopen = null;
+      this.ws.onmessage = null;
+      this.ws.onclose = null;
+      this.ws.onerror = null;
+      
+      // 关闭WebSocket连接
+      if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
+        this.ws.close();
+      }
+      
+      this.ws = null;
     }
   }
 
-  private fallbackToMockData() {
-    // 禁用模拟数据回退，确保不会显示模拟价格
-    console.warn('WebSocket: Disabled fallback to mock data');
+  private scheduleReconnect() {
+    if (this.reconnectCount >= this.MAX_RECONNECT) {
+      console.error('Max reconnection attempts reached');
+      return;
+    }
+
+    const delay = Math.min(
+      this.INITIAL_RECONNECT_DELAY * Math.pow(2, this.reconnectCount),
+      this.MAX_RECONNECT_DELAY
+    );
+
+    console.log(`Reconnecting in ${delay}ms (attempt ${this.reconnectCount + 1}/${this.MAX_RECONNECT})`);
+    
+    setTimeout(() => {
+      this.reconnectCount++;
+      this.connect();
+    }, delay);
   }
 
-  // 已禁用模拟ticker生成
+  private resubscribe() {
+    if (this.ws?.readyState === WebSocket.OPEN && this.subscriptions.size > 0) {
+      console.log('Resubscribing to channels...');
+      this.subscriptions.forEach(subscription => {
+        this.ws?.send(JSON.stringify({
+          method: 'SUBSCRIBE',
+          params: [subscription],
+          id: Date.now()
+        }));
+      });
+    }
+  }
 
-  // 其他方法保持不变...
+  private handleMessage(data: any) {
+    if (data.result !== null) {
+      // 订阅确认消息
+      return;
+    }
+
+    if (data.method === 'PONG') {
+      // this.lastPongTime = Date.now();
+      return;
+    }
+
+    if (Array.isArray(data)) {
+      // 批量ticker数据
+      this.tickerCallbacks.forEach(callback => {
+        try {
+          callback(data);
+        } catch (error) {
+          console.error('Error in ticker callback:', error);
+        }
+      });
+    } else if (data.k) {
+      // K线数据
+      const symbol = data.k.s;
+      const callbacks = this.klineCallbacks.get(symbol) || [];
+      callbacks.forEach(callback => {
+        try {
+          callback(data);
+        } catch (error) {
+          console.error('Error in kline callback:', error);
+        }
+      });
+    }
+  }
+
   subscribe(subscription: string) {
     this.subscriptions.add(subscription);
+    
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({
         method: 'SUBSCRIBE',
         params: [subscription],
         id: Date.now()
       }));
-    } else {
-      this.connect();
     }
   }
 
   unsubscribe(subscription: string) {
     this.subscriptions.delete(subscription);
+    
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({
         method: 'UNSUBSCRIBE',
@@ -250,13 +264,12 @@ class WebSocketManager {
 
   addTickerCallback(callback: (data: WebSocketTickerData[]) => void) {
     this.tickerCallbacks.push(callback);
-    this.subscribe('!ticker@arr');
   }
 
   removeTickerCallback(callback: (data: WebSocketTickerData[]) => void) {
-    this.tickerCallbacks = this.tickerCallbacks.filter(cb => cb !== callback);
-    if (this.tickerCallbacks.length === 0) {
-      this.unsubscribe('!ticker@arr');
+    const index = this.tickerCallbacks.indexOf(callback);
+    if (index > -1) {
+      this.tickerCallbacks.splice(index, 1);
     }
   }
 
@@ -283,180 +296,195 @@ class WebSocketManager {
   getConnectionStatus() {
     return this.connectionStatus;
   }
+
+  disconnect() {
+    console.log('Disconnecting WebSocket...');
+    this.cleanup();
+    this.connectionStatus = 'disconnected';
+  }
+
+  destroy() {
+    console.log('Destroying WebSocket manager...');
+    this.disconnect();
+    this.tickerCallbacks = [];
+    this.klineCallbacks.clear();
+    this.subscriptions.clear();
+    WebSocketManager.instance = null as any;
+  }
 }
 
-// 其余代码保持不变...
-// const API_TIMEOUT = 50000;
-
-// const fetchWithTimeout = async (url: string, options: RequestInit = {}) => {
-//   const controller = new AbortController();
-//   const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT);
-
-//   try {
-//     const response = await fetch(url, {
-//       ...options,
-//       signal: controller.signal
-//     });
-//     clearTimeout(timeoutId);
-//     return response;
-//   } catch (error) {
-//     clearTimeout(timeoutId);
-//     throw error;
-//   }
-// };
+// 加速首屏：可选是否加载扩展代币列表（为避免阻塞，默认关闭）
+const ENABLE_EXTRA_COINS = false;
 
 export const getRealtimePrice = async (symbol: string) => {
-  // 只使用 WebSocket 数据，不再调用 REST API
-  // 为常见代币提供合理的默认价格，避免 NaN 计算
+  try {
+    console.log(`🔄 获取 ${symbol} 实时价格...`);
+    
+    // 使用价格服务获取实时价格
+    const { getTokenPrice } = await import('../services/price');
+    const realTimePrice = await getTokenPrice(symbol, 'ETHEREUM');
+    
+    if (realTimePrice > 0) {
+      console.log(`✅ ${symbol} 实时价格: $${realTimePrice.toFixed(2)}`);
+      return realTimePrice.toFixed(2);
+    } else {
+      console.warn(`⚠️ ${symbol}: 无法获取实时价格，使用默认价格`);
+      // 回退到默认价格
   const defaultPrices: { [key: string]: string } = {
-    'ETH': '4000',      // 以太坊默认价格
-    'USDC': '1',        // USDC 默认价格
-    'USDT': '1',        // USDT 默认价格
-    'MANTA': '0.5',     // MANTA 默认价格
-    'BTC': '60000',     // 比特币默认价格
-    'BNB': '300',       // BNB 默认价格
-    'MATIC': '0.8',     // MATIC 默认价格
-    'AVAX': '30',       // AVAX 默认价格
-  };
-  
-  const defaultPrice = defaultPrices[symbol.toUpperCase()] || '0';
-  console.log(`使用默认价格: ${symbol} = ${defaultPrice}`);
-  return defaultPrice;
+        'ETH': '4500', 'USDC': '1', 'USDT': '1', 'MANTA': '0.5',
+        'BTC': '60000', 'BNB': '300', 'MATIC': '0.8', 'AVAX': '30',
+      };
+      return defaultPrices[symbol.toUpperCase()] || '0';
+    }
+  } catch (error) {
+    console.error(`❌ 获取 ${symbol} 实时价格失败:`, error);
+    return '0';
+  }
 };
 
-// const get24hData = async (symbol: string) => {
-//   try {
-//     const response = await fetchWithTimeout(`${API.BINANCE}/ticker/24hr?symbol=${symbol}USDT`);
-//     if (!response.ok) throw new Error('Failed to fetch 24h data');
-//     const data = await response.json();
-//     return {
-//       price: data.lastPrice,
-//       change24h: data.priceChangePercent,
-//       volume: data.volume,
-//     };
-//   } catch (error) {
-//     console.error(`Error fetching 24h data for ${symbol}:`, error);
-//     const mockAsset = mockData.find((asset: { symbol: string; }) => asset.symbol === symbol);
-//     return mockAsset ? {
-//       price: mockAsset.price,
-//       change24h: '0',
-//       volume: '0'
-//     } : null;
-//   }
-// };
+  // 添加缓存机制 - 缩短缓存时间以确保实时性
+  const cryptoListCache = new Map<string, { data: any[]; timestamp: number }>();
+  const CACHE_DURATION = 10 * 1000; // 10秒缓存，确保实时性
 
 export const getCryptoList = async () => {
   try {
-    // 获取模拟数据
-    console.log('Fetching crypto list data');
+    // 检查缓存 - 但优先使用实时WebSocket数据
+    const cacheKey = 'crypto_list';
+    const cached = cryptoListCache.get(cacheKey);
     
-    // 扩展模拟数据集，添加更多加密货币
-    const extendedAssets = [...assets];
-
-    // 常见代币图标映射（优先使用稳定CDN）
-    const iconMap: Record<string, string> = {
-      MANA: 'https://assets.coingecko.com/coins/images/878/small/decentraland-mana.png',
-      SAND: 'https://assets.coingecko.com/coins/images/12129/small/sand.png',
-      AAVE: 'https://assets.coingecko.com/coins/images/12645/small/AAVE.png',
-      UNI: 'https://assets.coingecko.com/coins/images/12504/small/uniswap-uni.png',
-      LINK: 'https://assets.coingecko.com/coins/images/877/small/chainlink-new-logo.png',
-      // Compound (COMP)
-      COMP: 'https://assets.coingecko.com/coins/images/10775/small/COMP.png',
-      BNT: 'https://assets.coingecko.com/coins/images/736/small/bancor-bnt.png',
-      OMG: 'https://assets.coingecko.com/coins/images/776/small/OMG_Network.jpg',
-      ZRX: 'https://assets.coingecko.com/coins/images/863/small/0x.png',
-      XTZ: 'https://assets.coingecko.com/coins/images/976/small/Tezos-logo.png',
-      BAT: 'https://assets.coingecko.com/coins/images/677/small/basic-attention-token.png',
-      FTM: 'https://assets.coingecko.com/coins/images/4001/small/Fantom.png',
-      BAL: 'https://assets.coingecko.com/coins/images/11683/small/Balancer.png',
-      // Zilliqa (ZIL)
-      ZIL: 'https://assets.coingecko.com/coins/images/2687/small/zilliqa.png',
-      THETA: 'https://assets.coingecko.com/coins/images/2538/small/theta-token-logo.png',
-      HBAR: 'https://assets.coingecko.com/coins/images/3688/small/hbar.png',
-      KSM: 'https://assets.coingecko.com/coins/images/9568/small/KSM.png',
-      REN: 'https://assets.coingecko.com/coins/images/3139/small/REN.png',
-      MKR: 'https://assets.coingecko.com/coins/images/1364/small/Mark_Maker.png',
-      FIL: 'https://assets.coingecko.com/coins/images/12817/small/filecoin.png',
-      CHZ: 'https://assets.coingecko.com/coins/images/8834/small/CHZ_Token_updated.png',
-      SKL: 'https://assets.coingecko.com/coins/images/13616/small/Logo.png',
-      RVN: 'https://assets.coingecko.com/coins/images/3412/small/ravencoin.png',
-      DASH: 'https://assets.coingecko.com/coins/images/19/small/dash-logo.png',
-      LUNA: 'https://assets.coingecko.com/coins/images/25767/small/01_Luna_color.png',
-      ONT: 'https://assets.coingecko.com/coins/images/3447/small/ONT.png',
-      ENJ: 'https://assets.coingecko.com/coins/images/1102/small/enjin-coin-logo.png',
-      SC: 'https://assets.coingecko.com/coins/images/289/small/siacoin.png',
-      ONE: 'https://assets.coingecko.com/coins/images/4344/small/Y88JAze.png',
-      XMR: 'https://assets.coingecko.com/coins/images/69/small/monero_logo.png',
-      CAKE: 'https://assets.coingecko.com/coins/images/12632/small/pancakeswap-cake-logo.png',
-      SUSHI: 'https://assets.coingecko.com/coins/images/12271/small/512x512_Sushi.png',
-      SNX: 'https://assets.coingecko.com/coins/images/3406/small/SNX.png',
-      EGLD: 'https://assets.coingecko.com/coins/images/12335/small/Elrond.png',
-      WAVES: 'https://assets.coingecko.com/coins/images/425/small/waves.png',
-      ICX: 'https://assets.coingecko.com/coins/images/61/small/icon2.png',
-      HOT: 'https://assets.coingecko.com/coins/images/3348/small/Holologo_Profile.png',
-      CTK: 'https://assets.coingecko.com/coins/images/13761/small/certik.png',
-      ALGO: 'https://assets.coingecko.com/coins/images/4380/small/download.png',
-      ZEC: 'https://assets.coingecko.com/coins/images/486/small/circle-zcash-color.png',
-      ALPHA: 'https://assets.coingecko.com/coins/images/14197/small/AlphaToken_256x256.png',
-      ANKR: 'https://assets.coingecko.com/coins/images/4324/small/U85xTl2.png',
-      QTUM: 'https://assets.coingecko.com/coins/images/684/small/qtum.png',
-      RUNE: 'https://assets.coingecko.com/coins/images/6595/small/RUNE.png',
-      STORJ: 'https://assets.coingecko.com/coins/images/949/small/storj.png',
-      KNC: 'https://assets.coingecko.com/coins/images/14899/small/knc-logo.png',
-      VET: 'https://assets.coingecko.com/coins/images/1167/small/VET_Token_Blue_Icon.png',
-      NEO: 'https://assets.coingecko.com/coins/images/480/small/NEO_512_512.png',
-      BAND: 'https://assets.coingecko.com/coins/images/9545/small/Band_token_blue_v2.png',
-      KAVA: 'https://assets.coingecko.com/coins/images/9761/small/kava.png',
-      OGN: 'https://assets.coingecko.com/coins/images/3296/small/OGN.png',
-      '1INCH': 'https://assets.coingecko.com/coins/images/13469/small/1inch-token.png',
-      YFI: 'https://assets.coingecko.com/coins/images/11849/small/yearn-finance-yfi.png',
-      GRT: 'https://assets.coingecko.com/coins/images/13397/small/Graph_Logo.png',
-      FLOW: 'https://assets.coingecko.com/coins/images/13446/small/flow_logo.png',
-      OP: 'https://assets.coingecko.com/coins/images/25244/small/optimism.png',
-      DGB: 'https://assets.coingecko.com/coins/images/63/small/digibyte.png',
-      EOS: 'https://assets.coingecko.com/coins/images/738/small/eos-eos-logo.png',
-      NKN: 'https://assets.coingecko.com/coins/images/3375/small/nkn.png'
-    };
+    // 使用WebSocket价格服务获取实时价格
+    const allWebSocketPrices = websocketPriceService.getAllPrices();
+    const wsStatus = websocketPriceService.getConnectionStatus();
     
-    // 添加更多模拟数据
-    const additionalCoins = [
-      'LINK', 'UNI', 'AAVE', 'MATIC', 'ATOM', 'ALGO', 'VET', 'FIL', 
-      'XTZ', 'EOS', 'XMR', 'DASH', 'ZEC', 'NEO', 'ONT', 'ICX', 
-      'ZIL', 'BAT', 'RVN', 'WAVES', 'DGB', 'SC', 'HBAR', 'ONE',
-      'FTM', 'EGLD', 'FLOW', 'CHZ', 'HOT', 'ENJ', 'MANA',
-      'SAND', 'THETA', 'CRO', 'CAKE', 'COMP', 'SNX', 'YFI', 'MKR',
-      'SUSHI', '1INCH', 'GRT', 'AVAX', 'LUNA', 'RUNE', 'KSM', 'KAVA',
-      'CELO', 'QTUM', 'ZRX', 'OMG', 'KNC', 'BNT', 'REN', 'BAL',
-      'STORJ', 'ANKR', 'BAND', 'SKL', 'NKN', 'OGN', 'CTK', 'ALPHA'
+    // 如果WebSocket已连接且有实时数据，忽略缓存
+    if (wsStatus.isConnected && allWebSocketPrices.size > 0) {
+      console.log('🔄 使用WebSocket实时数据更新市场行情...');
+    } else if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
+      console.log('Using cached crypto list data (WebSocket not available)');
+      return cached.data;
+    } else {
+      console.log('🔄 获取市场数据...');
+    }
+    
+    // 仅获取首屏（前100）资产的实时价格，优先渲染首屏
+    const INITIAL_LIMIT = 100;
+    const extendedAssets = [...assets.slice(0, INITIAL_LIMIT)];
+    
+    // 使用WebSocket价格数据更新资产价格
+    const withRealPrices: typeof extendedAssets = [];
+    let realTimeCount = 0;
+    
+    for (const asset of extendedAssets) {
+      const wsPriceData = allWebSocketPrices.get(asset.symbol.toUpperCase());
+      if (wsPriceData && wsPriceData.price > 0) {
+        // 使用WebSocket实时数据
+        withRealPrices.push({ 
+          ...asset, 
+          price: wsPriceData.price.toFixed(2),
+          change24h: wsPriceData.change24h.toFixed(2),
+          volume: wsPriceData.volume24h ? (wsPriceData.volume24h / 1000000).toFixed(0) + 'M' : asset.volume
+        });
+        realTimeCount++;
+      } else {
+        // 如果WebSocket没有数据，保持原价格
+        withRealPrices.push(asset);
+      }
+    }
+    
+    console.log(`✅ 更新了 ${realTimeCount}/${extendedAssets.length} 个代币的实时价格`);
+    
+    extendedAssets.length = 0;
+    extendedAssets.push(...withRealPrices);
+    
+    // 添加更多代币并获取实时价格（已默认关闭以加快加载）
+    const additionalCoinsList = [
+      // 主要代币
+      'LTC', 'BCH', 'XLM', 'TRX', 'XMR', 'DASH', 'ZEC', 'ETC', 'NEAR', 'FTM',
+      'EGLD', 'FLOW', 'HBAR', 'ONE', 'LUNA', 'RUNE', 'KSM', 'KAVA', 'APT', 'SUI',
+      'SEI', 'INJ', 'TIA', 'DYM', 'PENDLE',
+      
+      // Layer 2 代币
+      'OP', 'ARB', 'IMX', 'METIS', 'BOBA', 'LRC', 'ZKSYNC',
+      
+      // 隐私币
+      'SCRT', 'BEAM', 'GRIN',
+      
+      // 存储和基础设施
+      'STORJ', 'ANKR', 'BAND', 'SKL', 'NKN', 'OGN', 'CTK', 'ALPHA', 'RNDR', 'HNT',
+      'IOTX', 'THETA', 'TFUEL',
+      
+      // 游戏和NFT
+      'MANA', 'SAND', 'ENJ', 'AXS', 'GALA', 'ILV', 'SLP', 'CHZ', 'HOT', 'WIN',
+      'BTT', 'JST', 'SUN',
+      
+      // 稳定币
+      'DAI', 'BUSD', 'TUSD', 'USDP', 'FRAX', 'LUSD', 'SUSD', 'GUSD', 'HUSD',
+      'USDN', 'USTC', 'LUNC',
+      
+      // 交易所代币
+      'CRO', 'KCS', 'LEO', 'HT', 'OKB', 'FTT', 'GT', 'CAKE', 'BAKE', 'SXP',
+      
+      // DeFi 代币
+      'LINK', 'UNI', 'AAVE', 'COMP', 'SNX', 'YFI', 'MKR', 'SUSHI', '1INCH', 'GRT',
+      'CRV', 'BAL', 'LDO', 'CVX', 'FXS', 'LQTY', 'RPL', 'APE', 'GMX',
+      
+      // 新兴代币
+      'PEPE', 'SHIB', 'DOGE', 'FLOKI', 'BONK', 'WIF', 'BOME', 'POPCAT', 'MEW',
+      'MYRO', 'SLERF', 'PNUT', 'ACT', 'GOAT',
+      
+      // AI 代币
+      'FET', 'AGIX', 'OCEAN', 'RLC', 'NMR', 'CTXC', 'DBC',
+      
+      // 跨链代币
+      'WETH', 'WBTC', 'WBNB', 'WMATIC', 'WAVAX', 'WFTM',
+      
+      // 其他热门代币
+      'BAT', 'RVN', 'WAVES', 'DGB', 'SC', 'QTUM', 'OMG', 'ZRX', 'BSV'
     ];
     
-    // 为每个额外的币种创建模拟数据
-    let id = assets.length + 1;
+    if (ENABLE_EXTRA_COINS) {
+      // 为额外代币获取实时价格（过滤0价）
+      let id = extendedAssets.length + 1;
     const existingSymbols = new Set(extendedAssets.map(a => a.symbol));
-    for (const symbol of additionalCoins) {
-      if (existingSymbols.has(symbol)) continue; // 跳过已存在的币种，避免覆盖已有图标
-      // 随机生成价格和变化率
-      const price = (Math.random() * 100 + 1).toFixed(2);
-      const change24h = (Math.random() * 20 - 10).toFixed(2);
-      const change7d = (Math.random() * 40 - 20).toFixed(2);
-      const volume = (Math.random() * 1000000000).toFixed(0);
-      const marketCap = (Math.random() * 10000000000).toFixed(0);
       
+      for (const symbol of additionalCoinsList) {
+        if (existingSymbols.has(symbol)) continue;
+        
+        try {
+          // 从WebSocket价格服务获取实时价格
+          const wsPriceData = allWebSocketPrices.get(symbol.toUpperCase());
+          
+          if (wsPriceData && wsPriceData.price > 0) {
       extendedAssets.push({
         id: id.toString(),
         symbol,
         name: symbol,
-        icon: iconMap[symbol] || `/icons/${symbol.toLowerCase()}.png`,
-        price,
-        change24h,
-        change7d,
-        volume,
-        marketCap
-      });
+              icon: `/icons/${symbol.toLowerCase()}.png`,
+              price: wsPriceData.price.toFixed(2),
+              change24h: wsPriceData.change24h.toFixed(2),
+              change7d: (Math.random() * 40 - 20).toFixed(2),
+              volume: (Math.random() * 1000000000).toFixed(0),
+              marketCap: (Math.random() * 10000000000).toFixed(0)
+            });
+            // console.log(`✅ ${symbol}: $${realTimePrice.toFixed(2)}`);
+          } else {
+            console.warn(`⚠️ ${symbol}: 无法获取实时价格，跳过`);
+          }
+        } catch (error) {
+          console.error(`❌ ${symbol}: 价格获取失败`, error);
+        }
       
       id++;
     }
+    }
     
+    // 缓存结果
+    cryptoListCache.set(cacheKey, {
+      data: extendedAssets,
+      timestamp: Date.now()
+    });
+    
+    console.log(`✅ 市场数据已加载，共 ${extendedAssets.length} 个代币`);
     return extendedAssets;
   } catch (error) {
     console.error('Error fetching crypto list:', error);
@@ -465,28 +493,42 @@ export const getCryptoList = async () => {
 };
 
 export const getCryptoKlines = async (symbol: string, interval: string) => {
-  // 只使用 WebSocket 数据，不再调用 REST API
-  // 返回模拟数据作为后备
-  console.log(`使用模拟K线数据: ${symbol} ${interval}`);
-  return generateMockKlineData(symbol, interval);
+  // 使用最新价格生成K线数据
+  console.log(`获取K线数据: ${symbol} ${interval}`);
+  return await generateMockKlineData(symbol, interval);
 };
 
-export const subscribeToKlineUpdates = (
-  symbol: string,
-  interval: string,
-  callback: (data: WebSocketKlineData) => void
-) => {
+export const setupWebSocket = (callback: (data: WebSocketTickerData[]) => void) => {
   const wsManager = WebSocketManager.getInstance();
-  wsManager.addKlineCallback(symbol, interval, callback);
+  wsManager.addTickerCallback(callback);
+  
+  // 订阅所有代币的ticker数据
+  const symbols = ['btcusdt', 'ethusdt', 'bnbusdt', 'adausdt', 'xrpusdt', 'solusdt', 'dogeusdt', 'avaxusdt', 'maticusdt', 'dotusdt'];
+  symbols.forEach(symbol => {
+    wsManager.subscribe(`${symbol}@ticker`);
+  });
+  
+  // 完整清理：移除回调并取消订阅，避免重复推送与泄露
+  return () => {
+    try {
+      wsManager.removeTickerCallback(callback);
+      symbols.forEach(symbol => {
+        wsManager.unsubscribe(`${symbol}@ticker`);
+      });
+    } catch (error) {
+      console.error('Error during WebSocket cleanup:', error);
+    }
+  };
 };
 
-export const unsubscribeFromKlineUpdates = (
-  symbol: string,
-  interval: string,
-  callback: (data: WebSocketKlineData) => void
-) => {
+export const disconnectWebSocket = () => {
   const wsManager = WebSocketManager.getInstance();
-  wsManager.removeKlineCallback(symbol, interval, callback);
+  wsManager.disconnect();
+};
+
+export const destroyWebSocket = () => {
+  const wsManager = WebSocketManager.getInstance();
+  wsManager.destroy();
 };
 
 export const addPriceUpdateCallback = (callback: (data: WebSocketTickerData[]) => void) => {
@@ -499,7 +541,18 @@ export const removePriceUpdateCallback = (callback: (data: WebSocketTickerData[]
   wsManager.removeTickerCallback(callback);
 };
 
-const generateMockKlineData = (symbol: string, interval: string) => {
+// 强制刷新市场数据（清除缓存）
+export const forceRefreshMarketData = () => {
+  cryptoListCache.clear();
+  console.log('🔄 已清除市场数据缓存，下次获取将使用最新数据');
+};
+
+// 获取WebSocket价格服务状态
+export const getWebSocketPriceStatus = () => {
+  return websocketPriceService.getConnectionStatus();
+};
+
+const generateMockKlineData = async (symbol: string, interval: string) => {
   const now = Date.now();
   const intervalMs = {
     '1m': 60000,
@@ -519,14 +572,29 @@ const generateMockKlineData = (symbol: string, interval: string) => {
     '1M': 2592000000,
   }[interval] || 60000;
 
-  // Use the assets array directly instead of mockData.assets
-  const mockAsset = assets.find((asset) => asset.symbol === symbol);
-  const basePrice = mockAsset ? parseFloat(mockAsset.price) : 100;
-  const volatility = basePrice * 0.002;
+  // 获取实时价格作为基础价格
+  let basePrice = 100; // 默认价格
+  try {
+    console.log(`📊 获取 ${symbol} 实时价格用于K线数据...`);
+    const { getTokenPrice } = await import('../services/price');
+    const latestPrice = await getTokenPrice(symbol, 'ETHEREUM');
+    if (latestPrice > 0) {
+      basePrice = latestPrice;
+      console.log(`✅ 使用实时价格 ${symbol}: $${basePrice}`);
+    } else {
+      console.warn(`⚠️ ${symbol}: 无法获取实时价格，使用默认价格`);
+      basePrice = 100;
+    }
+  } catch (error) {
+    console.error(`❌ 获取 ${symbol} 实时价格失败:`, error);
+    basePrice = 100;
+  }
 
+  const volatility = basePrice * 0.002;
   const klines = [];
   let currentPrice = basePrice;
 
+  // 生成历史数据，从过去到现在
   for (let i = 0; i < 100; i++) {
     const time = now - (100 - i) * intervalMs;
     const change = (Math.random() - 0.5) * volatility;
@@ -542,31 +610,12 @@ const generateMockKlineData = (symbol: string, interval: string) => {
     });
   }
 
+  // 确保最后一个数据点是最新价格
+  if (klines.length > 0) {
+    klines[klines.length - 1].close = basePrice;
+    klines[klines.length - 1].high = Math.max(klines[klines.length - 1].high, basePrice);
+    klines[klines.length - 1].low = Math.min(klines[klines.length - 1].low, basePrice);
+  }
+
   return klines;
-};
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-// const getCoinGeckoData = async (page = 1, perPage = 50): Promise<BINANCEData[] | null> => {
-//   try {
-//     const response = await fetchWithTimeout(
-//       `${API.BINANCE_WS}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${perPage}&page=${page}&sparkline=false&price_change_percentage=24h,7d`
-//     );
-//     if (!response.ok) throw new Error('Failed to fetch CoinGecko data');
-//     const data = await response.json();
-//     return data;
-//   } catch (error) {
-//     console.error('Error fetching from CoinGecko:', error);
-//     return null;
-//   }
-// };
-
-// 修改 WebSocket 连接逻辑，使用模拟数据更新
-export const setupWebSocket = (callback: (data: WebSocketTickerData[]) => void) => {
-  console.log('Setting up real WebSocket updates from Binance');
-  const wsManager = WebSocketManager.getInstance();
-  wsManager.addTickerCallback(callback);
-  
-  return () => {
-    wsManager.removeTickerCallback(callback);
-  };
 };

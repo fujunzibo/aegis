@@ -6,7 +6,9 @@
   "scripts": {
     "dev:frontend": "vite --port 5173",
     "dev:backend": "node --experimental-modules src/server.js",
-    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\"",
+    "dev:proxy": "node proxy-server.js",
+    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\" \"npm run dev:proxy\"",
+    "start": "node start-dev.js",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"
@@ -37,8 +39,10 @@
     "ethers": "^6.13.4",
     "events": "^3.3.0",
     "express": "^4.21.1",
+    "http-proxy-middleware": "^3.0.5",
     "i18next": "^23.16.4",
     "json-rpc-2.0": "^1.7.0",
+    "node-fetch": "^3.3.2",
     "postcss": "^8.4.47",
     "process": "^0.11.10",
     "qrcode.react": "^4.2.0",

@@ -220,7 +220,7 @@ const FiatExchange: React.FC = () => {
         tokenOut,
         amount: exchangeInfo.estimatedAmount,
         recipient: selectedWallet.address,
-        slippageTolerance: 0.5
+        slippageTolerance: 1.0
       });
 
       // 更新用户资产

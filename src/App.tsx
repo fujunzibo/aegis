@@ -12,7 +12,7 @@ import {
   setTimeframe, 
   setLoading 
 } from './store/slices/marketSlice';
-import mockData from './api/mockMarketData';
+import { getCryptoList } from './api/market';
 import RegisterForm from './components/Auth/RegisterForm';
 import LoginForm from './components/Auth/LoginForm';
 import WalletOverview from './components/Wallet/WalletOverview';
@@ -27,15 +27,30 @@ function App() {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(true);
   const [showMultiChainManager, setShowMultiChainManager] = useState(false);
   const [activeTab, setActiveTab] = useState('assets');
   const [isLoading, setIsLoading] = useState(false);
   const user = useSelector((state: RootState) => state.user);
 
-  // 初始化市场数据
+  // 初始化市场数据（实时）
   useEffect(() => {
-    dispatch(updateMarketAssets(mockData));
+    let cancelled = false;
+    const initMarket = async () => {
+      try {
+        dispatch(setLoading(true));
+        const data = await getCryptoList();
+        if (!cancelled) {
+          dispatch(updateMarketAssets(data));
+        }
+      } catch (e) {
+        console.error('Init market failed:', e);
+      } finally {
+        if (!cancelled) dispatch(setLoading(false));
+      }
+    };
+    initMarket();
+    return () => { cancelled = true; };
   }, [dispatch]);
 
   // 检查登录状态
@@ -132,9 +147,14 @@ function App() {
     dispatch(setTimeframe('1d'));
     dispatch(setLoading(false));
     
-    // 延迟一下重新加载市场数据，确保状态已经完全清理
-    setTimeout(() => {
-      dispatch(updateMarketAssets(mockData));
+    // 延迟一下重新加载市场数据（实时），确保状态已经完全清理
+    setTimeout(async () => {
+      try {
+        const data = await getCryptoList();
+        dispatch(updateMarketAssets(data));
+      } catch (e) {
+        console.error('Reload market failed:', e);
+      }
     }, 100);
     
     // 重置UI状态
@@ -145,6 +165,68 @@ function App() {
 
   // 渲染认证模态框
   const renderAuthModal = () => {
+    if (!user.isAuthenticated && !showAuthModal) {
+      // 未认证时强制显示登录窗口
+      return (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[40]" style={{zIndex: 9999}}>
+          <div className="bg-white rounded-lg shadow-lg p-6 w-full max-w-md">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-xl font-bold">
+                {authMode === 'login' ? t('common.login') : t('common.register')}
+              </h2>
+            </div>
+
+            <div className="flex justify-center space-x-4 mb-6">
+              <button
+                onClick={() => {
+                  setAuthMode('login');
+                  dispatch(setError(null));
+                }}
+                className={`px-4 py-2 rounded-lg transition-colors ${
+                  authMode === 'login'
+                    ? 'bg-blue-500 text-white'
+                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                }`}
+                disabled={isLoading}
+              >
+                {t('common.login')}
+              </button>
+              <button
+                onClick={() => {
+                  setAuthMode('register');
+                  dispatch(setError(null));
+                }}
+                className={`px-4 py-2 rounded-lg transition-colors ${
+                  authMode === 'register'
+                    ? 'bg-blue-500 text-white'
+                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                }`}
+                disabled={isLoading}
+              >
+                {t('common.register')}
+              </button>
+            </div>
+
+            {user.error && (
+              <div className="mb-4 text-red-500 text-sm text-center">{user.error}</div>
+            )}
+
+            {isLoading ? (
+              <div className="flex justify-center items-center py-4">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+              </div>
+            ) : (
+              authMode === 'login' ? (
+                <LoginForm onSubmit={handleAuth} />
+              ) : (
+                <RegisterForm onSubmit={handleAuth} />
+              )
+            )}
+          </div>
+        </div>
+      );
+    }
+
     if (!showAuthModal) return null;
 
     return (

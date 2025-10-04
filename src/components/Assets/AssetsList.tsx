@@ -1,11 +1,11 @@
-import { useState, useEffect, useMemo, useCallback, memo, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent } from '../ui/Dialog';
 import ExchangeForm from '../Exchange/ExchangeForm';
 import { Asset } from '../../types/auth';
 // import { getBatchTokenPrices } from '../../services/price';
-import { setupWebSocket, WebSocketTickerData } from '../../api/market';
-import { updateAsset } from '../../store/slices/userSlice';
+// import { setupWebSocket, WebSocketTickerData } from '../../api/market';
+// import { updateAsset } from '../../store/slices/userSlice';
 import {  useDispatch } from 'react-redux';
 //import { RootState } from '../../store';
 
@@ -196,92 +196,78 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const [priceData, setPriceData] = useState(new Map());
-  const priceUpdateTimestamps = useRef(new Map<string, number>());
+  // const priceUpdateTimestamps = useRef(new Map<string, number>()); // 暂时未使用
 
   useEffect(() => {
     // 创建一个标记，表示组件是否已卸载
     let isMounted = true;
     
-    // 防止资产闪烁消失
-    const stableAssets = [...assets].map(asset => ({
+    // 防止资产闪烁消失 - 使用稳定的资产列表
+    const stableAssets = assets.map(asset => ({
       ...asset,
-      // 确保 Manta 网络资产有稳定的 ID
+      // 确保资产有稳定的 ID
       id: asset.id || `${asset.network}-${asset.symbol}`,
       // 确保网络属性存在
       network: asset.network || 'defaultNetwork'
     }));
     
-    // 创建一个状态来跟踪每个资产的价格是否已经从API获取
-    const priceLoadedStatus = new Map();
-    
-    // 立即设置初始价格，但只对尚未有实时价格的资产
-    const initialPriceData = new Map(priceData); // 保留现有价格
-    stableAssets.forEach(asset => {
-      const key = `${asset.network}-${asset.symbol}`;
-      // 只有当资产没有价格时才设置初始价格为0，等待实时/API数据
-      if (!initialPriceData.has(key)) {
-        initialPriceData.set(key, '0');
-        priceLoadedStatus.set(key, false); // 标记为未加载实时价格
-      } else {
-        priceLoadedStatus.set(key, true); // 标记为已有价格
-      }
-    });
-    
-    if (isMounted) {
-      setPriceData(initialPriceData);
-    }
-
-    // 订阅 WebSocket 实时价格
-    const unsubscribe = setupWebSocket((data: WebSocketTickerData[]) => {
-      if (!isMounted || !Array.isArray(data) || data.length === 0) return;
-      const now = Date.now();
-
-      setPriceData(prev => {
-        let hasUpdates = false;
-        const next = new Map(prev);
-
-        // 建立快速查找集合（本地需要的symbol集合）
-        const neededSymbols = new Set(stableAssets.map(a => a.symbol.toUpperCase()));
-
-        data.forEach(ticker => {
-          // 仅处理 USDT 计价的ticker
-          if (!ticker?.s || !ticker?.c) return;
-          if (!ticker.s.endsWith('USDT')) return;
-          const symbol = ticker.s.replace('USDT', '').toUpperCase();
-          if (!neededSymbols.has(symbol)) return;
-
-          const priceStr = ticker.c;
-          const priceNum = parseFloat(priceStr);
-          if (isNaN(priceNum) || priceNum <= 0) return;
-
-          // 针对每个网络的相同symbol都要更新
-          stableAssets.forEach(asset => {
-            if (asset.symbol.toUpperCase() !== symbol) return;
-            const key = `${asset.network}-${asset.symbol}`;
-            const last = prev.get(key);
-            const lastNum = parseFloat(last || '0');
-            const lastTs = priceUpdateTimestamps.current.get(key) || 0;
-
-            const elapsedOk = now - lastTs > 10 * 60 * 1000; // 10分钟去抖
-            const changeOk = !lastNum || Math.abs((priceNum - lastNum) / Math.max(lastNum, 1e-12)) > 0.02; // >2%
-
-            if (elapsedOk || changeOk || !last) {
-              if (last !== priceStr) {
-                next.set(key, priceStr);
-                priceUpdateTimestamps.current.set(key, now);
-                hasUpdates = true;
-              }
-            }
-          });
+    // 获取价格数据
+    const fetchPrices = async () => {
+      try {
+        const { getTokenPrice } = await import('../../services/price');
+        
+        const pricePromises = stableAssets.map(async (asset) => {
+          try {
+            // 使用正确的网络参数
+            const network = asset.network?.toUpperCase() || 'ETHEREUM';
+            const price = await getTokenPrice(asset.symbol, network);
+            console.log(`💰 获取 ${asset.symbol} 价格: $${price} (网络: ${network})`);
+            return {
+              key: `${asset.network}-${asset.symbol}`,
+              price: price > 0 ? price.toFixed(2) : '0'
+            };
+          } catch (error) {
+            console.warn(`Failed to get price for ${asset.symbol}:`, error);
+            return {
+              key: `${asset.network}-${asset.symbol}`,
+              price: '0'
+            };
+          }
         });
-
-        return hasUpdates ? next : prev;
-      });
-    });
+        
+          const prices = await Promise.all(pricePromises);
+          console.log('📊 获取到的价格数据:', prices);
+          
+          // 仅在价格有效且变化明显时更新，避免闪烁
+          if (isMounted) {
+            setPriceData(prevPriceData => {
+              const newPriceData = new Map(prevPriceData);
+              let hasChanges = false;
+              let validPriceCount = 0;
+              
+              prices.forEach(({ key, price }) => {
+                const prev = newPriceData.get(key);
+                if (price !== '0' && price !== prev) {
+                  // 若之前无价格或变化>0，则更新（已过滤0价）
+                  newPriceData.set(key, price);
+                  hasChanges = true;
+                  validPriceCount++;
+                }
+              });
+              
+              console.log(`✅ 更新了 ${validPriceCount} 个代币的价格数据`);
+              return hasChanges ? newPriceData : prevPriceData;
+            });
+          }
+      } catch (error) {
+        console.error('Error fetching prices:', error);
+      }
+    };
+    
+    fetchPrices();
 
     return () => {
       isMounted = false;
-      if (typeof unsubscribe === 'function') unsubscribe();
     };
   }, [assets]);
   // 使用useMemo缓存资产列表渲染
@@ -323,12 +309,7 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
             value
           };
           
-          // 安全地更新 Redux store
-          try {
-            dispatch(updateAsset(updatedAsset));
-          } catch (e) {
-            console.error('Error dispatching asset update:', e);
-          }
+          // 移除逐行的 Redux 更新，改为仅本地渲染，避免频繁dispatch造成卡顿
           
           return (
             <AssetRow

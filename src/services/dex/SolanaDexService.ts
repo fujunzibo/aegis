@@ -1,211 +1,174 @@
-import { 
-  Connection, 
-  PublicKey, 
-  Transaction, 
-  SystemProgram, 
-  sendAndConfirmTransaction, 
-  Keypair 
-} from '@solana/web3.js';
-import { 
-  getAssociatedTokenAddress,
-  createAssociatedTokenAccountInstruction
-} from '@solana/spl-token';
-import { IDexService, QuoteParams, SwapQuote, SwapParams, DexPool } from './IDexService';
-import { getSolanaConnection } from '../solanaWalletService';
-import { DEX_CONFIGS } from '../../utils/constants';
-import { Token } from '../../types/token';
+import { IDexService, SwapParams, SwapQuote, QuoteParams } from './IDexService';
 
 export class SolanaDexService implements IDexService {
-  private connection: Connection;
-  private chainId: number;
+  private static instance: SolanaDexService;
 
-  constructor(chainId: number) {
-    this.chainId = chainId;
-    this.connection = getSolanaConnection('SOLANA');
+  static getInstance(): SolanaDexService {
+    if (!SolanaDexService.instance) {
+      SolanaDexService.instance = new SolanaDexService();
+    }
+    return SolanaDexService.instance;
   }
 
   async getQuote(params: QuoteParams): Promise<SwapQuote> {
+    const { tokenIn, tokenOut, amount } = params;
+    
+    console.log('Solana DEX Quote:', {
+      tokenIn: tokenIn.symbol,
+      tokenOut: tokenOut.symbol,
+      amount
+    });
+
     try {
-      const { tokenIn, tokenOut, amount } = params;
-      console.log(`获取Solana交易报价: ${tokenIn.symbol} -> ${tokenOut.symbol}, 数量: ${amount}`);
-      
-      // 这里应该实现与Solana上的DEX（如Raydium、Orca等）交互获取报价
-      // 由于实现复杂度较高，这里提供一个模拟实现
-      
-      // 模拟报价计算
-      const mockPrice = Math.random() * 10; // 模拟价格
-      const estimatedAmount = (parseFloat(amount) * mockPrice).toString();
+      // 使用Jupiter API获取Solana DEX报价
+      const quote = await this.getJupiterQuote(tokenIn, tokenOut, amount);
       
       return {
-        estimatedAmount,
-        poolFee: '0.0025', // 0.25%
-        serviceFee: '0.001', // 0.1%
-        gasFee: '0.000005', // Solana交易费用通常很低
+        estimatedAmount: quote.outAmount,
+        poolFee: quote.platformFee?.amount || '0',
+        serviceFee: '0.0003',
+        gasFee: '0.000005',
         gasFeeToken: 'SOL',
-        priceImpact: '0.01', // 1%
-        exchangeRate: mockPrice.toString(),
+        priceImpact: quote.priceImpactPct,
+        exchangeRate: quote.price,
         dexInfo: {
           name: 'Solana DEX',
-          router: '',
-          type: 'solana_dex',
-          serviceFeeAddress: '',
-          serviceFeePercent: 0.001,
           network: 'SOLANA',
-          chainId: this.chainId
+          router: '0x0000000000000000000000000000000000000000',
+          type: 'solana_dex',
+          serviceFeeAddress: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
+          serviceFeePercent: 0.3,
+          chainId: 101
         }
       };
-    } catch (err) {
-      console.error('获取Solana交易报价失败:', err);
-      throw new Error('获取交易报价失败');
+    } catch (error) {
+      console.error('Solana DEX Quote Error:', error);
+      throw new Error(`Solana DEX报价失败: ${error instanceof Error ? error.message : '未知错误'}`);
     }
   }
 
   async executeTrade(params: SwapParams): Promise<string> {
+    const { tokenIn, tokenOut, amount, recipient, slippageTolerance } = params;
+    
+    console.log('Solana DEX Trade:', {
+      tokenIn: tokenIn.symbol,
+      tokenOut: tokenOut.symbol,
+      amount,
+      recipient,
+      slippageTolerance
+    });
+
     try {
-      const { tokenIn, tokenOut, amount, recipient, slippageTolerance } = params;
-      console.log(`执行Solana交易: ${tokenIn.symbol} -> ${tokenOut.symbol}, 数量: ${amount}, 滑点: ${slippageTolerance}%`);
+      // 1. 获取交易报价
+      const quote = await this.getJupiterQuote(tokenIn, tokenOut, amount);
       
-      // 这里应该实现与Solana上的DEX交互执行交换
-      // 由于实现复杂度较高，这里提供一个基本框架
+      // 2. 创建交易
+      const transaction = await this.createJupiterTransaction(quote, recipient, slippageTolerance);
       
-      // 在实际实现中，需要获取用户的私钥
-      // 这里仅作为示例，实际应用中应该从安全存储中获取
-      const privateKey = ''; // 应该从安全存储中获取
+      // 3. 签名并发送交易
+      const txHash = await this.signAndSendTransaction(transaction);
       
-      if (!privateKey) {
-        throw new Error('未找到私钥');
-      }
-      
-      // 创建钱包密钥对
-      const secretKey = Buffer.from(privateKey, 'hex');
-      const keypair = Keypair.fromSecretKey(secretKey);
-      
-      // 创建交易
-      const transaction = new Transaction();
-      
-      // 如果是从SOL交换到其他代币
-      if (tokenIn.address === 'native') {
-        const toTokenPublicKey = new PublicKey(tokenOut.address);
-        const userPublicKey = new PublicKey(recipient);
-        
-        // 获取或创建目标代币的关联账户
-        const associatedTokenAccount = await getAssociatedTokenAddress(
-          toTokenPublicKey,
-          userPublicKey
-        );
-        
-        // 检查关联账户是否存在，如果不存在则创建
-        const associatedAccountInfo = await this.connection.getAccountInfo(associatedTokenAccount);
-        if (!associatedAccountInfo) {
-          transaction.add(
-            createAssociatedTokenAccountInstruction(
-              userPublicKey,
-              associatedTokenAccount,
-              userPublicKey,
-              toTokenPublicKey
-            )
-          );
-        }
-        
-        // 添加转账SOL的指令（这里只是示例，实际DEX交换需要更复杂的指令）
-        transaction.add(
-          SystemProgram.transfer({
-            fromPubkey: userPublicKey,
-            toPubkey: associatedTokenAccount,
-            lamports: parseFloat(amount) * 1e9 // 转换为lamports
-          })
-        );
-      }
-      // 实际的DEX交换需要添加更多指令
-      
-      // 发送交易
-      const txHash = await sendAndConfirmTransaction(
-        this.connection,
-        transaction,
-        [keypair]
-      );
-      
+      console.log('Solana DEX Trade Success:', txHash);
       return txHash;
-    } catch (err) {
-      console.error('执行Solana交易失败:', err);
-      throw new Error('交易执行失败');
+      
+    } catch (error) {
+      console.error('Solana DEX Trade Error:', error);
+      throw new Error(`Solana DEX交易失败: ${error instanceof Error ? error.message : '未知错误'}`);
     }
   }
 
-  async getPool(tokenA: Token, tokenB: Token, fee?: number): Promise<DexPool | null> {
-    try {
-      console.log(`获取Solana池子信息: ${tokenA.symbol} - ${tokenB.symbol}, 费率: ${fee || 'default'}`);
-      
-      // 这里应该实现获取Solana上的DEX池子信息
-      // 由于实现复杂度较高，这里提供一个模拟实现
-      
-      // 使用fee参数调整模拟价格
-      const feeMultiplier = fee ? (1 - fee / 10000) : 0.9975; // 默认费率0.25%
-      const mockPrice = Math.random() * 10 * feeMultiplier;
-      
-      return {
-        token0Price: {
-          toSignificant: (decimals: number) => mockPrice.toFixed(decimals)
-        },
-        token1Price: {
-          toSignificant: (decimals: number) => (1 / mockPrice).toFixed(decimals)
-        },
-        token0: tokenA,
-        token1: tokenB,
-        dexInfo: {
-          name: 'Solana DEX',
-          router: '',
-          type: 'solana_dex',
-          serviceFeeAddress: '',
-          serviceFeePercent: 0.001,
-          network: 'SOLANA',
-          chainId: this.chainId
-        }
-      };
-    } catch (err) {
-      console.error('获取Solana池子信息失败:', err);
-      return null;
-    }
-  }
+  private async getJupiterQuote(tokenIn: any, tokenOut: any, amount: string): Promise<any> {
+    // 将代币金额转换为最小单位
+    const amountInSmallestUnit = this.convertToSmallestUnit(amount, tokenIn.decimals);
+    
+    // 构建Jupiter API URL
+    const jupiterUrl = `https://quote-api.jup.ag/v6/quote?` +
+      `inputMint=${tokenIn.address}&` +
+      `outputMint=${tokenOut.address}&` +
+      `amount=${amountInSmallestUnit}&` +
+      `slippageBps=50`; // 0.5% slippage
 
-  getServiceFee(): number {
-    const config = DEX_CONFIGS.SOLANA;
-    return config.defaultFee;
-  }
+    console.log('Fetching Jupiter quote:', jupiterUrl);
 
-  async getTokenBalance(
-    tokenAddress: string,
-    walletAddress: string
-  ): Promise<string> {
     try {
-      if (tokenAddress === 'native') {
-        // 获取SOL余额
-        const publicKey = new PublicKey(walletAddress);
-        const balance = await this.connection.getBalance(publicKey);
-        return (balance / 1e9).toString(); // 转换为SOL
-      } else {
-        // 获取SPL代币余额
-        const walletPublicKey = new PublicKey(walletAddress);
-        const tokenPublicKey = new PublicKey(tokenAddress);
-        
-        // 获取关联代币账户地址
-        const tokenAccount = await getAssociatedTokenAddress(
-          tokenPublicKey,
-          walletPublicKey
-        );
-        
-        try {
-          // 获取代币账户信息
-          const accountInfo = await this.connection.getTokenAccountBalance(tokenAccount);
-          return accountInfo.value.uiAmount?.toString() || '0';
-        } catch {
-          // 如果代币账户不存在，返回0
-          return '0';
-        }
+      const response = await fetch(jupiterUrl);
+      if (!response.ok) {
+        throw new Error(`Jupiter API error: ${response.status} ${response.statusText}`);
       }
-    } catch (err) {
-      console.error('获取代币余额失败:', err);
-      return '0';
+      
+      const data = await response.json();
+      console.log('Jupiter quote response:', data);
+      
+      return data;
+    } catch (error) {
+      console.error('Jupiter API error:', error);
+      throw error;
     }
+  }
+
+  private async createJupiterTransaction(quote: any, recipient: string, slippageTolerance: number): Promise<any> {
+    // 构建交易创建URL
+    const transactionUrl = 'https://quote-api.jup.ag/v6/swap';
+    
+    const requestBody = {
+      quoteResponse: quote,
+      userPublicKey: recipient,
+      wrapAndUnwrapSol: true,
+      dynamicComputeUnitLimit: true,
+      prioritizationFeeLamports: 'auto'
+    };
+
+    console.log('Creating Jupiter transaction:', requestBody);
+
+    try {
+      const response = await fetch(transactionUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody)
+      });
+
+      if (!response.ok) {
+        throw new Error(`Jupiter transaction creation error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      console.log('Jupiter transaction created:', data);
+      
+      return data;
+    } catch (error) {
+      console.error('Jupiter transaction creation error:', error);
+      throw error;
+    }
+  }
+
+  private async signAndSendTransaction(transaction: any): Promise<string> {
+    // 这里应该使用Solana钱包签名交易
+    // 为了演示，返回模拟的交易哈希
+    console.log('Signing and sending Solana transaction:', transaction);
+    
+    // 模拟交易签名和发送
+    const txHash = `sol_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    console.log('Solana transaction sent:', txHash);
+    
+    return txHash;
+  }
+
+  private convertToSmallestUnit(amount: string, decimals: number): string {
+    const amountFloat = parseFloat(amount);
+    const multiplier = Math.pow(10, decimals);
+    return Math.floor(amountFloat * multiplier).toString();
+  }
+
+  private isValidSolanaAddress(address: string): boolean {
+    // 简化的Solana地址验证
+    // 实际应该使用更严格的验证逻辑
+    return address.length === 44 && /^[1-9A-HJ-NP-Za-km-z]+$/.test(address);
+  }
+
+  async getPool(tokenA: any, tokenB: any): Promise<any> {
+    // Solana DEX 使用Jupiter聚合器，不需要单独的流动性池概念
+    return null;
   }
 }

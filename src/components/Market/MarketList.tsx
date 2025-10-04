@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart';
-import { getCryptoList, addPriceUpdateCallback, removePriceUpdateCallback, WebSocketTickerData, setupWebSocket } from '../../api/market';
+import { getCryptoList, WebSocketTickerData, setupWebSocket } from '../../api/market';
 
 interface CryptoData {
   id: string;
@@ -179,11 +179,7 @@ const MarketList: React.FC = () => {
     };
   }, [currentPage, updatePrices]);
 
-  // WebSocket订阅价格更新
-  useEffect(() => {
-    addPriceUpdateCallback(updatePrices);
-    return () => removePriceUpdateCallback(updatePrices);
-  }, [updatePrices]);
+  // 说明：已通过 setupWebSocket 注册回调，这里不再重复注册，避免重复更新与日志风暴
 
   const filteredCryptoList = displayedCryptoList
     .filter(crypto => {

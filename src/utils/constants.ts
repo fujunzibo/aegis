@@ -3,7 +3,7 @@ export const NETWORKS = {
   ETHEREUM: {
     name: 'Ethereum',
     chainId: 1,
-    rpcUrl: 'https://ethereum.publicnode.com',
+    rpcUrl: 'https://eth-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
     explorer: 'https://etherscan.io',
     symbol: 'ETH'
   },
@@ -24,49 +24,49 @@ export const NETWORKS = {
   OPTIMISM: {
     name: 'Optimism',
     chainId: 10,
-    rpcUrl: 'https://optimism.publicnode.com',
+    rpcUrl: 'https://opt-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
     explorer: 'https://optimistic.etherscan.io',
     symbol: 'ETH'
   },
   ARBITRUM: {
     name: 'Arbitrum',
     chainId: 42161,
-    rpcUrl: 'https://arbitrum.publicnode.com',
+    rpcUrl: 'https://arb-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
     explorer: 'https://arbiscan.io',
     symbol: 'ETH'
   },
   POLYGON: {
     name: 'Polygon',
     chainId: 137,
-    rpcUrl: 'https://polygon.publicnode.com',
+    rpcUrl: 'https://polygon-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
     explorer: 'https://polygonscan.com',
     symbol: 'MATIC'
   },
   BASE: {
     name: 'Base',
     chainId: 8453,
-    rpcUrl: 'https://base.llamarpc.com',
+    rpcUrl: 'https://mainnet.base.org',
     explorer: 'https://basescan.org',
     symbol: 'ETH'
   },
   BNB: {
     name: 'BNB Chain',
     chainId: 56,
-    rpcUrl: 'https://bsc.publicnode.com',
+    rpcUrl: 'https://bsc-dataseed.binance.org',
     explorer: 'https://bscscan.com',
     symbol: 'BNB'
   },
   AVALANCHE: {
     name: 'Avalanche',
     chainId: 43114,
-    rpcUrl: 'https://avalanche.publicnode.com',
+    rpcUrl: 'https://api.avax.network/ext/bc/C/rpc',
     explorer: 'https://snowtrace.io',
     symbol: 'AVAX'
   },
   CELO: {
     name: 'Celo',
     chainId: 42220,
-    rpcUrl: 'https://1rpc.io/celo',
+    rpcUrl: 'https://forno.celo.org',
     explorer: 'https://celoscan.io',
     symbol: 'CELO'
   },
@@ -80,9 +80,12 @@ export const NETWORKS = {
   WORLD_CHAIN: {
     name: 'World Chain',
     chainId: 480,
-    rpcUrl: 'https://worldchain.drpc.org',         //
+    rpcUrl: 'http://localhost:3001/api/rpc/world-chain',
     explorer: 'https://explorer.worldcoin.org',
-    symbol: 'WLD'
+    symbol: 'WLD',
+    alternativeRpcUrls: [
+      'http://localhost:3001/api/rpc/world-chain'
+    ]
   },
   ZORA: {
     name: 'Zora Network',
@@ -101,9 +104,13 @@ export const NETWORKS = {
   MANTA: {
     name: 'Manta',
     chainId: 169,
-    rpcUrl: 'https://pacific-rpc.manta.network/http',
+    rpcUrl: 'https://pacific-rpc.manta.network',
     explorer: 'https://pacific-explorer.manta.network',
-    symbol: 'MANTA'
+    symbol: 'MANTA',
+    alternativeRpcUrls: [
+      'https://pacific-rpc.manta.network',
+      'https://manta-pacific.drpc.org'
+    ]
   },
   ALIENX: {
     name: 'AlienX',
@@ -124,19 +131,19 @@ export const NETWORKS = {
 // Token configurations
 export const TOKENS = {
   // Ethereum tokens
-  ETH_MAINNET: {
+  ETH_ETHEREUM: {
     symbol: 'ETH',
     address: 'native',
     network: 'ETHEREUM',
     decimals: 18
   },
-  WETH_MAINNET: {
+  WETH_ETHEREUM: {
     symbol: 'WETH',
     address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
     network: 'ETHEREUM',
     decimals: 18
   },
-  USDC_MAINNET: {
+  USDC_ETHEREUM: {
     symbol: 'USDC',
     address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
     network: 'ETHEREUM',
@@ -333,8 +340,8 @@ export const DEX_CONFIGS = {
   },
   ARBITRUM: {
     type: 'uniswap_v3',
-    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
-    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
+    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564', // Uniswap V3 Router 2 (Arbitrum)
+    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6', // Uniswap V3 Quoter (Arbitrum)
     defaultFee: 3000
   },
   POLYGON: {
@@ -486,7 +493,7 @@ export const UNISWAP_V3_CONSTANTS = {
     HIGH: 10000   // 1%
   },
   TOKEN_ADDRESSES: {
-    WETH: TOKENS.WETH_MAINNET.address,
+    WETH: TOKENS.WETH_ETHEREUM.address,
     USDT: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
     USDC: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
     DAI: '0x6B175474E89094C44Da98b954EedeAC495271d0F'

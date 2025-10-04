@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSelector, useDispatch } from 'react-redux';
 import { Token } from '../../types/token';
@@ -10,6 +10,10 @@ import { RootState } from '../../store';
 import { getCryptoList } from '../../api/market';
 import { DirectDexService } from '../../services/dex/DirectDexService';
 import { SwapQuote } from '../../services/dex/IDexService';
+import { TokenConfigChecker } from '../../utils/tokenConfigChecker';
+import { ApprovalChecker } from '../../utils/approvalChecker';
+import TokenApprovalModal from '../ui/TokenApprovalModal';
+import { TransactionDebugger } from '../../utils/transactionDebugger';
 
 interface TokenData {
   symbol: string;
@@ -50,6 +54,20 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
   const [transactionStatus, setTransactionStatus] = useState<TransactionResult>({
     status: 'idle'
   });
+  // 统一价格源的兑换比率（系统一致）
+  const [unifiedRate, setUnifiedRate] = useState<string>('');
+  
+  // 授权弹窗相关状态
+  const [showApprovalModal, setShowApprovalModal] = useState(false);
+  const [approvalTokenInfo, setApprovalTokenInfo] = useState<{
+    address: string;
+    symbol: string;
+    name: string;
+    decimals: number;
+    balance: string;
+  } | null>(null);
+  const [approvalRequiredAmount, setApprovalRequiredAmount] = useState('');
+  const [pendingTradeParams, setPendingTradeParams] = useState<any>(null);
 
   const assets = useSelector((state: RootState) => state.user.assets);
   const wallets = useSelector((state: RootState) => state.user.wallets);
@@ -62,7 +80,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
   const getTokenKey = (token: TokenData) => `${token.symbol}-${token.network}`;
 
-  const convertToToken = (tokenData: TokenData): Token => {
+  const convertToToken = useCallback((tokenData: TokenData): Token => {
     // 根据网络获取正确的 chainId
     const getChainId = (network: string): number => {
       const chainIds: { [key: string]: number } = {
@@ -79,6 +97,21 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       return chainIds[network] || 1;
     };
 
+    // 添加代币配置检查（仅在开发模式下）
+    if (process.env.NODE_ENV === 'development' && tokenData.symbol === 'ETH' && tokenData.network === 'ETHEREUM') {
+      console.log('🔍 检查ETH代币配置:');
+      console.log('  - 代币符号:', tokenData.symbol);
+      console.log('  - 代币地址:', tokenData.address);
+      console.log('  - 网络:', tokenData.network);
+      console.log('  - 精度:', tokenData.decimals);
+      
+      if (tokenData.address === 'native') {
+        console.log('✅ ETH地址配置正确: 使用 "native"');
+      } else {
+        console.warn('❌ ETH地址配置错误: 应该是 "native"，实际是:', tokenData.address);
+      }
+    }
+
     return new Token(
       getChainId(tokenData.network),
       tokenData.address,
@@ -87,14 +120,27 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       tokenData.name,
       tokenData.network
     );
-  };
+  }, []);
 
 // 加载代币列表
   useEffect(() => {
     const fetchTokens = async () => {
       try {
+        // 检查代币配置（仅在开发模式下）
+        if (process.env.NODE_ENV === 'development') {
+          console.log('🔍 开始检查代币配置...');
+          TokenConfigChecker.checkETHConfig();
+          TokenConfigChecker.checkUSDTConfig();
+          TokenConfigChecker.checkAllETHNetworkTokens();
+        }
+        
         const cryptoList = await getCryptoList();
         const priceMap = new Map(cryptoList.map(crypto => [crypto.symbol, { price: crypto.price, icon: crypto.icon }]));
+        
+        // 添加价格一致性检查
+        console.log('🔍 价格一致性检查:');
+        console.log('  - 从getCryptoList获取的ETH价格:', priceMap.get('ETH')?.price);
+        console.log('  - 从getCryptoList获取的USDC价格:', priceMap.get('USDC')?.price);
         
         const tokenList = Object.values(TOKENS).map(token => {
           const cryptoInfo = priceMap.get(token.symbol) || { price: '0', icon: `/icons/${token.symbol.toLowerCase()}.svg` };
@@ -135,7 +181,63 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     };
 
     fetchTokens();
-    const intervalId = setInterval(fetchTokens, 300000);
+    // 移除定时器，避免频繁更新导致死机
+    // const intervalId = setInterval(fetchTokens, 300000);
+    // return () => clearInterval(intervalId);
+  }, []);
+
+  // 获取代币价格
+  useEffect(() => {
+    const fetchTokenPrices = async () => {
+      try {
+        const { getTokenPrice } = await import('../../services/price');
+        
+        setTokens(prevTokens => {
+          const updatedTokens = [...prevTokens];
+          let hasUpdates = false;
+          
+          // 并发获取所有代币的价格
+          const pricePromises = prevTokens.map(async (token) => {
+            try {
+              const price = await getTokenPrice(token.symbol, 'ETHEREUM');
+              if (price > 0 && token.price !== price.toFixed(2)) {
+                return { symbol: token.symbol, price: price.toFixed(2) };
+              }
+            } catch (error) {
+              console.warn(`Failed to get price for ${token.symbol}:`, error);
+            }
+            return null;
+          });
+          
+          Promise.all(pricePromises).then(priceUpdates => {
+            priceUpdates.forEach(update => {
+              if (update) {
+                const tokenIndex = updatedTokens.findIndex(t => t.symbol === update.symbol);
+                if (tokenIndex !== -1) {
+                  updatedTokens[tokenIndex].price = update.price;
+                  hasUpdates = true;
+                }
+              }
+            });
+            
+            if (hasUpdates) {
+              setTokens(updatedTokens);
+            }
+          });
+          
+          return prevTokens; // 先返回原数据，价格更新会在Promise完成后触发
+        });
+      } catch (error) {
+        console.error('Error fetching token prices:', error);
+      }
+    };
+    
+    // 立即获取一次价格
+    fetchTokenPrices();
+    
+    // 每5分钟更新一次价格
+    const intervalId = setInterval(fetchTokenPrices, 5 * 60 * 1000);
+    
     return () => clearInterval(intervalId);
   }, []);
 
@@ -187,7 +289,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
   // 可接收代币列表（恢复为仅同网络代币）
   const availableToTokens = useMemo(() => {
-    if (!fromTokenKey) return [];
+    if (!fromTokenKey || tokens.length === 0) return [];
 
     const fromToken = tokens.find(t => getTokenKey(t) === fromTokenKey);
     if (!fromToken) return [];
@@ -266,7 +368,33 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       isMounted = false;
       clearTimeout(debounceTimeout);
     };
-  }, [fromTokenKey, toTokenKey, amount, tokens]);
+  }, [fromTokenKey, toTokenKey, amount]);
+
+  // 使用统一价格服务计算兑换比率，确保与系统其它位置一致
+  useEffect(() => {
+    const calcUnifiedRate = async () => {
+      try {
+        const from = tokens.find(t => getTokenKey(t) === fromTokenKey);
+        const to = tokens.find(t => getTokenKey(t) === toTokenKey);
+        if (!from || !to) {
+          setUnifiedRate('');
+          return;
+        }
+        const { getTokenPrice } = await import('../../services/price');
+        const fromPrice = await getTokenPrice(from.symbol, (from.network as any) || 'ETHEREUM');
+        const toPrice = await getTokenPrice(to.symbol, (to.network as any) || 'ETHEREUM');
+        if (fromPrice > 0 && toPrice > 0) {
+          const rate = fromPrice / toPrice;
+          setUnifiedRate(rate.toFixed(6));
+        } else {
+          setUnifiedRate('');
+        }
+      } catch {
+        setUnifiedRate('');
+      }
+    };
+    calcUnifiedRate();
+  }, [fromTokenKey, toTokenKey, tokens]);
 
   const handleNetworkChange = (networkId: string) => {
     setSelectedNetwork(networkId);
@@ -353,6 +481,15 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
       const fromToken = convertToToken(fromTokenData);
       const toToken = convertToToken(toTokenData);
+      
+      // 添加调试信息
+      console.log('🔍 交易前代币信息检查:');
+      console.log('  - fromTokenData:', fromTokenData);
+      console.log('  - toTokenData:', toTokenData);
+      console.log('  - fromToken:', fromToken);
+      console.log('  - toToken:', toToken);
+      console.log('  - fromToken.network:', fromToken.network);
+      console.log('  - toToken.network:', toToken.network);
 
       const dexService = DirectDexService.getInstance();
       
@@ -373,12 +510,78 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         throw new Error(`${quote.dexInfo.network}网络${quote.gasFeeToken}余额不足以支付gas费用（需要${quote.gasFee} ${quote.gasFeeToken}）`);
       }
 
+      // 检查代币授权状态（仅对ERC20代币）
+      if (fromToken.address !== 'native') {
+        console.log('🔍 检查代币授权状态...');
+        console.log('  - 代币地址:', fromToken.address);
+        console.log('  - 代币符号:', fromToken.symbol);
+        console.log('  - 代币精度:', fromToken.decimals);
+        console.log('  - 交易金额:', amount);
+        console.log('  - 网络:', fromTokenData.network);
+        
+        try {
+          // 计算需要的授权金额（考虑代币精度）
+          const tokenDecimals = fromToken.decimals || 18;
+          const amountInWei = tokenDecimals === 18 
+            ? new (require('web3')).utils.toWei(amount, 'ether')
+            : (parseFloat(amount) * Math.pow(10, tokenDecimals)).toString();
+          
+          console.log('  - 计算后的授权金额:', amountInWei);
+          
+          const approvalStatus = await ApprovalChecker.checkApproval(
+            fromToken.address,
+            selectedWallet.address,
+            amountInWei,
+            fromTokenData.network
+          );
+          
+          console.log('  - 授权检查结果:', approvalStatus);
+          
+          if (!approvalStatus.isApproved) {
+            console.log('❌ 代币授权不足，显示授权弹窗');
+            console.log('  - 当前授权:', approvalStatus.currentAllowance);
+            console.log('  - 需要授权:', approvalStatus.requiredAmount);
+            
+            // 设置授权弹窗信息
+            setApprovalTokenInfo({
+              address: fromToken.address,
+              symbol: fromToken.symbol,
+              name: fromToken.name,
+              decimals: fromToken.decimals,
+              balance: fromTokenData.balance || '0'
+            });
+            setApprovalRequiredAmount(amount);
+            
+            // 保存待执行的交易参数
+            setPendingTradeParams({
+              tokenIn: fromToken,
+              tokenOut: toToken,
+              amount: amount,
+              recipient: selectedWallet.address,
+              slippageTolerance: 2.0
+            });
+            
+            // 显示授权弹窗
+            setShowApprovalModal(true);
+            setIsCalculating(false);
+            return;
+          } else {
+            console.log('✅ 代币授权充足，可以继续交易');
+          }
+        } catch (error) {
+          console.error('❌ 检查授权状态失败:', error);
+          console.warn('继续尝试交易，但可能会失败');
+        }
+      } else {
+        console.log('✅ 原生代币（ETH），无需授权');
+      }
+
       const txHash = await dexService.executeTrade({
         tokenIn: fromToken,
         tokenOut: toToken,
         amount: amount,
         recipient: selectedWallet.address,
-        slippageTolerance: 0.5
+        slippageTolerance: 2.0
       });
 
       const fromAsset = assets.find(
@@ -443,6 +646,120 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
     } catch (error) {
       console.error('交易失败:', error);
+      
+      // 运行交易调试
+      try {
+        const fromTokenData = tokens.find(t => getTokenKey(t) === fromTokenKey);
+        const toTokenData = tokens.find(t => getTokenKey(t) === toTokenKey);
+        
+        if (fromTokenData && toTokenData && selectedWallet) {
+          console.log('运行交易调试...');
+          const debugResult = await TransactionDebugger.debugTransaction(
+            selectedWallet.address,
+            fromTokenData.address,
+            toTokenData.address,
+            amount,
+            fromTokenData.network
+          );
+          
+          const report = TransactionDebugger.generateDebugReport(
+            debugResult,
+            selectedWallet.address,
+            fromTokenData.address,
+            toTokenData.address
+          );
+          
+          console.log('交易调试报告:', report);
+          
+          // 显示调试结果 - 只要有交易错误就显示报告
+          const hasIssues = debugResult.issues && debugResult.issues.length > 0;
+          const shouldShowReport = window.confirm(
+            `交易失败！${hasIssues ? `发现 ${debugResult.issues.length} 个问题。` : '调试完成。'}\n\n` +
+            `${hasIssues ? `主要问题：\n${debugResult.issues.slice(0, 3).join('\n')}\n\n` : ''}` +
+            `是否查看详细调试报告？`
+          );
+          
+          if (shouldShowReport) {
+            const reportWindow = window.open('', '_blank');
+            if (reportWindow) {
+              reportWindow.document.write(`
+                <html>
+                  <head>
+                    <title>交易失败调试报告</title>
+                    <style>
+                      body { font-family: monospace; margin: 20px; }
+                      .success { color: green; }
+                      .error { color: red; }
+                      .warning { color: orange; }
+                      .info { color: blue; }
+                    </style>
+                  </head>
+                  <body>
+                    <pre style="white-space: pre-wrap;">${report}</pre>
+                  </body>
+                </html>
+              `);
+            }
+          }
+        }
+      } catch (debugError) {
+        console.warn('调试失败:', debugError);
+        
+        // 即使调试失败，也显示基本错误信息
+        const shouldShowBasicReport = window.confirm(
+          `交易失败！调试工具无法运行。\n\n` +
+          `错误信息: ${debugError instanceof Error ? debugError.message : '未知错误'}\n\n` +
+          `是否查看基本错误信息？`
+        );
+        
+        if (shouldShowBasicReport) {
+          const basicReport = `
+🔍 交易失败基本报告
+═══════════════════════════════════════
+
+📊 基本信息:
+• 钱包地址: ${selectedWallet.address}
+• 输入代币: ${fromToken?.symbol || 'Unknown'} (${fromToken?.address || 'Unknown'})
+• 输出代币: ${toToken?.symbol || 'Unknown'} (${toToken?.address || 'Unknown'})
+• 交易金额: ${amount}
+
+❌ 错误信息:
+${error instanceof Error ? error.message : '未知错误'}
+
+💡 建议解决方案:
+1. 检查网络连接
+2. 确认代币地址正确
+3. 检查账户余额
+4. 尝试增加滑点容忍度
+5. 检查Gas价格设置
+
+🔗 相关链接:
+• 钱包地址: https://etherscan.io/address/${selectedWallet.address}
+          `;
+          
+          const reportWindow = window.open('', '_blank');
+          if (reportWindow) {
+            reportWindow.document.write(`
+              <html>
+                <head>
+                  <title>交易失败基本报告</title>
+                  <style>
+                    body { font-family: monospace; margin: 20px; }
+                    .success { color: green; }
+                    .error { color: red; }
+                    .warning { color: orange; }
+                    .info { color: blue; }
+                  </style>
+                </head>
+                <body>
+                  <pre style="white-space: pre-wrap;">${basicReport}</pre>
+                </body>
+              </html>
+            `);
+          }
+        }
+      }
+      
       setError(error instanceof Error ? error.message : '交易失败');
       setTransactionStatus({
         status: 'error',
@@ -451,6 +768,71 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     } finally {
       setIsCalculating(false);
     }
+  };
+
+  // 处理授权成功
+  const handleApprovalSuccess = async () => {
+    if (!pendingTradeParams) return;
+    
+    setShowApprovalModal(false);
+    setIsCalculating(true);
+    
+    try {
+      const dexService = DirectDexService.getInstance();
+      const txHash = await dexService.executeTrade(pendingTradeParams);
+      
+      // 处理交易成功后的逻辑
+      const fromTokenData = tokens.find(t => getTokenKey(t) === fromTokenKey);
+      const toTokenData = tokens.find(t => getTokenKey(t) === toTokenKey);
+      
+      if (fromTokenData && toTokenData) {
+        const fromAsset = assets.find(
+          asset => asset.symbol === fromTokenData.symbol && asset.network === fromTokenData.network
+        );
+        if (fromAsset) {
+          const currentBalance = parseFloat(fromAsset.balance);
+          const amountToDeduct = parseFloat(pendingTradeParams.amount);
+          dispatch(updateAsset({
+            ...fromAsset,
+            balance: Math.max(0, currentBalance - amountToDeduct).toString()
+          }));
+        }
+
+        const toAsset = assets.find(
+          asset => asset.symbol === toTokenData.symbol && asset.network === toTokenData.network
+        );
+        if (toAsset) {
+          const currentBalance = parseFloat(toAsset.balance);
+          const estimatedAmount = parseFloat(exchangeInfo?.estimatedAmount || '0');
+          dispatch(updateAsset({
+            ...toAsset,
+            balance: (currentBalance + estimatedAmount).toString()
+          }));
+        }
+      }
+      
+      setTransactionStatus({ status: 'success', hash: txHash });
+      setError('');
+      
+      if (onComplete) {
+        onComplete();
+      }
+      
+    } catch (error) {
+      console.error('授权后交易失败:', error);
+      setError(`交易失败: ${error instanceof Error ? error.message : '未知错误'}`);
+      setTransactionStatus({ status: 'error', message: error instanceof Error ? error.message : '未知错误' });
+    } finally {
+      setIsCalculating(false);
+      setPendingTradeParams(null);
+    }
+  };
+
+  // 处理授权取消
+  const handleApprovalCancel = () => {
+    setShowApprovalModal(false);
+    setPendingTradeParams(null);
+    setIsCalculating(false);
   };
 
   if (isLoading) {
@@ -655,7 +1037,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">兑换比率:</span>
                   <span className="text-gray-900">
-                    1 {fromToken?.symbol} = {exchangeInfo.exchangeRate} {toToken.symbol}
+                    1 {fromToken?.symbol} = {(unifiedRate || exchangeInfo.exchangeRate)} {toToken.symbol}
                   </span>
                 </div>
               </div>
@@ -679,6 +1061,20 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
           </button>
         </form>
       </div>
+      
+      {/* 代币授权弹窗 */}
+      {showApprovalModal && approvalTokenInfo && selectedWallet && (
+        <TokenApprovalModal
+          isOpen={showApprovalModal}
+          onClose={handleApprovalCancel}
+          onApproved={handleApprovalSuccess}
+          tokenInfo={approvalTokenInfo}
+          walletAddress={selectedWallet.address}
+          requiredAmount={approvalRequiredAmount}
+          network={fromTokenKey.split('-')[1] || 'ETHEREUM'}
+          routerAddress="0xE592427A0AEce92De3Edee1F18E0157C05861564"
+        />
+      )}
     </div>
   );
 };

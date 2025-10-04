@@ -78,8 +78,17 @@ export class UniswapV3DexService implements IDexService {
       const tokenAAddress = tokenA.address === 'native' ? this.getWrappedNativeAddress() : tokenA.address;
       const tokenBAddress = tokenB.address === 'native' ? this.getWrappedNativeAddress() : tokenB.address;
 
+      console.log(`代币地址: ${tokenA.symbol}=${tokenAAddress}, ${tokenB.symbol}=${tokenBAddress}`);
+
       // 获取池子合约
       const poolAddress = await this.computePoolAddress(tokenAAddress, tokenBAddress);
+      
+      if (!poolAddress || poolAddress === ethers.ZeroAddress) {
+        console.warn(`池子不存在: ${tokenA.symbol}/${tokenB.symbol}`);
+        return null;
+      }
+
+      console.log(`池子地址: ${poolAddress}`);
       const pool = new ethers.Contract(poolAddress, UNISWAP_V3_POOL_ABI, this.provider);
 
       // 获取池子状态
@@ -87,6 +96,8 @@ export class UniswapV3DexService implements IDexService {
         pool.slot0(),
         pool.liquidity()
       ]);
+
+      console.log(`池子状态: liquidity=${liquidity.toString()}, sqrtPriceX96=${slot0.sqrtPriceX96.toString()}`);
 
       if (liquidity.toString() === '0') {
         console.log('Pool has no liquidity');
@@ -212,28 +223,39 @@ export class UniswapV3DexService implements IDexService {
   }
 
   private async computePoolAddress(tokenA: string, tokenB: string): Promise<string> {
-    // 简化版的池子地址计算，实际应该使用Uniswap SDK
-    const [token0, token1] = tokenA.toLowerCase() < tokenB.toLowerCase()
-      ? [tokenA, tokenB]
-      : [tokenB, tokenA];
+    try {
+      // 使用Uniswap V3工厂合约获取池子地址
+      const factoryAddress = '0x1F98431c8aD98523631AE4a59f267346ea31F984'; // Uniswap V3 Factory
+      const factoryABI = [
+        {
+          "inputs": [
+            { "internalType": "address", "name": "tokenA", "type": "address" },
+            { "internalType": "address", "name": "tokenB", "type": "address" },
+            { "internalType": "uint24", "name": "fee", "type": "uint24" }
+          ],
+          "name": "getPool",
+          "outputs": [{ "internalType": "address", "name": "pool", "type": "address" }],
+          "stateMutability": "view",
+          "type": "function"
+        }
+      ];
 
-    const fee = DEX_CONFIGS[this.networkKey as keyof typeof DEX_CONFIGS].defaultFee;
-    
-    // 这里应该使用实际的池子地址计算逻辑
-    // 当前返回一个模拟的地址
-    return ethers.getCreateAddress({
-      from: UNISWAP_V3_CONSTANTS.ROUTER_ADDRESS,
-      nonce: ethers.toBigInt(
-        ethers.keccak256(
-          ethers.concat([
-            ethers.toUtf8Bytes('UNISWAP-V3-POOL'),
-            ethers.zeroPadValue(token0, 20),
-            ethers.zeroPadValue(token1, 20),
-            ethers.toUtf8Bytes(fee.toString())
-          ])
-        )
-      )
-    });
+      const factory = new ethers.Contract(factoryAddress, factoryABI, this.provider);
+      const fee = DEX_CONFIGS[this.networkKey as keyof typeof DEX_CONFIGS].defaultFee;
+      
+      const poolAddress = await factory.getPool(tokenA, tokenB, fee);
+      
+      if (!poolAddress || poolAddress === ethers.ZeroAddress) {
+        console.warn(`池子不存在: ${tokenA}/${tokenB} (费率: ${fee})`);
+        return ethers.ZeroAddress;
+      }
+      
+      console.log(`找到池子地址: ${poolAddress} (${tokenA}/${tokenB}, 费率: ${fee})`);
+      return poolAddress;
+    } catch (error) {
+      console.error('计算池子地址失败:', error);
+      return ethers.ZeroAddress;
+    }
   }
 
   private calculatePrice(sqrtPriceX96: bigint, decimalsA: number, decimalsB: number): number {
