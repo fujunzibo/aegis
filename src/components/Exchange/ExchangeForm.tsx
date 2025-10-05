@@ -14,6 +14,8 @@ import { TokenConfigChecker } from '../../utils/tokenConfigChecker';
 import { ApprovalChecker } from '../../utils/approvalChecker';
 import TokenApprovalModal from '../ui/TokenApprovalModal';
 import { TransactionDebugger } from '../../utils/transactionDebugger';
+import { TransactionErrorDiagnostics } from '../../utils/transactionErrorDiagnostics';
+import { TransactionFixer } from '../../utils/transactionFixer';
 
 interface TokenData {
   symbol: string;
@@ -647,13 +649,36 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     } catch (error) {
       console.error('交易失败:', error);
       
-      // 运行交易调试
+      // 运行交易调试和错误诊断
       try {
         const fromTokenData = tokens.find(t => getTokenKey(t) === fromTokenKey);
         const toTokenData = tokens.find(t => getTokenKey(t) === toTokenKey);
         
         if (fromTokenData && toTokenData && selectedWallet) {
           console.log('运行交易调试...');
+          
+          // 首先尝试从错误信息中提取交易哈希进行诊断
+          let diagnosis = null;
+          const errorString = error instanceof Error ? error.message : String(error);
+          const txHashMatch = errorString.match(/0x[a-fA-F0-9]{64}/);
+          
+          if (txHashMatch) {
+            console.log('🔍 发现交易哈希，开始错误诊断...');
+            try {
+              diagnosis = await TransactionErrorDiagnostics.diagnoseTransactionError(
+                txHashMatch[0],
+                fromTokenData.network,
+                fromTokenData.address,
+                toTokenData.address,
+                amount,
+                selectedWallet.address
+              );
+              console.log('错误诊断结果:', diagnosis);
+            } catch (diagError) {
+              console.warn('错误诊断失败:', diagError);
+            }
+          }
+          
           const debugResult = await TransactionDebugger.debugTransaction(
             selectedWallet.address,
             fromTokenData.address,
@@ -669,15 +694,36 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
             toTokenData.address
           );
           
-          console.log('交易调试报告:', report);
+          // 添加错误诊断信息到报告
+          let enhancedReport = report;
+          if (diagnosis) {
+            enhancedReport += `\n\n🔍 错误诊断结果
+═══════════════════════════════════════
+错误类型: ${diagnosis.errorType}
+错误信息: ${diagnosis.message}
+是否可修复: ${diagnosis.isFixable ? '是' : '否'}
+
+建议解决方案:
+${diagnosis.suggestions.map((suggestion, index) => `${index + 1}. ${suggestion}`).join('\n')}`;
+          }
           
-          // 显示调试结果 - 只要有交易错误就显示报告
+          console.log('交易调试报告:', enhancedReport);
+          
+          // 显示调试结果 - 包含错误诊断信息
           const hasIssues = debugResult.issues && debugResult.issues.length > 0;
-          const shouldShowReport = window.confirm(
-            `交易失败！${hasIssues ? `发现 ${debugResult.issues.length} 个问题。` : '调试完成。'}\n\n` +
-            `${hasIssues ? `主要问题：\n${debugResult.issues.slice(0, 3).join('\n')}\n\n` : ''}` +
-            `是否查看详细调试报告？`
-          );
+          const hasDiagnosis = diagnosis && diagnosis.isFixable;
+          
+          let confirmMessage = `交易失败！`;
+          if (hasIssues) {
+            confirmMessage += `发现 ${debugResult.issues.length} 个问题。`;
+          }
+          if (hasDiagnosis) {
+            confirmMessage += `\n\n🔍 错误诊断: ${diagnosis.message}`;
+            confirmMessage += `\n\n建议解决方案:\n${diagnosis.suggestions.slice(0, 3).join('\n')}`;
+          }
+          confirmMessage += `\n\n是否查看详细调试报告？`;
+          
+          const shouldShowReport = window.confirm(confirmMessage);
           
           if (shouldShowReport) {
             const reportWindow = window.open('', '_blank');
@@ -692,13 +738,62 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
                       .error { color: red; }
                       .warning { color: orange; }
                       .info { color: blue; }
+                      .diagnosis { background-color: #f0f8ff; padding: 10px; border-left: 4px solid #007acc; margin: 10px 0; }
                     </style>
                   </head>
                   <body>
-                    <pre style="white-space: pre-wrap;">${report}</pre>
+                    <pre style="white-space: pre-wrap;">${enhancedReport}</pre>
                   </body>
                 </html>
               `);
+            }
+          }
+          
+          // 如果诊断显示可修复的问题，提供自动修复选项
+          if (diagnosis && diagnosis.isFixable) {
+            const shouldAutoFix = window.confirm(
+              `检测到可修复的问题: ${diagnosis.message}\n\n` +
+              `是否尝试自动修复？\n\n` +
+              `修复将包括:\n` +
+              `• 检查并修复代币授权\n` +
+              `• 调整滑点设置\n` +
+              `• 验证交易参数`
+            );
+            
+            if (shouldAutoFix && fromTokenData && toTokenData && selectedWallet) {
+              try {
+                console.log('🔧 开始自动修复交易问题...');
+                
+                const fixResults = await TransactionFixer.fixTransactionIssues(
+                  fromTokenData.address,
+                  toTokenData.address,
+                  amount,
+                  selectedWallet.address,
+                  fromTokenData.network,
+                  2.0 // 当前滑点
+                );
+                
+                const fixReport = TransactionFixer.generateFixReport(fixResults);
+                console.log('修复报告:', fixReport);
+                
+                if (fixResults.overallSuccess) {
+                  const shouldRetry = window.confirm(
+                    `✅ 自动修复完成！\n\n${fixReport}\n\n是否重新尝试交易？`
+                  );
+                  
+                  if (shouldRetry) {
+                    // 重新尝试交易
+                    console.log('🔄 重新尝试交易...');
+                    // 这里可以重新调用交易逻辑
+                    window.location.reload(); // 简单的方式：刷新页面
+                  }
+                } else {
+                  window.alert(`❌ 自动修复部分失败:\n\n${fixReport}`);
+                }
+              } catch (fixError) {
+                console.error('自动修复失败:', fixError);
+                window.alert(`❌ 自动修复失败: ${fixError instanceof Error ? fixError.message : '未知错误'}`);
+              }
             }
           }
         }

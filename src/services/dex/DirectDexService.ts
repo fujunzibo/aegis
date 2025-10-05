@@ -4,6 +4,8 @@ import { getTokenPrice as fetchDynamicPrice } from '../price';
 import store from '../../store';
 import { RootState } from '../../store/index';
 import { UNISWAP_V3_CONSTANTS } from '../../utils/constants';
+import { GasOptimizer } from '../../utils/gasOptimizer';
+import { EnhancedLiquidityPoolFinder } from '../../utils/enhancedLiquidityPoolFinder';
 // import Web3 from 'web3'; // 不再需要，因为使用 web3 实例
 
 // ERC20 ABI
@@ -903,9 +905,53 @@ export class DirectDexService implements IDexService {
 
       console.log('路由器地址:', dexConfig.router);
       console.log('报价器地址:', quoterAddress);
+      
+      // 定义代币地址变量
+      const tokenInAddress = tokenIn.address === 'native' ? '0x0000000000000000000000000000000000000000' : tokenIn.address;
+      const tokenOutAddress = tokenOut.address === 'native' ? '0x0000000000000000000000000000000000000000' : tokenOut.address;
+      
+      console.log('代币地址:', {
+        tokenIn: tokenInAddress,
+        tokenOut: tokenOutAddress
+      });
+      
+      // 查找流动性池 - 使用增强版本
+      console.log('🔍 查找流动性池...');
+      const poolSearchResult = await EnhancedLiquidityPoolFinder.findLiquidityPools(
+        tokenInAddress,
+        tokenOutAddress,
+        network
+      );
+      
+      if (!poolSearchResult.success || poolSearchResult.pools.length === 0) {
+        console.error('❌ 未找到流动性池');
+        console.log('详细调试报告:', EnhancedLiquidityPoolFinder.generateDebugReport(poolSearchResult));
+        
+        // 提供更详细的错误信息
+        const errorMessage = `未找到流动性池，请检查代币对是否正确。
+        
+调试信息:
+• 代币A: ${tokenInAddress}
+• 代币B: ${tokenOutAddress}
+• 网络: ${network}
+• 搜索的费率: ${poolSearchResult.debugInfo.searchedFees.join(', ')}
+
+建议:
+${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
+        
+        throw new Error(errorMessage);
+      }
+      
+      console.log('✅ 找到流动性池:', poolSearchResult.pools.length, '个');
+      const bestPool = poolSearchResult.pools[0];
+      console.log(`推荐池子: ${bestPool.address} (费率: ${bestPool.fee / 10000}%)`);
 
       // 准备交易参数
       const deadline = Math.floor(Date.now() / 1000) + 60 * 20; // 20分钟后过期
+      
+      // 使用找到的最佳池子的费率
+      const poolFee = bestPool.fee;
+      console.log(`使用池子费率: ${poolFee} (${poolFee / 10000}%)`);
       
       // 获取 WETH 地址
       const WRAPPED_ADDRESSES: { [key: string]: string } = {
@@ -945,26 +991,43 @@ export class DirectDexService implements IDexService {
       
       console.log(`代币精度: ${tokenInDecimals}, 原始金额: ${amount}, 转换后: ${amountIn}`);
 
-      // 估算Gas费用
+      // 使用Gas优化器估算Gas费用
       let gasEstimate: number;
+      let optimizedGasPrice: string;
+      
       try {
-        console.log('开始估算Gas费用...');
-        const gasPrice = await web3.eth.getGasPrice();
-        console.log(`当前Gas价格: ${web3.utils.fromWei(gasPrice, 'gwei')} Gwei`);
+        console.log('🔧 使用Gas优化器估算Gas费用...');
         
-        // 根据交易类型估算Gas
-        if (tokenIn.address === 'native') {
-          gasEstimate = 200000; // 原生代币交易
-        } else if (tokenOut.address === 'native') {
-          gasEstimate = 250000; // 代币到原生代币
+        const gasOptimization = await GasOptimizer.optimizeGas({
+          tokenIn: tokenIn.address,
+          tokenOut: tokenOut.address,
+          amount: amount
+        }, network);
+        
+        if (gasOptimization.success && gasOptimization.gasEstimate) {
+          gasEstimate = parseInt(gasOptimization.gasEstimate.gasLimit);
+          optimizedGasPrice = gasOptimization.gasEstimate.gasPrice;
+          
+          console.log(`✅ Gas优化成功:`);
+          console.log(`  - Gas价格: ${gasOptimization.gasEstimate.gasPriceGwei} Gwei`);
+          console.log(`  - Gas限制: ${gasEstimate}`);
+          console.log(`  - 总成本: ${gasOptimization.gasEstimate.totalCost} ETH`);
+          console.log(`  - 网络拥堵: ${gasOptimization.gasEstimate.networkCongestion}`);
+          
+          // 显示优化建议
+          if (gasOptimization.recommendations.length > 0) {
+            console.log('💡 Gas优化建议:');
+            gasOptimization.recommendations.forEach(rec => console.log(`  - ${rec}`));
+          }
         } else {
-          gasEstimate = 300000; // 代币到代币
+          console.warn('Gas优化失败，使用默认值:', gasOptimization.error);
+          gasEstimate = 300000;
+          optimizedGasPrice = web3.utils.toWei('1.1', 'gwei');
         }
-        
-        console.log(`估算Gas限制: ${gasEstimate}`);
       } catch (error) {
-        console.warn('Gas估算失败，使用默认值:', error);
+        console.warn('Gas优化器失败，使用默认值:', error);
         gasEstimate = 300000;
+        optimizedGasPrice = web3.utils.toWei('1.1', 'gwei');
       }
       
       // 如果是原生代币交易（如ETH）
@@ -1000,7 +1063,7 @@ export class DirectDexService implements IDexService {
         const params = {
           tokenIn: '0x0000000000000000000000000000000000000000', // 原生ETH使用零地址
           tokenOut: tokenOut.address,
-          fee: bestFee,
+          fee: poolFee, // 使用找到的池子费率
           recipient: recipient,
           deadline: deadline,
           amountIn: amountIn,
@@ -1045,11 +1108,13 @@ export class DirectDexService implements IDexService {
           throw new Error(`账户ETH余额不足: 需要 ${web3.utils.fromWei(amountIn, 'ether')} ETH，实际 ${web3.utils.fromWei(accountBalance, 'ether')} ETH`);
         }
         
+        console.log(`🚀 执行原生代币交易 (Gas价格: ${web3.utils.fromWei(optimizedGasPrice, 'gwei')} Gwei)`);
+        
         tx = await router.methods.exactInputSingle(params).send({
           from: account.address,
           value: amountIn,
           gas: gasEstimate.toString(),
-          gasPrice: (await web3.eth.getGasPrice()).toString()
+          gasPrice: optimizedGasPrice // 使用优化的Gas价格
         });
         
         // 发送服务费
@@ -1078,7 +1143,7 @@ export class DirectDexService implements IDexService {
         const params = {
           tokenIn: tokenIn.address,
           tokenOut: WRAPPED_ADDRESS,
-          fee: bestFee,
+          fee: poolFee, // 使用找到的池子费率
           recipient: recipient,
           deadline: deadline,
           amountIn: amountIn,
@@ -1121,11 +1186,12 @@ export class DirectDexService implements IDexService {
           console.log('跳过流动性池验证（Quoter地址未配置）');
         }
         
-        console.log('发送代币到原生代币交易...');
+        console.log(`🚀 执行代币到原生代币交易 (Gas价格: ${web3.utils.fromWei(optimizedGasPrice, 'gwei')} Gwei)`);
+        
         tx = await router.methods.exactInputSingle(params).send({
           from: account.address,
           gas: gasEstimate.toString(),
-          gasPrice: (await web3.eth.getGasPrice()).toString()
+          gasPrice: optimizedGasPrice // 使用优化的Gas价格
         });
         
         // 发送服务费

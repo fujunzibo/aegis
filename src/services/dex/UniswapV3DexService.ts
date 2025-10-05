@@ -225,7 +225,8 @@ export class UniswapV3DexService implements IDexService {
   private async computePoolAddress(tokenA: string, tokenB: string): Promise<string> {
     try {
       // 使用Uniswap V3工厂合约获取池子地址
-      const factoryAddress = '0x1F98431c8aD98523631AE4a59f267346ea31F984'; // Uniswap V3 Factory
+      const config = DEX_CONFIGS[this.networkKey as keyof typeof DEX_CONFIGS];
+      const factoryAddress = config.factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984'; // 从配置获取或使用默认值
       const factoryABI = [
         {
           "inputs": [
