@@ -32,9 +32,11 @@ export class DexFactory {
     )?.[0];
 
     console.log(`🔍 DexFactory: 找到网络 ${networkKey}`);
+    console.log(`🔍 DexFactory: 所有网络配置:`, Object.entries(NETWORKS).map(([key, network]) => ({ key, chainId: network.chainId, name: network.name })));
 
     if (!networkKey || !DEX_CONFIGS[networkKey as keyof typeof DEX_CONFIGS]) {
       console.warn(`No DEX configuration found for chainId ${chainId}, using DirectDexService as fallback`);
+      console.log(`🔍 DexFactory: 可用的DEX配置:`, Object.keys(DEX_CONFIGS));
       return 'direct';
     }
 
@@ -46,6 +48,7 @@ export class DexFactory {
 
     const dexType = DEX_CONFIGS[networkKey as keyof typeof DEX_CONFIGS].type;
     console.log(`🔍 DexFactory: 选择DEX类型 ${dexType} for network ${networkKey}`);
+    console.log(`🔍 DexFactory: DEX配置详情:`, DEX_CONFIGS[networkKey as keyof typeof DEX_CONFIGS]);
     
     return dexType;
   }
@@ -62,6 +65,8 @@ export class DexFactory {
     }
 
     console.log(`🔍 DexFactory: 创建新的DEX服务 ${dexType} for chainId ${chainId}`);
+    console.log(`🔍 DexFactory: 网络配置检查 - NETWORKS:`, Object.keys(NETWORKS));
+    console.log(`🔍 DexFactory: DEX配置检查 - DEX_CONFIGS:`, Object.keys(DEX_CONFIGS));
 
     let dexService: IDexService;
     const provider = this.getProvider(chainId); // Add this line to define the provider

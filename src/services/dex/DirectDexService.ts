@@ -584,7 +584,8 @@ export class DirectDexService implements IDexService {
       ARBITRUM: {
         type: 'uniswap_v3',
         router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
-        quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6'
+        quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
+        factory: '0x1F98431c8aD98523631AE4a59f267346ea31F984'
       },
       OPTIMISM: {
         type: 'uniswap_v3',
@@ -834,6 +835,217 @@ export class DirectDexService implements IDexService {
     return gasTokens[network] || 'ETH';
   }
 
+  /**
+   * 诊断 Arbitrum 网络流动性池问题
+   */
+  private async diagnoseArbitrumLiquidityPools(tokenOut: any, web3: any): Promise<string> {
+    console.log('🔍 开始诊断 Arbitrum 网络流动性池...');
+    
+    const diagnostics: string[] = [];
+    
+    try {
+      // Arbitrum 网络的主要代币地址
+      const arbitrumTokens = {
+        WETH: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+        USDC: '0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8',
+        USDT: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
+        DAI: '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1',
+        ARB: '0x912CE59144191C1204E64559FE8253a0e49E6548'
+      };
+      
+      diagnostics.push(`🔍 Arbitrum 网络代币地址:`);
+      Object.entries(arbitrumTokens).forEach(([symbol, address]) => {
+        diagnostics.push(`  - ${symbol}: ${address}`);
+      });
+      
+      // 检查目标代币是否在 Arbitrum 代币列表中
+      const targetToken = Object.entries(arbitrumTokens).find(([_, address]) => 
+        address.toLowerCase() === tokenOut.address.toLowerCase()
+      );
+      
+      if (targetToken) {
+        diagnostics.push(`✅ 找到目标代币: ${targetToken[0]} (${targetToken[1]})`);
+      } else {
+        diagnostics.push(`❌ 目标代币不在 Arbitrum 主要代币列表中: ${tokenOut.address}`);
+        diagnostics.push(`建议: 检查代币地址是否正确`);
+      }
+      
+      // 检查 WETH 池子
+      const wethAddress = arbitrumTokens.WETH;
+      const poolFees = [500, 3000, 10000];
+      
+      diagnostics.push(`🔍 检查 WETH 流动性池:`);
+      for (const fee of poolFees) {
+        try {
+          const factory = new web3.eth.Contract([
+            {
+              "inputs": [
+                {"internalType": "address", "name": "tokenA", "type": "address"},
+                {"internalType": "address", "name": "tokenB", "type": "address"},
+                {"internalType": "uint24", "name": "fee", "type": "uint24"}
+              ],
+              "name": "getPool",
+              "outputs": [{"internalType": "address", "name": "pool", "type": "address"}],
+              "stateMutability": "view",
+              "type": "function"
+            }
+          ], '0x1F98431c8aD98523631AE4a59f267346ea31F984');
+          
+          const poolAddress = await factory.methods.getPool(wethAddress, tokenOut.address, fee).call();
+          
+          if (poolAddress && poolAddress !== '0x0000000000000000000000000000000000000000') {
+            diagnostics.push(`✅ WETH-${targetToken?.[0] || 'TOKEN'} 池子存在 (费率 ${fee}): ${poolAddress}`);
+          } else {
+            diagnostics.push(`❌ WETH-${targetToken?.[0] || 'TOKEN'} 池子不存在 (费率 ${fee})`);
+          }
+        } catch (error) {
+          diagnostics.push(`❌ 检查费率 ${fee} 失败`);
+        }
+      }
+      
+      // 提供 Arbitrum 网络建议
+      diagnostics.push(`💡 Arbitrum 网络建议:`);
+      diagnostics.push(`  - 确保使用正确的 Arbitrum 代币地址`);
+      diagnostics.push(`  - 检查代币是否在 Uniswap V3 上有流动性`);
+      diagnostics.push(`  - 尝试不同的费率档位 (0.05%, 0.3%, 1%)`);
+      diagnostics.push(`  - 确认代币合约在 Arbitrum 网络上存在`);
+      
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+      diagnostics.push(`❌ Arbitrum 诊断失败: ${errorMsg}`);
+    }
+    
+    const diagnosis = diagnostics.join('\n');
+    console.log('📊 Arbitrum 诊断结果:\n' + diagnosis);
+    
+    return diagnosis;
+  }
+
+  /**
+   * 诊断 execution reverted 错误
+   */
+  private async diagnoseExecutionReverted(
+    _tokenIn: any,
+    tokenOut: any,
+    amount: string,
+    web3: any,
+    network: string
+  ): Promise<string> {
+    console.log('🔍 开始诊断 execution reverted 错误...');
+    
+    const diagnostics: string[] = [];
+    
+    try {
+      // 1. 检查代币地址有效性
+      if (!web3.utils.isAddress(tokenOut.address)) {
+        diagnostics.push(`❌ 代币地址无效: ${tokenOut.address}`);
+      } else {
+        diagnostics.push(`✅ 代币地址有效: ${tokenOut.address}`);
+      }
+      
+      // 2. 检查代币合约是否存在
+      try {
+        const code = await web3.eth.getCode(tokenOut.address);
+        if (code === '0x') {
+          diagnostics.push(`❌ 代币合约不存在: ${tokenOut.address}`);
+        } else {
+          diagnostics.push(`✅ 代币合约存在: ${tokenOut.address}`);
+        }
+      } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+        diagnostics.push(`❌ 无法检查代币合约: ${errorMsg}`);
+      }
+      
+      // 3. 检查流动性池
+      const poolFees = [500, 3000, 10000];
+      let poolFound = false;
+      
+      for (const fee of poolFees) {
+        try {
+          // 使用工厂合约获取池子地址
+          const factory = new web3.eth.Contract([
+            {
+              "inputs": [
+                {"internalType": "address", "name": "tokenA", "type": "address"},
+                {"internalType": "address", "name": "tokenB", "type": "address"},
+                {"internalType": "uint24", "name": "fee", "type": "uint24"}
+              ],
+              "name": "getPool",
+              "outputs": [{"internalType": "address", "name": "pool", "type": "address"}],
+              "stateMutability": "view",
+              "type": "function"
+            }
+          ], '0x1F98431c8aD98523631AE4a59f267346ea31F984');
+          // 获取正确的 WETH 地址
+          const WRAPPED_ADDRESSES: { [key: string]: string } = {
+            ETHEREUM: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+            ARBITRUM: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+            OPTIMISM: '0x4200000000000000000000000000000000000006',
+            POLYGON: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270',
+            BSC: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+            AVALANCHE: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7',
+            BLAST: '0x4200000000000000000000000000000000000023',
+            MANTA: '0x4200000000000000000000000000000000000006',
+            ALIENX: '0x4200000000000000000000000000000000000006'
+          };
+          
+          const wethAddress = WRAPPED_ADDRESSES[network.toUpperCase()];
+          if (!wethAddress) {
+            console.error(`❌ 未找到 ${network} 网络的 WETH 地址配置`);
+            throw new Error(`不支持的网络: ${network}`);
+          }
+          const poolAddress = await factory.methods.getPool(tokenOut.address, wethAddress, fee).call();
+          if (poolAddress && poolAddress !== '0x0000000000000000000000000000000000000000') {
+            diagnostics.push(`✅ 找到流动性池 (费率 ${fee}): ${poolAddress}`);
+            poolFound = true;
+          }
+        } catch (error) {
+          diagnostics.push(`❌ 费率 ${fee} 的池子不存在`);
+        }
+      }
+      
+      if (!poolFound) {
+        diagnostics.push(`❌ 未找到任何流动性池`);
+      }
+      
+      // 4. 检查代币余额
+      try {
+        const balance = await web3.eth.getBalance(web3.eth.defaultAccount);
+        const balanceEth = web3.utils.fromWei(balance, 'ether');
+        diagnostics.push(`✅ ETH余额: ${balanceEth} ETH`);
+        
+        if (parseFloat(balanceEth) < parseFloat(amount)) {
+          diagnostics.push(`❌ ETH余额不足: 需要 ${amount} ETH，实际 ${balanceEth} ETH`);
+        }
+      } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+        diagnostics.push(`❌ 无法检查ETH余额: ${errorMsg}`);
+      }
+      
+      // 5. 检查网络配置
+      diagnostics.push(`✅ 网络: ${network}`);
+      
+      // 6. 如果是 Arbitrum 网络，运行特殊诊断
+      if (network.toUpperCase() === 'ARBITRUM') {
+        try {
+          const arbitrumDiagnosis = await this.diagnoseArbitrumLiquidityPools(tokenOut, web3);
+          diagnostics.push(`\n🔍 Arbitrum 特殊诊断:\n${arbitrumDiagnosis}`);
+        } catch (arbitrumError) {
+          diagnostics.push(`❌ Arbitrum 特殊诊断失败: ${arbitrumError instanceof Error ? arbitrumError.message : 'Unknown error'}`);
+        }
+      }
+      
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+      diagnostics.push(`❌ 诊断过程中出错: ${errorMsg}`);
+    }
+    
+    const diagnosis = diagnostics.join('\n');
+    console.log('📊 诊断结果:\n' + diagnosis);
+    
+    return diagnosis;
+  }
+
   async executeTrade(params: SwapParams, retryCount: number = 0): Promise<string> {
     const { tokenIn, tokenOut, amount, recipient, slippageTolerance } = params;
     const maxRetries = 3;
@@ -1070,6 +1282,42 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
           amountOutMinimum: minAmountOut.toString(),
           sqrtPriceLimitX96: 0
         };
+
+        // 添加交易前的详细验证
+        console.log('🔍 交易前验证:');
+        console.log(`  - 代币输出地址: ${tokenOut.address}`);
+        console.log(`  - 代币输出符号: ${tokenOut.symbol}`);
+        console.log(`  - 费率档位: ${poolFee}`);
+        console.log(`  - 输入金额: ${web3.utils.fromWei(amountIn, 'ether')} ETH`);
+        console.log(`  - 最小输出: ${web3.utils.fromWei(minAmountOut, 'ether')} ${tokenOut.symbol}`);
+        console.log(`  - 截止时间: ${deadline} (${new Date(deadline * 1000).toLocaleString()})`);
+        
+        // 验证流动性池是否存在
+        try {
+          const factory = new web3.eth.Contract([
+            {
+              "inputs": [
+                {"internalType": "address", "name": "tokenA", "type": "address"},
+                {"internalType": "address", "name": "tokenB", "type": "address"},
+                {"internalType": "uint24", "name": "fee", "type": "uint24"}
+              ],
+              "name": "getPool",
+              "outputs": [{"internalType": "address", "name": "pool", "type": "address"}],
+              "stateMutability": "view",
+              "type": "function"
+            }
+          ], '0x1F98431c8aD98523631AE4a59f267346ea31F984');
+          const poolAddress = await factory.methods.getPool(tokenOut.address, WRAPPED_ADDRESS, poolFee).call();
+          console.log(`  - 流动性池地址: ${poolAddress}`);
+          
+          if (!poolAddress || String(poolAddress) === '0x0000000000000000000000000000000000000000' || String(poolAddress) === '0x') {
+            throw new Error(`流动性池不存在: ${tokenOut.symbol} (${tokenOut.address})`);
+          }
+        } catch (poolError) {
+          const errorMsg = poolError instanceof Error ? poolError.message : 'Unknown error';
+          console.error('❌ 流动性池验证失败:', poolError);
+          throw new Error(`流动性池验证失败: ${errorMsg}`);
+        }
         
         console.log(`执行原生代币交换:`, params);
         console.log(`交易详情:`, {
@@ -1097,6 +1345,45 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
         console.log(`  - 发送金额: ${web3.utils.fromWei(amountIn, 'ether')} ETH`);
         console.log(`  - 接收代币: ${tokenOut.symbol} (${tokenOut.address})`);
         console.log(`  - 最小输出: ${web3.utils.fromWei(minAmountOut, 'ether')} ${tokenOut.symbol}`);
+        
+        // 添加交易模拟来预测可能的错误
+        try {
+          console.log('🔍 模拟交易以预测错误...');
+          await router.methods.exactInputSingle(params).call({ from: account.address });
+          console.log('✅ 交易模拟成功，可以执行');
+        } catch (simulationError) {
+          console.error('❌ 交易模拟失败:', simulationError);
+          
+          // 分析具体的错误原因
+          const errorMsg = simulationError instanceof Error ? simulationError.message : String(simulationError);
+          if (errorMsg.includes('execution reverted')) {
+            console.error('🚨 交易将失败 - execution reverted');
+            
+            // 运行详细诊断
+            try {
+              const diagnosis = await this.diagnoseExecutionReverted(tokenIn, tokenOut, amount, web3, network);
+              console.error('📊 详细诊断结果:', diagnosis);
+            } catch (diagError) {
+              console.error('诊断过程失败:', diagError);
+            }
+            
+            console.error('可能的原因:');
+            console.error('  1. 流动性池不存在或已关闭');
+            console.error('  2. 代币地址错误或无效');
+            console.error('  3. 费率档位不匹配');
+            console.error('  4. 滑点设置过高');
+            console.error('  5. 代币合约有问题');
+            
+            // 提供具体的解决建议
+            throw new Error(`交易模拟失败: ${errorMsg}。请检查代币地址和流动性池是否存在。`);
+          } else if (errorMsg.includes('insufficient')) {
+            throw new Error(`余额不足: ${errorMsg}`);
+          } else if (errorMsg.includes('deadline')) {
+            throw new Error(`交易截止时间已过: ${errorMsg}`);
+          } else {
+            throw new Error(`交易模拟失败: ${errorMsg}`);
+          }
+        }
         console.log(`  - Gas限制: ${gasEstimate}`);
         console.log(`  - 费率: ${bestFee}`);
         

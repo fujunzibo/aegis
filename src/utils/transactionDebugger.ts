@@ -329,7 +329,16 @@ export class TransactionDebugger {
       let poolLiquidity = '0';
       try {
         // 对于原生代币，使用WETH地址查询流动性池
-        const tokenA = isNativeToken ? '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2' : tokenInAddress;
+        const wethAddresses: { [key: string]: string } = {
+          ETHEREUM: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+          ARBITRUM: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+          OPTIMISM: '0x4200000000000000000000000000000000000006',
+          POLYGON: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270',
+          BSC: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+          AVALANCHE: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7'
+        };
+        const wethAddress = wethAddresses[network] || '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
+        const tokenA = isNativeToken ? wethAddress : tokenInAddress;
         
         console.log(`🔍 开始查询流动性池...`);
         console.log(`输入代币: ${tokenA} (${isNativeToken ? 'WETH' : 'ERC20'})`);

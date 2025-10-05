@@ -7,7 +7,7 @@ import { fetchSolanaWalletBalances } from './solanaWalletService';
 import { fetchBTCWalletBalances } from './btcWalletService';
 import { fetchSuiWalletBalances } from './suiWalletService';
 import { createWeb3InstanceWithFallback, getNativeBalance, getTokenBalance as getTokenBalanceRobust } from '../utils/rpcUtils';
-import Web3 from 'web3';
+// duplicate Web3 import removed
 
 type SupportedNetworks = keyof typeof NETWORKS;
 
@@ -62,13 +62,13 @@ const createOfflineWeb3Instance = (networkId: string): Web3 => {
   const mockWeb3 = new Web3();
   
   // 重写关键方法以返回模拟数据
-  mockWeb3.eth.getBalance = async (address: string) => {
+  (mockWeb3.eth as any).getBalance = async (address: string) => {
     console.log(`📊 离线模式: 返回模拟余额 for ${address}`);
     // 返回随机模拟余额（以wei为单位）
     return Math.floor(Math.random() * 1000000000000000000).toString(); // 0-1 ETH
   };
   
-  mockWeb3.eth.getChainId = async () => {
+  (mockWeb3.eth as any).getChainId = async () => {
     const chainIdMap: Record<string, number> = {
       'ETHEREUM': 1,
       'OPTIMISM': 10,
@@ -88,12 +88,12 @@ const createOfflineWeb3Instance = (networkId: string): Web3 => {
     return chainIdMap[networkId.toUpperCase()] || 1;
   };
   
-  mockWeb3.eth.getBlockNumber = async () => {
+  (mockWeb3.eth as any).getBlockNumber = async () => {
     console.log(`📊 离线模式: 返回模拟区块号`);
     return Math.floor(Math.random() * 1000000) + 18000000; // 模拟区块号
   };
   
-  mockWeb3.eth.call = async (callObject: any) => {
+  (mockWeb3.eth as any).call = async (callObject: any) => {
     console.log(`📊 离线模式: 返回模拟call结果`);
     // 返回模拟的ERC20余额（假设是18位小数）
     return '0x' + Math.floor(Math.random() * 1000000000000000000).toString(16).padStart(64, '0');
@@ -162,6 +162,17 @@ export const fetchWalletBalances = async (networkId: string = 'ETHEREUM') => {
     }
 
     console.log(`开始获取 ${networkId} 网络资产余额`);
+    console.log(`🔍 调试信息: networkId = ${networkId}, upperNetworkId = ${upperNetworkId}`);
+    console.log(`🔍 网络配置:`, networkConfig);
+    console.log(`🔍 网络配置检查:`, {
+      name: networkConfig.name,
+      chainId: networkConfig.chainId,
+      symbol: networkConfig.symbol
+    });
+    console.log(`🔍 网络ID检查: networkId = ${networkId}, 是否为BSC: ${networkId === 'BSC'}`);
+    console.log(`🔍 网络ID检查: upperNetworkId = ${upperNetworkId}, 是否为BSC: ${upperNetworkId === 'BSC'}`);
+    console.log(`🔍 网络ID检查: networkId = ${networkId}, 是否为ARBITRUM: ${networkId === 'ARBITRUM'}`);
+    console.log(`🔍 网络ID检查: upperNetworkId = ${upperNetworkId}, 是否为ARBITRUM: ${upperNetworkId === 'ARBITRUM'}`);
 
     // 根据网络类型选择不同的处理方式
     switch (upperNetworkId) {
@@ -198,6 +209,24 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
     web3 = await getWeb3Instance(upperNetworkId);
   } catch (error) {
     console.error(`获取Web3实例失败: ${upperNetworkId}`, error);
+    
+    // 如果是网络连接问题，尝试健康检查
+    if (error instanceof Error && error.message.includes('所有RPC节点都连接失败')) {
+      console.log(`🔍 开始健康检查 ${upperNetworkId} 网络的所有RPC节点...`);
+      try {
+        const { healthCheckAllRPCs } = await import('../utils/rpcUtils');
+        const healthResult = await healthCheckAllRPCs(upperNetworkId as keyof typeof NETWORKS);
+        console.log(`📊 健康检查结果:`, {
+          working: healthResult.working.length,
+          failed: healthResult.failed.length,
+          workingRPCs: healthResult.working,
+          failedRPCs: healthResult.failed
+        });
+      } catch (healthError) {
+        console.error(`健康检查失败:`, healthError);
+      }
+    }
+    
     return;
   }
 
@@ -223,6 +252,19 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
     }
 
     // 更新Redux中的原生代币余额
+    console.log(`🔍 更新资产: ${networkConfig.symbol} (网络: ${upperNetworkId})`);
+    console.log(`🔍 资产数据:`, {
+      symbol: networkConfig.symbol,
+      name: networkConfig.name,
+      balance: nativeBalance,
+      price: nativePrice,
+      network: upperNetworkId,
+      contractAddress: 'native',
+      decimals: 18
+    });
+    console.log(`🔍 网络字段检查: upperNetworkId = ${upperNetworkId}, 是否为BSC: ${upperNetworkId === 'BSC'}`);
+    console.log(`🔍 网络字段检查: upperNetworkId = ${upperNetworkId}, 是否为ARBITRUM: ${upperNetworkId === 'ARBITRUM'}`);
+    console.log(`🔍 网络字段检查: 最终网络字段 = ${upperNetworkId}`);
     store.dispatch(updateAsset({
       symbol: networkConfig.symbol,
       name: networkConfig.name,
@@ -272,6 +314,19 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
         console.warn(`获取 ${token.symbol} 价格失败:`, error);
       }
       
+      console.log(`🔍 更新ERC20资产: ${token.symbol} (网络: ${upperNetworkId})`);
+      console.log(`🔍 ERC20资产数据:`, {
+        symbol: token.symbol,
+        name: token.name,
+        balance: balance,
+        price: price,
+        contractAddress: token.address,
+        decimals: token.decimals,
+        network: upperNetworkId
+      });
+      console.log(`🔍 ERC20网络字段检查: upperNetworkId = ${upperNetworkId}, 是否为BSC: ${upperNetworkId === 'BSC'}`);
+      console.log(`🔍 ERC20网络字段检查: upperNetworkId = ${upperNetworkId}, 是否为ARBITRUM: ${upperNetworkId === 'ARBITRUM'}`);
+      console.log(`🔍 ERC20网络字段检查: 最终网络字段 = ${upperNetworkId}`);
       store.dispatch(updateAsset({
         symbol: token.symbol,
         name: token.name,

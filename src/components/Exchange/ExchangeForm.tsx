@@ -276,7 +276,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     // 调试：检查资产数据的网络字段
     console.log('🔍 检查资产数据的网络字段:');
     walletAssets.forEach(asset => {
-      if (asset.symbol === 'BNB' || asset.symbol === 'USDT' || asset.symbol === 'USDC') {
+      if (asset.symbol === 'BNB' || asset.symbol === 'USDT' || asset.symbol === 'USDC' || asset.symbol === 'ARB' || asset.symbol === 'ETH') {
         console.log(`  - ${asset.symbol}: network = ${asset.network}`);
       }
     });
@@ -355,6 +355,10 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         console.log('🔍 代币数据来源检查:');
         console.log('  - fromTokenData.network:', fromTokenData.network);
         console.log('  - toTokenData.network:', toTokenData.network);
+        console.log('  - fromTokenData.symbol:', fromTokenData.symbol);
+        console.log('  - toTokenData.symbol:', toTokenData.symbol);
+        console.log('  - fromTokenData.address:', fromTokenData.address);
+        console.log('  - toTokenData.address:', toTokenData.address);
         
         const fromToken = convertToToken(fromTokenData);
         const toToken = convertToToken(toTokenData);
@@ -369,6 +373,16 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         console.log(`🔍 调试信息: fromToken.network = ${fromToken.network}, networkId = ${networkId}, chainId = ${chainId}`);
         console.log(`🔍 DEX服务类型: ${dexService.constructor.name}`);
         
+        // 特殊处理 Arbitrum 网络
+        if (networkId === 'ARBITRUM') {
+          console.log('🔍 Arbitrum 网络特殊处理:');
+          console.log(`  - 网络ID: ${networkId}`);
+          console.log(`  - Chain ID: ${chainId}`);
+          console.log(`  - DEX服务: ${dexService.constructor.name}`);
+          console.log(`  - 代币对: ${fromToken.symbol} -> ${toToken.symbol}`);
+          console.log(`  - 代币地址: ${fromToken.address} -> ${toToken.address}`);
+        }
+        
         const quote = await dexService.getQuote({
           tokenIn: fromToken,
           tokenOut: toToken,
@@ -381,8 +395,22 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         }
       } catch (error) {
         console.error('计算兑换信息失败:', error);
+        
+        // 分析具体的错误类型
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        
         if (isMounted) {
-          setError(error instanceof Error ? error.message : '计算兑换信息失败');
+          if (errorMsg.includes('execution reverted')) {
+            setError(`流动性池不存在或代币地址错误。请检查代币对是否支持交易。`);
+          } else if (errorMsg.includes('insufficient')) {
+            setError(`余额不足，请检查账户余额。`);
+          } else if (errorMsg.includes('timeout')) {
+            setError(`网络请求超时，请稍后重试。`);
+          } else if (errorMsg.includes('流动性池不存在')) {
+            setError(`该代币对没有可用的流动性池，请尝试其他代币对。`);
+          } else {
+            setError(errorMsg);
+          }
           setExchangeInfo(null);
         }
       } finally {

@@ -4,32 +4,37 @@ import { NETWORKS } from './constants';
 // 网络特定的RPC配置
 const NETWORK_RPC_CONFIGS = {
   ETHEREUM: {
-    primary: 'https://eth-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
+    primary: 'https://ethereum.publicnode.com',
     fallbacks: [
+      'https://rpc.ankr.com/eth',
       'https://eth.llamarpc.com',
-      'https://ethereum.publicnode.com',
-      'https://rpc.ankr.com/eth'
+      'https://eth-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
+      'https://cloudflare-eth.com',
+      'https://eth.merkle.io'
     ]
   },
   OPTIMISM: {
-    primary: 'https://opt-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
+    primary: 'https://optimism.publicnode.com',
     fallbacks: [
-      'https://optimism.publicnode.com',
-      'https://rpc.ankr.com/optimism'
+      'https://rpc.ankr.com/optimism',
+      'https://opt-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
+      'https://optimism.llamarpc.com'
     ]
   },
   ARBITRUM: {
-    primary: 'https://arb-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
+    primary: 'https://arbitrum.publicnode.com',
     fallbacks: [
-      'https://arbitrum.publicnode.com',
-      'https://rpc.ankr.com/arbitrum'
+      'https://rpc.ankr.com/arbitrum',
+      'https://arb-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
+      'https://arbitrum.llamarpc.com'
     ]
   },
   POLYGON: {
-    primary: 'https://polygon-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
+    primary: 'https://polygon.publicnode.com',
     fallbacks: [
-      'https://polygon.publicnode.com',
-      'https://rpc.ankr.com/polygon'
+      'https://rpc.ankr.com/polygon',
+      'https://polygon-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
+      'https://polygon.llamarpc.com'
     ]
   },
   BASE: {
@@ -132,18 +137,38 @@ export const createWeb3InstanceWithFallback = async (network: keyof typeof NETWO
     try {
       console.log(`🔍 尝试RPC ${i + 1}/${rpcUrls.length}: ${rpcUrls[i]}`);
       
-      const web3 = new Web3(new Web3.providers.HttpProvider(rpcUrls[i]));
+      // 创建带超时的HttpProvider
+      const provider = new Web3.providers.HttpProvider(rpcUrls[i], {
+        timeout: 10000, // 10秒超时
+        keepAlive: true,
+        withCredentials: false
+      });
       
-      // 测试连接
-      const chainId = await web3.eth.getChainId();
+      const web3 = new Web3(provider);
+      
+      // 测试连接，带超时控制
+      const chainId = await Promise.race([
+        web3.eth.getChainId(),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Connection timeout')), 8000)
+        )
+      ]);
+      
       console.log(`✅ RPC连接成功: ${rpcUrls[i]}, Chain ID: ${chainId}`);
       
       return web3;
     } catch (error) {
-      console.log(`❌ RPC连接失败: ${rpcUrls[i]}, 错误: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+      console.log(`❌ RPC连接失败: ${rpcUrls[i]}, 错误: ${errorMsg}`);
+      
+      // 如果是连接超时或网络错误，继续尝试下一个
+      if (errorMsg.includes('timeout') || errorMsg.includes('ERR_CONNECTION') || errorMsg.includes('ERR_NETWORK')) {
+        console.log(`🔄 网络错误，尝试下一个RPC节点...`);
+      }
       
       if (i === rpcUrls.length - 1) {
-        throw new Error(`所有RPC节点都连接失败: ${network}`);
+        console.error(`🚨 所有RPC节点都连接失败: ${network}`);
+        throw new Error(`所有RPC节点都连接失败: ${network}。请检查网络连接或稍后重试。`);
       }
     }
   }
@@ -199,7 +224,14 @@ export const getTokenBalance = async (
       }
     ], tokenAddress);
     
-    const balance = await contract.methods.balanceOf(walletAddress).call();
+    // 添加超时和重试机制
+    const balance = await Promise.race([
+      contract.methods.balanceOf(walletAddress).call(),
+      new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Token balance call timeout')), 5000)
+      )
+    ]);
+    
     const balanceStr = (balance || '0').toString();
     
     // 处理不同精度的代币
@@ -210,6 +242,20 @@ export const getTokenBalance = async (
       return (parseFloat(balanceStr) / divisor).toString();
     }
   } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+    
+    // 处理特定的错误类型
+    if (errorMsg.includes('execution reverted')) {
+      console.warn(`代币合约调用失败 (${network}): ${tokenAddress} - 可能是无效合约地址`);
+      return '0';
+    } else if (errorMsg.includes('timeout')) {
+      console.warn(`代币余额查询超时 (${network}): ${tokenAddress}`);
+      return '0';
+    } else if (errorMsg.includes('CALL_EXCEPTION')) {
+      console.warn(`代币合约调用异常 (${network}): ${tokenAddress} - ${errorMsg}`);
+      return '0';
+    }
+    
     console.error(`获取代币余额失败 (${network}):`, error);
     return '0';
   }
@@ -226,5 +272,46 @@ export const testRpcConnection = async (network: keyof typeof NETWORKS): Promise
     console.error(`❌ ${network} 连接测试失败:`, error);
     return false;
   }
+};
+
+// 健康检查所有RPC节点
+export const healthCheckAllRPCs = async (network: keyof typeof NETWORKS): Promise<{
+  working: string[];
+  failed: string[];
+}> => {
+  const config = NETWORK_RPC_CONFIGS[network];
+  if (!config) {
+    return { working: [], failed: [] };
+  }
+
+  const rpcUrls = [config.primary, ...config.fallbacks];
+  const working: string[] = [];
+  const failed: string[] = [];
+
+  for (const rpcUrl of rpcUrls) {
+    try {
+      const provider = new Web3.providers.HttpProvider(rpcUrl, {
+        timeout: 5000,
+        keepAlive: true,
+        withCredentials: false
+      });
+      
+      const web3 = new Web3(provider);
+      await Promise.race([
+        web3.eth.getChainId(),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Health check timeout')), 3000)
+        )
+      ]);
+      
+      working.push(rpcUrl);
+      console.log(`✅ RPC健康检查通过: ${rpcUrl}`);
+    } catch (error) {
+      failed.push(rpcUrl);
+      console.log(`❌ RPC健康检查失败: ${rpcUrl}`);
+    }
+  }
+
+  return { working, failed };
 };
 
