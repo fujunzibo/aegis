@@ -8,7 +8,7 @@ import { setSelectedWallet, updateAsset } from '../../store/slices/userSlice';
 import NetworkSelector, { ALL_NETWORKS_ID } from '../NetworkSelector/NetworkSelector';
 import { RootState } from '../../store';
 import { getCryptoList } from '../../api/market';
-import { DirectDexService } from '../../services/dex/DirectDexService';
+import { DexFactory } from '../../services/dex/DexFactory';
 import { SwapQuote } from '../../services/dex/IDexService';
 import { TokenConfigChecker } from '../../utils/tokenConfigChecker';
 import { ApprovalChecker } from '../../utils/approvalChecker';
@@ -16,6 +16,7 @@ import TokenApprovalModal from '../ui/TokenApprovalModal';
 import { TransactionDebugger } from '../../utils/transactionDebugger';
 import { TransactionErrorDiagnostics } from '../../utils/transactionErrorDiagnostics';
 import { TransactionFixer } from '../../utils/transactionFixer';
+import { NETWORKS } from '../../utils/constants';
 
 interface TokenData {
   symbol: string;
@@ -40,6 +41,12 @@ interface ExchangeFormProps {
   initialAsset?: Asset;
   onComplete?: () => void;
 }
+
+// 根据网络名称获取链ID
+const getChainIdFromNetwork = (networkId: string): number => {
+  const network = NETWORKS[networkId as keyof typeof NETWORKS];
+  return network?.chainId || 1; // 默认返回以太坊主网
+};
 
 const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete }) => {
   const { t } = useTranslation();
@@ -265,6 +272,14 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     if (!selectedWallet) return ensureInitialPresent([]);
 
     const walletAssets = assets.filter(asset => parseFloat(asset.balance) > 0);
+    
+    // 调试：检查资产数据的网络字段
+    console.log('🔍 检查资产数据的网络字段:');
+    walletAssets.forEach(asset => {
+      if (asset.symbol === 'BNB' || asset.symbol === 'USDT' || asset.symbol === 'USDC') {
+        console.log(`  - ${asset.symbol}: network = ${asset.network}`);
+      }
+    });
 
     const list = tokens
       .map(token => {
@@ -337,10 +352,23 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
           throw new Error('无效的代币选择');
         }
 
+        console.log('🔍 代币数据来源检查:');
+        console.log('  - fromTokenData.network:', fromTokenData.network);
+        console.log('  - toTokenData.network:', toTokenData.network);
+        
         const fromToken = convertToToken(fromTokenData);
         const toToken = convertToToken(toTokenData);
 
-        const dexService = DirectDexService.getInstance();
+        // 根据选择的网络获取正确的DEX服务
+        const networkId = fromToken.network?.toUpperCase() || 'ETHEREUM';
+        const chainId = getChainIdFromNetwork(networkId);
+        const dexFactory = DexFactory.getInstance();
+        const dexService = await dexFactory.getDexService(chainId);
+        
+        console.log(`🔀 使用DEX服务: ${networkId} (Chain ID: ${chainId})`);
+        console.log(`🔍 调试信息: fromToken.network = ${fromToken.network}, networkId = ${networkId}, chainId = ${chainId}`);
+        console.log(`🔍 DEX服务类型: ${dexService.constructor.name}`);
+        
         const quote = await dexService.getQuote({
           tokenIn: fromToken,
           tokenOut: toToken,
@@ -493,7 +521,15 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       console.log('  - fromToken.network:', fromToken.network);
       console.log('  - toToken.network:', toToken.network);
 
-      const dexService = DirectDexService.getInstance();
+      // 根据选择的网络获取正确的DEX服务
+      const networkId = fromToken.network?.toUpperCase() || 'ETHEREUM';
+      const chainId = getChainIdFromNetwork(networkId);
+      const dexFactory = DexFactory.getInstance();
+      const dexService = await dexFactory.getDexService(chainId);
+      
+      console.log(`🔀 使用DEX服务: ${networkId} (Chain ID: ${chainId})`);
+      console.log(`🔍 调试信息: fromToken.network = ${fromToken.network}, networkId = ${networkId}, chainId = ${chainId}`);
+      console.log(`🔍 DEX服务类型: ${dexService.constructor.name}`);
       
       const quote = await dexService.getQuote({
         tokenIn: fromToken,
@@ -717,7 +753,7 @@ ${diagnosis.suggestions.map((suggestion, index) => `${index + 1}. ${suggestion}`
           if (hasIssues) {
             confirmMessage += `发现 ${debugResult.issues.length} 个问题。`;
           }
-          if (hasDiagnosis) {
+          if (hasDiagnosis && diagnosis) {
             confirmMessage += `\n\n🔍 错误诊断: ${diagnosis.message}`;
             confirmMessage += `\n\n建议解决方案:\n${diagnosis.suggestions.slice(0, 3).join('\n')}`;
           }
@@ -873,7 +909,14 @@ ${error instanceof Error ? error.message : '未知错误'}
     setIsCalculating(true);
     
     try {
-      const dexService = DirectDexService.getInstance();
+      // 根据交易参数中的网络获取正确的DEX服务
+      const networkId = pendingTradeParams.tokenIn.network?.toUpperCase() || 'ETHEREUM';
+      const chainId = getChainIdFromNetwork(networkId);
+      const dexFactory = DexFactory.getInstance();
+      const dexService = await dexFactory.getDexService(chainId);
+      
+      console.log(`🔀 执行交易使用DEX服务: ${networkId} (Chain ID: ${chainId})`);
+      
       const txHash = await dexService.executeTrade(pendingTradeParams);
       
       // 处理交易成功后的逻辑

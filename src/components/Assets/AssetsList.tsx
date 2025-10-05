@@ -89,7 +89,7 @@ const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => (
           OPTIMISM: '/icons/optimism.svg',
           POLYGON: '/icons/polygon.svg',
           ARBITRUM: '/icons/arbitrum.svg',
-          BNB: '/icons/bsc.svg',
+          BSC: '/icons/bsc.svg',
           AVALANCHE: '/icons/avalanche.svg',
           SOLANA: '/icons/solana.svg',
           SUI: '/icons/sui.svg',
@@ -220,7 +220,7 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
           try {
             // 使用正确的网络参数
             const network = asset.network?.toUpperCase() || 'ETHEREUM';
-            const price = await getTokenPrice(asset.symbol, network);
+            const price = await getTokenPrice(asset.symbol, network as any);
             console.log(`💰 获取 ${asset.symbol} 价格: $${price} (网络: ${network})`);
             return {
               key: `${asset.network}-${asset.symbol}`,

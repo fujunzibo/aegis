@@ -48,11 +48,11 @@ export const SUPPORTED_NETWORKS: Network[] = [
     explorerUrl: 'https://arbiscan.io'
   },
   {
-    id: 'BNB',
-    name: 'BNB Chain',
+    id: 'BSC',
+    name: 'BNB Smart Chain',
     icon: '/icons/bsc.svg',
-    chainId: Number(import.meta.env.VITE_BSC_CHAIN_ID),
-    rpcUrl: import.meta.env.VITE_BSC_NETWORK,
+    chainId: 56,
+    rpcUrl: 'https://bsc-dataseed.binance.org',
     symbol: 'BNB',
     explorerUrl: 'https://bscscan.com'
   },

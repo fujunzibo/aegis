@@ -3,6 +3,7 @@ import { DirectDexService } from './DirectDexService';
 import { ThrusterDexService } from './ThrusterDexService';
 import { TraderJoeDexService } from './TraderJoeDexService';
 import { UniswapV3DexService } from './UniswapV3DexService';
+import { PancakeSwapDexService } from './PancakeSwapDexService';
 import { SolanaDexService } from './SolanaDexService';
 import { BitcoinDexService } from './BitcoinDexService';
 import { SuiDexService } from './SuiDexService';
@@ -23,10 +24,14 @@ export class DexFactory {
   }
 
   private getDexType(chainId: number): string {
+    console.log(`🔍 DexFactory: 获取链ID ${chainId} 的DEX类型`);
+    
     // 根据chainId找到对应的网络配置
     const networkKey = Object.entries(NETWORKS).find(([, network]) => 
       network.chainId === chainId
     )?.[0];
+
+    console.log(`🔍 DexFactory: 找到网络 ${networkKey}`);
 
     if (!networkKey || !DEX_CONFIGS[networkKey as keyof typeof DEX_CONFIGS]) {
       console.warn(`No DEX configuration found for chainId ${chainId}, using DirectDexService as fallback`);
@@ -39,40 +44,59 @@ export class DexFactory {
       return 'direct';
     }
 
-    return DEX_CONFIGS[networkKey as keyof typeof DEX_CONFIGS].type;
+    const dexType = DEX_CONFIGS[networkKey as keyof typeof DEX_CONFIGS].type;
+    console.log(`🔍 DexFactory: 选择DEX类型 ${dexType} for network ${networkKey}`);
+    
+    return dexType;
   }
 
   async getDexService(chainId: number): Promise<IDexService> {
     const dexType = this.getDexType(chainId);
     const cacheKey = `${dexType}-${chainId}`;
 
+    console.log(`🔍 DexFactory: 缓存键 ${cacheKey}`);
+
     if (this.dexServices.has(cacheKey)) {
+      console.log(`🔍 DexFactory: 使用缓存的DEX服务 ${cacheKey}`);
       return this.dexServices.get(cacheKey)!;
     }
+
+    console.log(`🔍 DexFactory: 创建新的DEX服务 ${dexType} for chainId ${chainId}`);
 
     let dexService: IDexService;
     const provider = this.getProvider(chainId); // Add this line to define the provider
 
     switch (dexType) {
       case 'thruster':
+        console.log(`🔍 DexFactory: 创建ThrusterDexService`);
         dexService = new ThrusterDexService(chainId);
         break;
       case 'traderjoe_v2':
+        console.log(`🔍 DexFactory: 创建TraderJoeDexService`);
         dexService = new TraderJoeDexService(provider, chainId);
         break;
       case 'uniswap_v3':
+        console.log(`🔍 DexFactory: 创建UniswapV3DexService`);
         dexService = new UniswapV3DexService(provider, chainId);
         break;
+      case 'pancakeswap_v2':
+        console.log(`🔍 DexFactory: 创建PancakeSwapDexService`);
+        dexService = PancakeSwapDexService.getInstance();
+        break;
       case 'solana_dex':
+        console.log(`🔍 DexFactory: 创建SolanaDexService`);
         dexService = SolanaDexService.getInstance();
         break;
       case 'bitcoin_dex':
+        console.log(`🔍 DexFactory: 创建BitcoinDexService`);
         dexService = BitcoinDexService.getInstance();
         break;
       case 'sui_dex':
+        console.log(`🔍 DexFactory: 创建SuiDexService`);
         dexService = SuiDexService.getInstance();
         break;
       default:
+        console.log(`🔍 DexFactory: 使用默认DirectDexService`);
         dexService = DirectDexService.getInstance();
         break;
     }

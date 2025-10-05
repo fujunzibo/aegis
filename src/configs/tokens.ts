@@ -80,34 +80,34 @@ export const TOKENS: TokenConfigs = {
     network: 'ETHEREUM'
   },
 
-  // BNB Chain Tokens
-  ETH_BNB: {
+  // BSC Tokens
+  BNB_BSC: {
     symbol: 'BNB',
     name: 'BNB',
     address: 'native',
     decimals: 18,
-    network: 'BNB'
+    network: 'BSC'
   },
-  WBNB_BNB: {
+  WBNB_BSC: {
     symbol: 'WBNB',
     name: 'Wrapped BNB',
     address: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
     decimals: 18,
-    network: 'BNB'
+    network: 'BSC'
   },
-  USDT_BNB: {
+  USDT_BSC: {
     symbol: 'USDT',
-    name: 'Tether USD (BNB)',
+    name: 'Tether USD (BSC)',
     address: '0x55d398326f99059fF775485246999027B3197955',
     decimals: 18,
-    network: 'BNB'
+    network: 'BSC'
   },
-  USDC_BNB: {
+  USDC_BSC: {
     symbol: 'USDC',
-    name: 'USD Coin (BNB)',
+    name: 'USD Coin (BSC)',
     address: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d',
     decimals: 18,
-    network: 'BNB'
+    network: 'BSC'
   },
 
   // Polygon Tokens

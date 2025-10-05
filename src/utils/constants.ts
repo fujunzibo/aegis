@@ -49,12 +49,24 @@ export const NETWORKS = {
     explorer: 'https://basescan.org',
     symbol: 'ETH'
   },
-  BNB: {
-    name: 'BNB Chain',
+  BSC: {
+    name: 'BNB Smart Chain',
     chainId: 56,
     rpcUrl: 'https://bsc-dataseed.binance.org',
     explorer: 'https://bscscan.com',
-    symbol: 'BNB'
+    symbol: 'BNB',
+    alternativeRpcUrls: [
+      'https://bsc-dataseed1.binance.org',
+      'https://bsc-dataseed2.binance.org',
+      'https://bsc-dataseed3.binance.org',
+      'https://bsc-dataseed4.binance.org',
+      'https://bsc-dataseed1.defibit.io',
+      'https://bsc-dataseed2.defibit.io',
+      'https://bsc-dataseed3.defibit.io',
+      'https://bsc-dataseed1.ninicoin.io',
+      'https://bsc-dataseed2.ninicoin.io',
+      'https://bsc-dataseed3.ninicoin.io'
+    ]
   },
   AVALANCHE: {
     name: 'Avalanche',
@@ -197,6 +209,55 @@ export const TOKENS = {
     symbol: 'ARB',
     address: '0x912CE59144191C1204E64559FE8253a0e49E6548',
     network: 'ARBITRUM',
+    decimals: 18
+  },
+  // BSC tokens
+  BNB_BSC: {
+    symbol: 'BNB',
+    address: 'native',
+    network: 'BSC',
+    decimals: 18
+  },
+  WBNB_BSC: {
+    symbol: 'WBNB',
+    address: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+    network: 'BSC',
+    decimals: 18
+  },
+  USDT_BSC: {
+    symbol: 'USDT',
+    address: '0x55d398326f99059fF775485246999027B3197955',
+    network: 'BSC',
+    decimals: 18
+  },
+  USDC_BSC: {
+    symbol: 'USDC',
+    address: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d',
+    network: 'BSC',
+    decimals: 18
+  },
+  BUSD_BSC: {
+    symbol: 'BUSD',
+    address: '0xe9e7CEA3DedcA5984780Bafc599bD69ADd087D56',
+    network: 'BSC',
+    decimals: 18
+  },
+  CAKE_BSC: {
+    symbol: 'CAKE',
+    address: '0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82',
+    network: 'BSC',
+    decimals: 18
+  },
+  ETH_BSC: {
+    symbol: 'ETH',
+    address: '0x2170Ed0880ac9A755fd29B2688956BD959F933F8',
+    network: 'BSC',
+    decimals: 18
+  },
+  BTCB_BSC: {
+    symbol: 'BTCB',
+    address: '0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c',
+    network: 'BSC',
     decimals: 18
   },
   // Polygon tokens
@@ -357,11 +418,14 @@ export const DEX_CONFIGS = {
     quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
     defaultFee: 3000
   },
-  BNB: {
-    type: 'uniswap_v3',
-    router: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
-    quoter: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
-    defaultFee: 3000
+  BSC: {
+    type: 'pancakeswap_v2',
+    router: '0x10ED43C718714eb63d5aA57B78B54704E256024E', // PancakeSwap V2 Router
+    quoter: '0xB048Bf43c3C672Ee7cE2d7862f18C8aDf17B8C1d', // PancakeSwap V3 Quoter
+    factory: '0xcA143Ce0Fe65960E6Aa4D42C8d3cE161c2B6604F', // PancakeSwap V2 Factory
+    factoryV3: '0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865', // PancakeSwap V3 Factory
+    defaultFee: 2500, // 0.25%
+    supportedFees: [100, 500, 2500, 10000] // 0.01%, 0.05%, 0.25%, 1%
   },
   AVALANCHE: {
     type: 'traderjoe_v2',

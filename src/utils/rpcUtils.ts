@@ -39,7 +39,7 @@ const NETWORK_RPC_CONFIGS = {
       'https://rpc.ankr.com/base'
     ]
   },
-  BNB: {
+  BSC: {
     primary: 'https://bsc-dataseed.binance.org',
     fallbacks: [
       'https://bsc.publicnode.com',
@@ -108,7 +108,7 @@ const NETWORK_METHOD_SUPPORT = {
   ARBITRUM: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   POLYGON: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   BASE: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  BNB: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
+  BSC: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   AVALANCHE: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   CELO: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   ZKSYNC: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],

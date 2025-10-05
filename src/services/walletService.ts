@@ -75,7 +75,7 @@ const createOfflineWeb3Instance = (networkId: string): Web3 => {
       'ARBITRUM': 42161,
       'POLYGON': 137,
       'BASE': 8453,
-      'BNB': 56,
+      'BSC': 56,
       'AVALANCHE': 43114,
       'CELO': 42220,
       'ZKSYNC': 324,
