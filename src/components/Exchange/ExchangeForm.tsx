@@ -642,7 +642,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         console.log('✅ 原生代币（ETH），无需授权');
       }
 
-      const txHash = await dexService.executeTrade({
+      const txResult = await dexService.executeTrade({
         tokenIn: fromToken,
         tokenOut: toToken,
         amount: amount,
@@ -650,6 +650,25 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         slippageTolerance: 2.0,
         privateKey: selectedWallet.privateKey
       });
+
+      // 解析交易结果（可能包含实际输出金额）
+      const [txHash, actualAmountOut] = typeof txResult === 'string' && txResult.includes('|')
+        ? (txResult as string).split('|')
+        : [txResult as string, quote?.estimatedAmount ?? '0'];
+
+      // 清理缓存并按网络刷新资产（只刷新涉及的网络）
+      try {
+        const { fetchAssetsForNetwork } = await import('../../services/walletService');
+        const fromNet = fromTokenData.network;
+        const toNet = toTokenData.network;
+        const uniqueNetworks = Array.from(new Set([fromNet, toNet].filter(Boolean)));
+        for (const net of uniqueNetworks) {
+          await fetchAssetsForNetwork(net as string);
+        }
+        console.log('✅ 已按网络刷新资产');
+      } catch (refreshErr) {
+        console.warn('⚠️ 刷新资产失败，将依赖下一周期刷新:', refreshErr);
+      }
 
       const fromAsset = assets.find(
         asset => asset.symbol === fromTokenData.symbol && asset.network === fromTokenData.network
@@ -666,7 +685,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       const toAsset = assets.find(
         asset => asset.symbol === toTokenData.symbol && asset.network === toTokenData.network
       );
-      const estimatedAmount = parseFloat(quote.estimatedAmount);
+      const estimatedAmount = parseFloat((actualAmountOut && actualAmountOut !== '0') ? actualAmountOut : quote.estimatedAmount);
       if (toAsset) {
         const currentBalance = parseFloat(toAsset.balance);
         dispatch(updateAsset({
@@ -678,7 +697,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
           symbol: toTokenData.symbol,
           name: toTokenData.name,
           network: toTokenData.network,
-          balance: quote.estimatedAmount,
+          balance: (actualAmountOut && actualAmountOut !== '0') ? actualAmountOut : quote.estimatedAmount,
           price: toTokenData.price,
           icon: toTokenData.icon,
           contractAddress: toTokenData.address,

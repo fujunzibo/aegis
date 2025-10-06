@@ -195,6 +195,13 @@ export const TOKENS = {
     network: 'ARBITRUM',
     decimals: 6
   },
+  USDT_ARBITRUM: {
+    symbol: 'USDT',
+    name: 'Tether USD (Arbitrum)',
+    address: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
+    network: 'ARBITRUM',
+    decimals: 6
+  },
   ARB: {
     symbol: 'ARB',
     address: '0x912CE59144191C1204E64559FE8253a0e49E6548',

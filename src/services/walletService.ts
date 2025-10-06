@@ -493,6 +493,41 @@ export const fetchAllNetworkAssets = async () => {
   }
 };
 
+// 按网络刷新资产（仅刷新一个网络，避免全量开销）
+export const fetchAssetsForNetwork = async (networkId: string) => {
+  try {
+    const selectedWallet = store.getState().user.selectedWallet;
+    if (!selectedWallet) {
+      console.error('未选择钱包');
+      return;
+    }
+
+    const upperNetworkId = (networkId || '').toUpperCase() as SupportedNetworks;
+    const networkConfig = (NETWORKS as any)[upperNetworkId];
+    if (!networkConfig) {
+      console.warn(`不支持的网络: ${upperNetworkId}`);
+      return;
+    }
+
+    switch (upperNetworkId) {
+      case 'SOLANA':
+        await fetchSolanaWalletBalances();
+        break;
+      case 'BITCOIN':
+        await fetchBTCWalletBalances();
+        break;
+      case 'SUI':
+        await fetchSuiWalletBalances();
+        break;
+      default:
+        await fetchEVMWalletBalances(upperNetworkId as any, networkConfig);
+        break;
+    }
+  } catch (err) {
+    console.error(`按网络刷新资产失败: ${networkId}`, err);
+  }
+};
+
 interface BalanceUpdateOptions {
   intervalMs?: number;
   networkId?: string;
