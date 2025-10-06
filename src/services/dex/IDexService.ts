@@ -27,6 +27,7 @@ export interface SwapParams {
   amount: string;
   recipient: string;
   slippageTolerance: number;
+  privateKey: string;
 }
 
 export interface QuoteParams {

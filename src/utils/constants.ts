@@ -89,16 +89,6 @@ export const NETWORKS = {
     explorer: 'https://explorer.zksync.io',
     symbol: 'ETH'
   },
-  WORLD_CHAIN: {
-    name: 'World Chain',
-    chainId: 480,
-    rpcUrl: 'http://localhost:3001/api/rpc/world-chain',
-    explorer: 'https://explorer.worldcoin.org',
-    symbol: 'WLD',
-    alternativeRpcUrls: [
-      'http://localhost:3001/api/rpc/world-chain'
-    ]
-  },
   ZORA: {
     name: 'Zora Network',
     chainId: 7777777,

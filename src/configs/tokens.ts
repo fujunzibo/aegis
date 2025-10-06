@@ -408,28 +408,6 @@ export const TOKENS: TokenConfigs = {
     network: 'ZKSYNC'
   },
 
-  // World Chain Tokens
-  WLD_WORLD_CHAIN: {
-    symbol: 'WLD',
-    name: 'Worldcoin',
-    address: 'native',
-    decimals: 18,
-    network: 'WORLD_CHAIN'
-  },
-  ETH_WORLD_CHAIN: {
-    symbol: 'ETH',
-    name: 'Ethereum (World Chain)',
-    address: '0x4200000000000000000000000000000000000006',
-    decimals: 18,
-    network: 'WORLD_CHAIN'
-  },
-  USDC_WORLD_CHAIN: {
-    symbol: 'USDC',
-    name: 'USD Coin (World Chain)',
-    address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
-    decimals: 6,
-    network: 'WORLD_CHAIN'
-  },
 
   // Zora Network Tokens
   ETH_ZORA: {

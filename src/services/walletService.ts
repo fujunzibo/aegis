@@ -79,7 +79,6 @@ const createOfflineWeb3Instance = (networkId: string): Web3 => {
       'AVALANCHE': 43114,
       'CELO': 42220,
       'ZKSYNC': 324,
-      'WORLD_CHAIN': 480,
       'ZORA': 7777777,
       'BLAST': 81457,
       'MANTA': 169,
@@ -277,11 +276,6 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
   } catch (error) {
     console.error(`获取原生代币余额失败: ${upperNetworkId}`, error);
     
-    // 如果是World Chain网络，暂时跳过（避免429错误）
-    if (upperNetworkId === 'WORLD_CHAIN') {
-      console.warn(`⚠️ World Chain网络暂时跳过（避免速率限制），跳过 ${upperNetworkId} 网络`);
-      return;
-    }
   }
 
   // 获取ERC20代币余额

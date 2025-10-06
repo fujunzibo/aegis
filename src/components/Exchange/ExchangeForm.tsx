@@ -647,7 +647,8 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         tokenOut: toToken,
         amount: amount,
         recipient: selectedWallet.address,
-        slippageTolerance: 2.0
+        slippageTolerance: 2.0,
+        privateKey: selectedWallet.privateKey
       });
 
       const fromAsset = assets.find(

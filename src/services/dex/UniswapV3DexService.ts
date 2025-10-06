@@ -459,13 +459,29 @@ export class UniswapV3DexService implements IDexService {
       console.log(`🔍 交易配置: router=${routerAddress}, fee=${fee}`);
 
       // 计算最小输出金额（考虑滑点）
-      const slippageMultiplier = (100 - params.slippageTolerance) / 100;
+      // 确保滑点容忍度至少为 1%，避免 STF 错误
+      const minSlippageTolerance = Math.max(params.slippageTolerance, 1.0);
+      const slippageMultiplier = (100 - minSlippageTolerance) / 100;
+      
+      console.log(`🔍 滑点容忍度: ${params.slippageTolerance}% -> ${minSlippageTolerance}% (调整后)`);
       const amountIn = ethers.parseUnits(params.amount, params.tokenIn.decimals);
       
-      // 这里应该调用 quoter 获取实际输出金额，然后应用滑点
-      // 为了简化，我们使用一个估算值
-      const estimatedAmountOut = ethers.parseUnits("1000", params.tokenOut.decimals); // 临时值
-      const minimumAmountOut = BigInt(Math.floor(Number(estimatedAmountOut) * slippageMultiplier));
+      // 使用 quoter 获取实际输出金额
+      console.log(`🔍 获取实际输出金额...`);
+      const quoter = new ethers.Contract(config.quoter, UNISWAP_V3_QUOTER_ABI, this.provider);
+      const quotedAmountOut = await quoter.quoteExactInputSingle.staticCall(
+        tokenInAddress,
+        tokenOutAddress,
+        fee,
+        amountIn,
+        0 // sqrtPriceLimitX96
+      );
+      
+      console.log(`🔍 报价输出金额: ${ethers.formatUnits(quotedAmountOut, params.tokenOut.decimals)} ${params.tokenOut.symbol}`);
+      
+      // 应用滑点容忍度
+      const minimumAmountOut = BigInt(Math.floor(Number(quotedAmountOut) * slippageMultiplier));
+      console.log(`🔍 最小输出金额 (滑点 ${params.slippageTolerance}%): ${ethers.formatUnits(minimumAmountOut, params.tokenOut.decimals)} ${params.tokenOut.symbol}`);
 
       console.log(`🔍 交易参数: amountIn=${amountIn.toString()}, minimumAmountOut=${minimumAmountOut.toString()}`);
 
@@ -483,12 +499,100 @@ export class UniswapV3DexService implements IDexService {
 
       console.log(`🔍 交换参数:`, swapParams);
 
-      // 这里应该调用实际的合约方法执行交易
-      // 由于这是一个复杂的实现，我们返回一个模拟的交易哈希
-      const mockTxHash = `0x${Math.random().toString(16).substr(2, 64)}`;
+      // 实现真实的 Uniswap V3 交易
+      console.log(`🔍 开始执行真实区块链交易...`);
       
-      console.log(`✅ 交易执行成功，交易哈希: ${mockTxHash}`);
-      return mockTxHash;
+      // 使用项目内部的私钥签名
+      const { privateKey } = params;
+      if (!privateKey) {
+        throw new Error('缺少私钥，无法签名交易');
+      }
+
+      // 创建 Web3 实例和账户
+      const { createWeb3Instance } = await import('../../utils/web3');
+      const web3 = createWeb3Instance(this.networkKey.toLowerCase());
+      const account = web3.eth.accounts.privateKeyToAccount(privateKey);
+      web3.eth.accounts.wallet.add(account);
+
+      // 创建 ethers 钱包
+      const wallet = new ethers.Wallet(privateKey, this.provider);
+      
+      // 获取路由器合约（使用签名器）
+      const router = new ethers.Contract(routerAddress, [
+        {
+          "inputs": [
+            {
+              "components": [
+                {"internalType": "address", "name": "tokenIn", "type": "address"},
+                {"internalType": "address", "name": "tokenOut", "type": "address"},
+                {"internalType": "uint24", "name": "fee", "type": "uint24"},
+                {"internalType": "address", "name": "recipient", "type": "address"},
+                {"internalType": "uint256", "name": "deadline", "type": "uint256"},
+                {"internalType": "uint256", "name": "amountIn", "type": "uint256"},
+                {"internalType": "uint256", "name": "amountOutMinimum", "type": "uint256"},
+                {"internalType": "uint160", "name": "sqrtPriceLimitX96", "type": "uint160"}
+              ],
+              "internalType": "struct ISwapRouter.ExactInputSingleParams",
+              "name": "params",
+              "type": "tuple"
+            }
+          ],
+          "name": "exactInputSingle",
+          "outputs": [{"internalType": "uint256", "name": "amountOut", "type": "uint256"}],
+          "stateMutability": "payable",
+          "type": "function"
+        }
+      ], wallet);
+
+      // 获取当前 gas 价格
+      const gasPrice = await this.provider.getFeeData();
+      console.log(`🔍 Gas 价格: ${gasPrice.gasPrice?.toString()}`);
+
+      // 构建交易参数
+      const exactInputSingleParams = {
+        tokenIn: tokenInAddress,
+        tokenOut: tokenOutAddress,
+        fee: fee,
+        recipient: params.recipient,
+        deadline: Math.floor(Date.now() / 1000) + 1800, // 30分钟后过期
+        amountIn: amountIn,
+        amountOutMinimum: minimumAmountOut,
+        sqrtPriceLimitX96: 0 // 不限制价格
+      };
+
+      console.log(`🔍 交易参数:`, exactInputSingleParams);
+
+      // 估算 gas 限制，如果失败则使用默认值
+      let gasLimit;
+      try {
+        gasLimit = await router.exactInputSingle.estimateGas(exactInputSingleParams);
+        console.log(`🔍 估算 Gas 限制: ${gasLimit.toString()}`);
+      } catch (gasError) {
+        console.warn(`⚠️ Gas 估算失败，使用默认值: ${gasError.message}`);
+        gasLimit = BigInt(300000); // 默认 gas 限制
+      }
+
+      // 发送交易
+      const tx = await router.exactInputSingle(exactInputSingleParams, {
+        gasLimit: gasLimit,
+        gasPrice: gasPrice.gasPrice,
+        value: params.tokenIn.address === 'native' ? amountIn : 0 // 如果是原生代币，需要发送 ETH
+      });
+
+      console.log(`🔍 交易已发送，等待确认...`);
+      console.log(`🔍 交易哈希: ${tx.hash}`);
+
+      // 等待交易确认
+      const receipt = await tx.wait();
+      
+      console.log(`✅ 交易确认成功！`);
+      console.log(`🔍 交易详情:`);
+      console.log(`  - 交易哈希: ${tx.hash}`);
+      console.log(`  - Gas 使用: ${receipt.gasUsed.toString()}`);
+      console.log(`  - 区块号: ${receipt.blockNumber}`);
+      console.log(`  - 状态: ${receipt.status === 1 ? '成功' : '失败'}`);
+      
+      return tx.hash;
 
     } catch (error) {
       console.error('❌ 交易执行失败:', error);
