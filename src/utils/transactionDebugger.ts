@@ -337,7 +337,11 @@ export class TransactionDebugger {
           BSC: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
           AVALANCHE: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7'
         };
-        const wethAddress = wethAddresses[network] || '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
+        const wethAddress = wethAddresses[network];
+        if (!wethAddress) {
+          console.error(`❌ 未找到 ${network} 网络的 WETH 地址配置`);
+          throw new Error(`不支持的网络: ${network}`);
+        }
         const tokenA = isNativeToken ? wethAddress : tokenInAddress;
         
         console.log(`🔍 开始查询流动性池...`);
