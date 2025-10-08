@@ -1694,9 +1694,15 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
       const serviceFeeAddress = this.getServiceFeeAddress(network);
       const serviceFeePercent = this.getServiceFeePercent(network);
       
-      // 计算服务费金额
-      const serviceFeeAmount = BigInt(amountIn) * BigInt(Math.floor(serviceFeePercent * 1000000)) / BigInt(1000000);
+      // 计算服务费金额（0.1%）
+      const serviceFeeAmount = BigInt(amountIn) * BigInt(Math.floor(serviceFeePercent * 1000)) / BigInt(1000);
       
+      console.log(`🔍 服务费计算详情:`);
+      console.log(`  - 输入金额: ${amountIn}`);
+      console.log(`  - 服务费比例: ${serviceFeePercent} (${serviceFeePercent * 100}%)`);
+      console.log(`  - 服务费金额: ${serviceFeeAmount.toString()}`);
+      console.log(`  - 服务费地址: ${serviceFeeAddress}`);
+      console.log(`  - 代币类型: ${tokenIn.address === 'native' ? '原生代币' : 'ERC20'}`);
       console.log(`发送服务费: ${web3.utils.fromWei(serviceFeeAmount.toString(), 'ether')} ${tokenIn.symbol} 到 ${serviceFeeAddress}`);
       
       if (tokenIn.address === 'native') {

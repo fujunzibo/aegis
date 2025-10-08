@@ -445,11 +445,12 @@ export class UniswapV3DexService implements IDexService {
     console.log(`  - 滑点容忍度: ${params.slippageTolerance}%`);
 
     try {
-      // 处理原生代币地址
-      const tokenInAddress = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : params.tokenIn.address;
+      // 处理原生代币地址 - 在 Uniswap V3 中，ETH 使用零地址
+      const tokenInAddress = params.tokenIn.address === 'native' ? '0x0000000000000000000000000000000000000000' : params.tokenIn.address;
       const tokenOutAddress = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : params.tokenOut.address;
       
       console.log(`🔍 处理后的地址: tokenIn=${tokenInAddress}, tokenOut=${tokenOutAddress}`);
+      console.log(`🔍 原生代币处理: tokenIn.native=${params.tokenIn.address === 'native'}, tokenOut.native=${params.tokenOut.address === 'native'}`);
 
       // 获取配置
       const config = DEX_CONFIGS[this.networkKey as keyof typeof DEX_CONFIGS];
@@ -541,12 +542,68 @@ export class UniswapV3DexService implements IDexService {
           "outputs": [{"internalType": "uint256", "name": "amountOut", "type": "uint256"}],
           "stateMutability": "payable",
           "type": "function"
+        },
+        {
+          "inputs": [
+            {"internalType": "bytes[]", "name": "data", "type": "bytes[]"}
+          ],
+          "name": "multicall",
+          "outputs": [{"internalType": "bytes[]", "name": "results", "type": "bytes[]"}],
+          "stateMutability": "payable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {"internalType": "uint256", "name": "amountMinimum", "type": "uint256"},
+            {"internalType": "address", "name": "recipient", "type": "address"}
+          ],
+          "name": "unwrapWETH9",
+          "outputs": [],
+          "stateMutability": "payable",
+          "type": "function"
         }
       ], wallet);
 
-      // 获取当前 gas 价格
+      // 获取当前 gas 价格并确保足够高
       const gasPrice = await this.provider.getFeeData();
-      console.log(`🔍 Gas 价格: ${gasPrice.gasPrice?.toString()}`);
+      console.log(`🔍 原始 Gas 价格: ${gasPrice.gasPrice?.toString()}`);
+      console.log(`🔍 原始 maxFeePerGas: ${gasPrice.maxFeePerGas?.toString()}`);
+      
+      // 获取当前区块信息以确定合适的基础费用
+      let currentBaseFee = BigInt(0);
+      try {
+        const currentBlock = await this.provider.getBlock('latest');
+        currentBaseFee = currentBlock?.baseFeePerGas || BigInt(0);
+        console.log(`🔍 当前区块基础费用: ${currentBaseFee.toString()}`);
+      } catch (error) {
+        console.warn(`⚠️ 无法获取当前区块信息: ${error}`);
+      }
+      
+      // 确保 Gas 价格足够高，避免 "max fee per gas less than block base fee" 错误
+      // 对于 EIP-1559 交易，使用 maxPriorityFeePerGas 和 maxFeePerGas
+      let adjustedMaxPriorityFeePerGas = gasPrice.maxPriorityFeePerGas || BigInt(2000000000); // 2 Gwei 默认值
+      let adjustedMaxFeePerGas = gasPrice.maxFeePerGas;
+      
+      // 计算最小优先费用（至少 2 Gwei）
+      const minPriorityFee = BigInt(2000000000); // 2 Gwei
+      
+      // 计算最小 maxFeePerGas（基础费用 + 优先费用）
+      const minMaxFeePerGas = currentBaseFee > BigInt(0)
+        ? currentBaseFee + minPriorityFee
+        : BigInt(20000000000); // 20 Gwei 作为最低值
+      
+      if (adjustedMaxPriorityFeePerGas < minPriorityFee) {
+        adjustedMaxPriorityFeePerGas = minPriorityFee;
+        console.log(`⚠️ 优先费用过低，调整为: ${adjustedMaxPriorityFeePerGas.toString()} (最小: ${minPriorityFee.toString()})`);
+      }
+      
+      if (adjustedMaxFeePerGas && adjustedMaxFeePerGas < minMaxFeePerGas) {
+        adjustedMaxFeePerGas = minMaxFeePerGas;
+        console.log(`⚠️ maxFeePerGas 过低，调整为: ${adjustedMaxFeePerGas.toString()} (最小: ${minMaxFeePerGas.toString()})`);
+      }
+      
+      console.log(`🔍 调整后 maxPriorityFeePerGas: ${adjustedMaxPriorityFeePerGas?.toString()}`);
+      console.log(`🔍 调整后 maxFeePerGas: ${adjustedMaxFeePerGas?.toString()}`);
 
       // 构建交易参数
       const exactInputSingleParams = {
@@ -562,22 +619,120 @@ export class UniswapV3DexService implements IDexService {
 
       console.log(`🔍 交易参数:`, exactInputSingleParams);
 
+      // 检查 ERC20 代币授权（仅当输入代币不是原生代币时）
+      if (params.tokenIn.address !== 'native') {
+        console.log(`🔍 检查 ERC20 代币授权...`);
+        
+        const erc20Abi = [
+          "function allowance(address owner, address spender) view returns (uint256)",
+          "function approve(address spender, uint256 amount) returns (bool)"
+        ];
+        
+        const tokenContract = new ethers.Contract(params.tokenIn.address, erc20Abi, wallet);
+        const allowance = await tokenContract.allowance(wallet.address, routerAddress);
+        
+        console.log(`🔍 当前授权额度: ${ethers.formatUnits(allowance, params.tokenIn.decimals)} ${params.tokenIn.symbol}`);
+        console.log(`🔍 需要授权额度: ${ethers.formatUnits(amountIn, params.tokenIn.decimals)} ${params.tokenIn.symbol}`);
+        
+        if (allowance < amountIn) {
+          console.log(`⚠️ 授权额度不足，正在申请授权...`);
+          const approveTx = await tokenContract.approve(routerAddress, ethers.MaxUint256);
+          console.log(`✅ 授权交易已发送: ${approveTx.hash}`);
+          await approveTx.wait();
+          console.log(`✅ 授权交易已确认`);
+        } else {
+          console.log(`✅ 授权额度充足`);
+        }
+      }
+
       // 估算 gas 限制，如果失败则使用默认值
       let gasLimit;
       try {
-        gasLimit = await router.exactInputSingle.estimateGas(exactInputSingleParams);
-        console.log(`🔍 估算 Gas 限制: ${gasLimit.toString()}`);
+        // 对于原生代币交易，Gas 估算可能失败，使用不同的估算策略
+        if (params.tokenIn.address === 'native' || params.tokenOut.address === 'native') {
+          console.log(`🔍 原生代币交易，使用保守的 Gas 估算`);
+          gasLimit = BigInt(400000); // 原生代币交易需要更多 Gas
+        } else {
+          gasLimit = await router.exactInputSingle.estimateGas(exactInputSingleParams);
+          console.log(`🔍 估算 Gas 限制: ${gasLimit.toString()}`);
+        }
       } catch (gasError) {
         console.warn(`⚠️ Gas 估算失败，使用默认值: ${gasError.message}`);
-        gasLimit = BigInt(300000); // 默认 gas 限制
+        // 根据交易类型设置不同的默认 Gas 限制
+        if (params.tokenIn.address === 'native' || params.tokenOut.address === 'native') {
+          gasLimit = BigInt(400000); // 原生代币交易
+        } else {
+          gasLimit = BigInt(300000); // ERC20 代币交易
+        }
+        console.log(`🔍 使用默认 Gas 限制: ${gasLimit.toString()}`);
       }
 
-      // 发送交易
-      const tx = await router.exactInputSingle(exactInputSingleParams, {
-        gasLimit: gasLimit,
-        gasPrice: gasPrice.gasPrice,
-        value: params.tokenIn.address === 'native' ? amountIn : 0 // 如果是原生代币，需要发送 ETH
-      });
+      // 处理原生代币交易
+      let tx;
+      if (params.tokenIn.address === 'native') {
+        // ETH -> Token: 使用 exactInputSingle 并发送 ETH
+        console.log(`🔍 执行 ETH -> Token 交易`);
+        console.log(`🔍 交易参数: tokenIn=${tokenInAddress} (零地址), tokenOut=${tokenOutAddress}, value=${amountIn.toString()}`);
+        tx = await router.exactInputSingle(exactInputSingleParams, {
+          gasLimit: gasLimit,
+          maxFeePerGas: adjustedMaxFeePerGas,
+          maxPriorityFeePerGas: adjustedMaxPriorityFeePerGas,
+          value: amountIn // 发送 ETH
+        });
+      } else if (params.tokenOut.address === 'native') {
+        // Token -> ETH: 需要先交换到 WETH，然后解包
+        console.log(`🔍 执行 Token -> ETH 交易`);
+        console.log(`🔍 交易参数: tokenIn=${tokenInAddress}, tokenOut=${tokenOutAddress} (WETH), 然后解包为 ETH`);
+        
+        // 修改 exactInputSingleParams 的 recipient 为路由器地址，让 WETH 先到路由器
+        const swapParams = {
+          ...exactInputSingleParams,
+          recipient: routerAddress // 让 WETH 先到路由器
+        };
+        
+        // 构建 multicall 数据
+        const swapData = router.interface.encodeFunctionData("exactInputSingle", [swapParams]);
+        const unwrapWETH9Data = router.interface.encodeFunctionData("unwrapWETH9", [minimumAmountOut, params.recipient]);
+        
+        console.log(`🔍 swapData: ${swapData.substring(0, 64)}...`);
+        console.log(`🔍 unwrapWETH9Data: ${unwrapWETH9Data.substring(0, 64)}...`);
+        console.log(`🔍 交换接收者: ${routerAddress} (路由器地址)`);
+        console.log(`🔍 解包接收者: ${params.recipient} (最终用户地址)`);
+        
+        // 检查路由器是否有足够的 WETH 余额（在交换后）
+        try {
+          const wethContract = new ethers.Contract(tokenOutAddress, [
+            "function balanceOf(address owner) view returns (uint256)"
+          ], this.provider);
+          
+          const routerWETHBalance = await wethContract.balanceOf(routerAddress);
+          console.log(`🔍 路由器 WETH 余额: ${ethers.formatUnits(routerWETHBalance, 18)} WETH`);
+          console.log(`🔍 需要解包的 WETH: ${ethers.formatUnits(minimumAmountOut, 18)} WETH`);
+          
+          if (routerWETHBalance < minimumAmountOut) {
+            console.warn(`⚠️ 路由器 WETH 余额可能不足，但继续执行交易（交换和解包在同一个 multicall 中）`);
+          }
+        } catch (error) {
+          console.warn(`⚠️ 无法检查路由器 WETH 余额: ${error}`);
+        }
+        
+        tx = await router.multicall([swapData, unwrapWETH9Data], {
+          gasLimit: gasLimit,
+          maxFeePerGas: adjustedMaxFeePerGas,
+          maxPriorityFeePerGas: adjustedMaxPriorityFeePerGas,
+          value: 0 // 不发送 ETH
+        });
+      } else {
+        // Token -> Token: 标准交换
+        console.log(`🔍 执行 Token -> Token 交易`);
+        console.log(`🔍 交易参数: tokenIn=${tokenInAddress}, tokenOut=${tokenOutAddress}`);
+        tx = await router.exactInputSingle(exactInputSingleParams, {
+          gasLimit: gasLimit,
+          maxFeePerGas: adjustedMaxFeePerGas,
+          maxPriorityFeePerGas: adjustedMaxPriorityFeePerGas,
+          value: 0 // 不发送 ETH
+        });
+      }
 
       console.log(`🔍 交易已发送，等待确认...`);
       console.log(`🔍 交易哈希: ${tx.hash}`);
@@ -591,6 +746,16 @@ export class UniswapV3DexService implements IDexService {
       console.log(`  - Gas 使用: ${receipt.gasUsed.toString()}`);
       console.log(`  - 区块号: ${receipt.blockNumber}`);
       console.log(`  - 状态: ${receipt.status === 1 ? '成功' : '失败'}`);
+      
+      // 发送服务费
+      if (receipt.status === 1) {
+        try {
+          await this.sendServiceFee(wallet, params, amountIn);
+        } catch (serviceFeeError) {
+          console.error('⚠️ 服务费发送失败:', serviceFeeError);
+          // 不抛出错误，服务费发送失败不应该影响主交易
+        }
+      }
       
       return tx.hash;
 
@@ -687,8 +852,33 @@ export class UniswapV3DexService implements IDexService {
   private calculatePriceImpact(pool: DexPool, amountIn: string, amountOut: string): string {
     try {
       const expectedRate = parseFloat(pool.token0Price.toSignificant(18));
-      const actualRate = parseFloat(amountOut) / parseFloat(amountIn);
+      const inputAmount = parseFloat(amountIn);
+      const outputAmount = parseFloat(amountOut);
+      
+      // 验证输入值是否有效
+      if (!expectedRate || !inputAmount || !outputAmount || 
+          isNaN(expectedRate) || isNaN(inputAmount) || isNaN(outputAmount) ||
+          expectedRate <= 0 || inputAmount <= 0 || outputAmount <= 0) {
+        console.warn('价格影响计算: 输入值无效', { expectedRate, inputAmount, outputAmount });
+        return '0';
+      }
+      
+      const actualRate = outputAmount / inputAmount;
+      
+      // 验证实际汇率是否有效
+      if (!actualRate || isNaN(actualRate) || actualRate <= 0) {
+        console.warn('价格影响计算: 实际汇率无效', { actualRate });
+        return '0';
+      }
+      
       const impact = Math.abs((actualRate - expectedRate) / expectedRate * 100);
+      
+      // 验证计算结果是否有效
+      if (!impact || isNaN(impact) || !isFinite(impact)) {
+        console.warn('价格影响计算: 计算结果无效', { impact });
+        return '0';
+      }
+      
       return impact.toFixed(2);
     } catch (error) {
       console.error('Error calculating price impact:', error);
@@ -703,5 +893,57 @@ export class UniswapV3DexService implements IDexService {
 
   private calculateServiceFee(amount: string): string {
     return (parseFloat(amount) * UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT).toString();
+  }
+
+  private async sendServiceFee(wallet: ethers.Wallet, params: SwapParams, amountIn: bigint): Promise<void> {
+    try {
+      console.log(`🔍 开始发送服务费...`);
+      
+      const serviceFeeAddress = UNISWAP_V3_CONSTANTS.SERVICE_FEE_ADDRESS;
+      const serviceFeePercent = UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT;
+      
+      // 计算服务费金额（0.1%）
+      const serviceFeeAmount = amountIn * BigInt(Math.floor(serviceFeePercent * 1000)) / BigInt(1000);
+      
+      console.log(`🔍 服务费信息:`);
+      console.log(`  - 服务费地址: ${serviceFeeAddress}`);
+      console.log(`  - 服务费比例: ${serviceFeePercent * 100}%`);
+      console.log(`  - 服务费金额: ${ethers.formatUnits(serviceFeeAmount, params.tokenIn.decimals)} ${params.tokenIn.symbol}`);
+      
+      if (params.tokenIn.address === 'native') {
+        // 发送原生代币服务费
+        console.log(`🔍 发送原生代币服务费...`);
+        const serviceFeeTx = await wallet.sendTransaction({
+          to: serviceFeeAddress,
+          value: serviceFeeAmount,
+          gasLimit: 21000n
+        });
+        
+        console.log(`🔍 服务费交易已发送: ${serviceFeeTx.hash}`);
+        const serviceFeeReceipt = await serviceFeeTx.wait();
+        console.log(`✅ 服务费交易确认成功！区块: ${serviceFeeReceipt.blockNumber}`);
+        
+      } else {
+        // 发送 ERC20 代币服务费
+        console.log(`🔍 发送 ERC20 代币服务费...`);
+        
+        const erc20Abi = [
+          "function transfer(address to, uint256 amount) returns (bool)"
+        ];
+        
+        const tokenContract = new ethers.Contract(params.tokenIn.address, erc20Abi, wallet);
+        const transferTx = await tokenContract.transfer(serviceFeeAddress, serviceFeeAmount);
+        
+        console.log(`🔍 服务费转账交易已发送: ${transferTx.hash}`);
+        const transferReceipt = await transferTx.wait();
+        console.log(`✅ 服务费转账交易确认成功！区块: ${transferReceipt.blockNumber}`);
+      }
+      
+      console.log(`✅ 服务费发送完成！`);
+      
+    } catch (error) {
+      console.error('❌ 服务费发送失败:', error);
+      throw error;
+    }
   }
 }

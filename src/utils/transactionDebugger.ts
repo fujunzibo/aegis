@@ -344,13 +344,17 @@ export class TransactionDebugger {
         }
         const tokenA = isNativeToken ? wethAddress : tokenInAddress;
         
+        // 处理输出代币地址 - 如果是原生代币，使用 WETH 地址
+        const isTokenOutNative = tokenOutAddress === 'native';
+        const tokenB = isTokenOutNative ? wethAddress : tokenOutAddress;
+        
         console.log(`🔍 开始查询流动性池...`);
         console.log(`输入代币: ${tokenA} (${isNativeToken ? 'WETH' : 'ERC20'})`);
-        console.log(`输出代币: ${tokenOutAddress} (USDT)`);
-        console.log(`输出代币(小写): ${tokenOutAddress.toLowerCase()}`);
+        console.log(`输出代币: ${tokenB} (${isTokenOutNative ? 'WETH' : 'ERC20'})`);
+        console.log(`输出代币原始地址: ${tokenOutAddress}`);
         console.log(`网络: ${network}`);
-        console.log(`是否为原生代币: ${isNativeToken}`);
-        console.log(`USDT地址匹配: ${tokenOutAddress.toLowerCase() === '0xdac17f958d2ee523a2206206994597c13d831ec7'}`);
+        console.log(`输入是否为原生代币: ${isNativeToken}`);
+        console.log(`输出是否为原生代币: ${isTokenOutNative}`);
         
         // 验证代币地址
         if (!web3.utils.isAddress(tokenA)) {
@@ -358,14 +362,14 @@ export class TransactionDebugger {
           recommendations.push('请检查代币配置');
         }
         
-        if (!web3.utils.isAddress(tokenOutAddress)) {
-          issues.push(`输出代币地址无效: ${tokenOutAddress}`);
+        if (!web3.utils.isAddress(tokenB)) {
+          issues.push(`输出代币地址无效: ${tokenB} (原始: ${tokenOutAddress})`);
           recommendations.push('请检查代币配置');
         }
         
-        if (web3.utils.isAddress(tokenA) && web3.utils.isAddress(tokenOutAddress)) {
+        if (web3.utils.isAddress(tokenA) && web3.utils.isAddress(tokenB)) {
           // 首先尝试通过Factory查询
-          const poolAddress = await this.getPoolAddress(web3, tokenA, tokenOutAddress);
+          const poolAddress = await this.getPoolAddress(web3, tokenA, tokenB);
           
           if (poolAddress && poolAddress !== '0x0000000000000000000000000000000000000000') {
             console.log(`✅ 通过Factory找到流动性池: ${poolAddress}`);
@@ -392,7 +396,7 @@ export class TransactionDebugger {
             console.log(`❌ 通过Factory未找到流动性池`);
             
             // 尝试直接查询已知的WETH/USDT池地址
-            if (isNativeToken && tokenOutAddress.toLowerCase() === '0xdac17f958d2ee523a2206206994597c13d831ec7') {
+            if (isNativeToken && tokenB.toLowerCase() === '0xdac17f958d2ee523a2206206994597c13d831ec7') {
               console.log(`🔍 尝试查询已知的WETH/USDT池...`);
               
               // 已知的WETH/USDT池地址（3000费率）

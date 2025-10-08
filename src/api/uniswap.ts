@@ -185,9 +185,32 @@ const calculatePriceImpact = (pool: Pool, amountIn: string, amountOut: string): 
   try {
     const inputAmount = parseFloat(amountIn);
     const outputAmount = parseFloat(amountOut);
-    const expectedRate = pool.token0Price.toSignificant(6);
+    const expectedRate = parseFloat(pool.token0Price.toSignificant(6));
+    
+    // 验证输入值是否有效
+    if (!expectedRate || !inputAmount || !outputAmount || 
+        isNaN(expectedRate) || isNaN(inputAmount) || isNaN(outputAmount) ||
+        expectedRate <= 0 || inputAmount <= 0 || outputAmount <= 0) {
+      console.warn('价格影响计算: 输入值无效', { expectedRate, inputAmount, outputAmount });
+      return '0';
+    }
+    
     const actualRate = outputAmount / inputAmount;
-    const impact = Math.abs((actualRate - parseFloat(expectedRate)) / parseFloat(expectedRate) * 100);
+    
+    // 验证实际汇率是否有效
+    if (!actualRate || isNaN(actualRate) || actualRate <= 0) {
+      console.warn('价格影响计算: 实际汇率无效', { actualRate });
+      return '0';
+    }
+    
+    const impact = Math.abs((actualRate - expectedRate) / expectedRate * 100);
+    
+    // 验证计算结果是否有效
+    if (!impact || isNaN(impact) || !isFinite(impact)) {
+      console.warn('价格影响计算: 计算结果无效', { impact });
+      return '0';
+    }
+    
     return impact.toFixed(2);
   } catch (error) {
     console.error('Error calculating price impact:', error);

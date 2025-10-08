@@ -271,35 +271,45 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
     if (!selectedWallet) return ensureInitialPresent([]);
 
-    const walletAssets = assets.filter(asset => parseFloat(asset.balance) > 0);
+    // 只显示有余额的资产，避免显示无关资产
+    const walletAssets = assets.filter(asset => {
+      const balance = parseFloat(asset.balance);
+      return balance > 0 && !isNaN(balance);
+    });
     
-    // 调试：检查资产数据的网络字段
-    console.log('🔍 检查资产数据的网络字段:');
+    console.log('🔍 过滤后的钱包资产:');
     walletAssets.forEach(asset => {
-      if (asset.symbol === 'BNB' || asset.symbol === 'USDT' || asset.symbol === 'USDC' || asset.symbol === 'ARB' || asset.symbol === 'ETH') {
-        console.log(`  - ${asset.symbol}: network = ${asset.network}`);
-      }
+      console.log(`  - ${asset.symbol} (${asset.network}): ${asset.balance}`);
     });
 
-    const list = tokens
-      .map(token => {
-        const assetInfo = walletAssets.find(
-          asset => asset.symbol === token.symbol && asset.network === token.network
+    // 直接从钱包资产构建代币列表，而不是从 TOKENS 配置匹配
+    const list = walletAssets
+      .map(asset => {
+        // 查找对应的代币配置以获取图标和价格
+        const tokenConfig = tokens.find(
+          token => token.symbol === asset.symbol && token.network === asset.network
         );
-        if (!assetInfo) return null;
 
         return {
-          ...token,
-          balance: assetInfo.balance || '0',
-          name: assetInfo.name || token.name,
-          icon: assetInfo.icon || token.icon
+          symbol: asset.symbol,
+          name: asset.name || asset.symbol,
+          balance: asset.balance,
+          icon: asset.icon || tokenConfig?.icon || `/icons/${asset.symbol.toLowerCase()}.svg`,
+          price: asset.price || tokenConfig?.price || '0',
+          address: asset.contractAddress || 'native',
+          decimals: asset.decimals || 18,
+          network: asset.network
         };
       })
-      .filter((token): token is TokenData => token !== null)
       .sort((a, b) => 
         parseFloat(b.balance) * parseFloat(b.price) - 
         parseFloat(a.balance) * parseFloat(a.price)
       );
+
+    console.log('🔍 最终可用代币列表:');
+    list.forEach(token => {
+      console.log(`  - ${token.symbol} (${token.network}): ${token.balance}`);
+    });
 
     return ensureInitialPresent(list);
   }, [selectedWallet, assets, tokens, initialAsset]);

@@ -192,7 +192,11 @@ const WalletOverview: React.FC = () => {
           .filter(userAsset => {
             const balance = parseFloat(userAsset.balance || '0');
             // 只显示余额大于 0 的资产
-            if (balance <= 0) {
+            if (balance <= 0 || isNaN(balance)) {
+              return false;
+            }
+            // 确保资产有有效的符号和网络
+            if (!userAsset.symbol || !userAsset.network) {
               return false;
             }
             // 网络过滤
@@ -221,7 +225,36 @@ const WalletOverview: React.FC = () => {
             };
           });
 
-        setAssets(filteredAssets);
+        // 去重逻辑：避免显示重复的资产
+        const uniqueAssets = filteredAssets.reduce((acc, current) => {
+          const key = `${current.symbol}-${current.network}`;
+          const existing = acc.find(asset => 
+            asset.symbol === current.symbol && asset.network === current.network
+          );
+          
+          if (!existing) {
+            acc.push(current);
+          } else {
+            // 如果已存在，保留余额更大的那个
+            const existingBalance = parseFloat(existing.balance || '0');
+            const currentBalance = parseFloat(current.balance || '0');
+            if (currentBalance > existingBalance) {
+              const index = acc.indexOf(existing);
+              acc[index] = current;
+            }
+          }
+          
+          return acc;
+        }, [] as CryptoAsset[]);
+
+        console.log('🔍 过滤后的资产数量:', filteredAssets.length);
+        console.log('🔍 去重后的资产数量:', uniqueAssets.length);
+        console.log('🔍 最终资产列表:');
+        uniqueAssets.forEach(asset => {
+          console.log(`  - ${asset.symbol} (${asset.network}): ${asset.balance}`);
+        });
+
+        setAssets(uniqueAssets);
       } catch (error) {
         console.error('获取资产失败:', error);
         setAssets([]);
