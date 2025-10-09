@@ -445,8 +445,8 @@ export class UniswapV3DexService implements IDexService {
     console.log(`  - 滑点容忍度: ${params.slippageTolerance}%`);
 
     try {
-      // 处理原生代币地址 - 在 Uniswap V3 中，ETH 使用零地址
-      const tokenInAddress = params.tokenIn.address === 'native' ? '0x0000000000000000000000000000000000000000' : params.tokenIn.address;
+      // 处理原生代币地址 - 对于 Uniswap V3 exactInputSingle，ETH 应使用 WETH 地址，并通过 value 发送 ETH 由路由器自动包装
+      const tokenInAddress = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : params.tokenIn.address;
       const tokenOutAddress = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : params.tokenOut.address;
       
       console.log(`🔍 处理后的地址: tokenIn=${tokenInAddress}, tokenOut=${tokenOutAddress}`);
@@ -455,7 +455,7 @@ export class UniswapV3DexService implements IDexService {
       // 获取配置
       const config = DEX_CONFIGS[this.networkKey as keyof typeof DEX_CONFIGS];
       const routerAddress = config.router;
-      const fee = config.defaultFee;
+      let fee = config.defaultFee;
 
       console.log(`🔍 交易配置: router=${routerAddress}, fee=${fee}`);
 
@@ -467,12 +467,58 @@ export class UniswapV3DexService implements IDexService {
       console.log(`🔍 滑点容忍度: ${params.slippageTolerance}% -> ${minSlippageTolerance}% (调整后)`);
       const amountIn = ethers.parseUnits(params.amount, params.tokenIn.decimals);
       
+      // 在报价前预选可用费率，避免使用不存在的费率导致回滚
+      try {
+        const factoryAddress = config.factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984';
+        const factory = new ethers.Contract(factoryAddress, [
+          {
+            "inputs": [
+              {"internalType": "address", "name": "tokenA", "type": "address"},
+              {"internalType": "address", "name": "tokenB", "type": "address"},
+              {"internalType": "uint24", "name": "fee", "type": "uint24"}
+            ],
+            "name": "getPool",
+            "outputs": [{"internalType": "address", "name": "pool", "type": "address"}],
+            "stateMutability": "view",
+            "type": "function"
+          }
+        ], this.provider);
+
+        const wethForPool = this.getWrappedNativeAddress();
+        const otherForPool = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : tokenOutAddress;
+        const feeCandidates = [500, 3000, 10000];
+        let selectedFee: number | null = null;
+        for (const f of feeCandidates) {
+          const pool = await factory.getPool(wethForPool, otherForPool, f);
+          if (pool && pool !== '0x0000000000000000000000000000000000000000') {
+            selectedFee = f;
+            console.log(`✅ 预检发现可用池子 fee=${f} pool=${pool}`);
+            break;
+          }
+        }
+        if (selectedFee && selectedFee !== fee) {
+          console.log(`🔧 替换默认费率: ${fee/10000}% -> ${selectedFee/10000}%`);
+          fee = selectedFee;
+        }
+      } catch (preErr) {
+        console.warn('⚠️ 费率预检失败，使用默认费率:', preErr);
+      }
+
       // 使用 quoter 获取实际输出金额
       console.log(`🔍 获取实际输出金额...`);
       const quoter = new ethers.Contract(config.quoter, UNISWAP_V3_QUOTER_ABI, this.provider);
+      
+      // 对于 quoter 调用，需要使用正确的代币地址
+      // ETH -> Token: 使用 WETH 地址作为 tokenIn
+      // Token -> ETH: 使用 WETH 地址作为 tokenOut
+      const quoterTokenIn = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : params.tokenIn.address;
+      const quoterTokenOut = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : params.tokenOut.address;
+      
+      console.log(`🔍 Quoter 调用参数: tokenIn=${quoterTokenIn}, tokenOut=${quoterTokenOut}`);
+      
       const quotedAmountOut = await quoter.quoteExactInputSingle.staticCall(
-        tokenInAddress,
-        tokenOutAddress,
+        quoterTokenIn,
+        quoterTokenOut,
         fee,
         amountIn,
         0 // sqrtPriceLimitX96
@@ -485,20 +531,6 @@ export class UniswapV3DexService implements IDexService {
       console.log(`🔍 最小输出金额 (滑点 ${params.slippageTolerance}%): ${ethers.formatUnits(minimumAmountOut, params.tokenOut.decimals)} ${params.tokenOut.symbol}`);
 
       console.log(`🔍 交易参数: amountIn=${amountIn.toString()}, minimumAmountOut=${minimumAmountOut.toString()}`);
-
-      // 构建交易数据
-      const swapParams = {
-        tokenIn: tokenInAddress,
-        tokenOut: tokenOutAddress,
-        fee: fee,
-        recipient: params.recipient,
-        deadline: Math.floor(Date.now() / 1000) + 1800, // 30分钟后过期
-        amountIn: amountIn,
-        amountOutMinimum: minimumAmountOut,
-        sqrtPriceLimitX96: 0 // 不限制价格
-      };
-
-      console.log(`🔍 交换参数:`, swapParams);
 
       // 实现真实的 Uniswap V3 交易
       console.log(`🔍 开始执行真实区块链交易...`);
@@ -619,6 +651,150 @@ export class UniswapV3DexService implements IDexService {
 
       console.log(`🔍 交易参数:`, exactInputSingleParams);
 
+      // 添加交易模拟来预测可能的错误
+      try {
+        console.log('🔍 模拟交易以预测错误...');
+        await router.exactInputSingle.staticCall(exactInputSingleParams, {
+          value: params.tokenIn.address === 'native' ? amountIn : 0
+        });
+        console.log('✅ 交易模拟成功，可以执行');
+      } catch (simulationError) {
+        console.error('❌ 交易模拟失败:', simulationError);
+        
+        // 分析具体的错误原因
+        const errorMsg = simulationError instanceof Error ? simulationError.message : String(simulationError);
+        console.log('🔍 错误消息分析:', errorMsg);
+        console.log('🔍 是否包含 execution reverted:', errorMsg.includes('execution reverted'));
+        
+        if (errorMsg.includes('execution reverted')) {
+          console.error('🚨 交易将失败 - execution reverted');
+          console.error('🔍 开始详细诊断...');
+          
+          // 检查流动性池是否存在
+          try {
+            console.log('🔍 检查流动性池是否存在...');
+            const factory = new ethers.Contract('0x1F98431c8aD98523631AE4a59f267346ea31F984', [
+              {
+                "inputs": [
+                  {"internalType": "address", "name": "tokenA", "type": "address"},
+                  {"internalType": "address", "name": "tokenB", "type": "address"},
+                  {"internalType": "uint24", "name": "fee", "type": "uint24"}
+                ],
+                "name": "getPool",
+                "outputs": [{"internalType": "address", "name": "pool", "type": "address"}],
+                "stateMutability": "view",
+                "type": "function"
+              }
+            ], this.provider);
+            
+            const wethAddress = this.getWrappedNativeAddress();
+            console.log(`🔍 检查流动性池: WETH=${wethAddress}, USDT=${tokenOutAddress}, 费率=${fee}`);
+            
+            // 检查多个费率档位
+            const feesToCheck = [500, 3000, 10000]; // 0.05%, 0.3%, 1%
+            let poolFound = false;
+            let foundPoolAddress = '';
+            let foundFee = 0;
+            
+            for (const testFee of feesToCheck) {
+              try {
+                const poolAddress = await factory.getPool(wethAddress, tokenOutAddress, testFee);
+                console.log(`🔍 费率 ${testFee/10000}% 的池子地址: ${poolAddress}`);
+                
+                if (poolAddress !== '0x0000000000000000000000000000000000000000') {
+                  poolFound = true;
+                  foundPoolAddress = poolAddress;
+                  foundFee = testFee;
+                  console.log(`✅ 找到流动性池: ${poolAddress} (费率: ${testFee/10000}%)`);
+                  break;
+                }
+              } catch (feeError) {
+                console.log(`⚠️ 费率 ${testFee/10000}% 检查失败:`, feeError);
+              }
+            }
+            
+            if (!poolFound) {
+              console.error('❌ 所有费率档位都没有找到流动性池！');
+              console.error(`   - WETH: ${wethAddress}`);
+              console.error(`   - USDT: ${tokenOutAddress}`);
+              console.error(`   - 检查的费率: ${feesToCheck.map(f => f/10000 + '%').join(', ')}`);
+              throw new Error(`流动性池不存在: WETH-USDT 在所有费率档位 (${feesToCheck.map(f => f/10000 + '%').join(', ')}) 都不存在`);
+            } else {
+              console.log(`✅ 找到流动性池: ${foundPoolAddress} (费率: ${foundFee/10000}%)`);
+              console.log('🔍 池子存在，但费率不匹配，需要调整费率...');
+              
+              // 更新费率以匹配找到的池子
+              console.log(`🔍 调整费率从 ${fee/10000}% 到 ${foundFee/10000}%`);
+              fee = foundFee;
+              
+              // 重新构建交易参数
+              const updatedExactInputSingleParams = {
+                ...exactInputSingleParams,
+                fee: foundFee
+              };
+              
+              console.log('🔍 使用找到的池子重新模拟交易...');
+              try {
+                await router.exactInputSingle.staticCall(updatedExactInputSingleParams, {
+                  value: params.tokenIn.address === 'native' ? amountIn : 0
+                });
+                console.log('✅ 使用正确费率后交易模拟成功！');
+                
+                // 更新原始参数
+                Object.assign(exactInputSingleParams, updatedExactInputSingleParams);
+                
+                // 成功后不提前返回，允许后续真实交易使用更新后的参数继续执行
+                console.log('🔍 费率调整成功，使用更新参数继续执行');
+              } catch (retryError) {
+                console.error('❌ 即使使用正确费率，交易模拟仍然失败:', retryError);
+              }
+              
+              // 检查池子是否有流动性
+              try {
+                const poolContract = new ethers.Contract(foundPoolAddress, [
+                  {
+                    "inputs": [],
+                    "name": "liquidity",
+                    "outputs": [{"internalType": "uint128", "name": "", "type": "uint128"}],
+                    "stateMutability": "view",
+                    "type": "function"
+                  }
+                ], this.provider);
+                
+                const liquidity = await poolContract.liquidity();
+                console.log(`🔍 池子流动性: ${liquidity.toString()}`);
+                
+                if (liquidity === 0n) {
+                  console.warn('⚠️ 池子流动性为0，可能无法进行交易');
+                } else {
+                  console.log('✅ 池子有流动性，可以交易');
+                }
+              } catch (liquidityError) {
+                console.warn('⚠️ 无法检查池子流动性:', liquidityError);
+              }
+            }
+          } catch (poolError) {
+            console.error('❌ 流动性池检查失败:', poolError);
+          }
+          
+          console.error('可能的原因:');
+          console.error('  1. 流动性池不存在或已关闭');
+          console.error('  2. 代币地址错误或无效');
+          console.error('  3. 费率档位不匹配');
+          console.error('  4. 滑点设置过高');
+          console.error('  5. 代币合约有问题');
+          
+          // 提供具体的解决建议
+          throw new Error(`交易模拟失败: ${errorMsg}。请检查代币地址和流动性池是否存在。`);
+        } else if (errorMsg.includes('insufficient')) {
+          throw new Error(`余额不足: ${errorMsg}`);
+        } else if (errorMsg.includes('deadline')) {
+          throw new Error(`交易截止时间已过: ${errorMsg}`);
+        } else {
+          throw new Error(`交易模拟失败: ${errorMsg}`);
+        }
+      }
+
       // 检查 ERC20 代币授权（仅当输入代币不是原生代币时）
       if (params.tokenIn.address !== 'native') {
         console.log(`🔍 检查 ERC20 代币授权...`);
@@ -670,14 +846,17 @@ export class UniswapV3DexService implements IDexService {
       // 处理原生代币交易
       let tx;
       if (params.tokenIn.address === 'native') {
-        // ETH -> Token: 使用 exactInputSingle 并发送 ETH
+        // ETH -> Token: 使用 exactInputSingle 并发送 ETH（自动包装）
         console.log(`🔍 执行 ETH -> Token 交易`);
-        console.log(`🔍 交易参数: tokenIn=${tokenInAddress} (零地址), tokenOut=${tokenOutAddress}, value=${amountIn.toString()}`);
+        console.log(`🔍 交易参数: tokenIn=${tokenInAddress} (零地址), tokenOut=${tokenOutAddress}`);
+        
+        console.log(`🔍 ETH 交换参数:`, exactInputSingleParams);
+        
         tx = await router.exactInputSingle(exactInputSingleParams, {
           gasLimit: gasLimit,
           maxFeePerGas: adjustedMaxFeePerGas,
           maxPriorityFeePerGas: adjustedMaxPriorityFeePerGas,
-          value: amountIn // 发送 ETH
+          value: amountIn // 发送 ETH，路由器会自动包装
         });
       } else if (params.tokenOut.address === 'native') {
         // Token -> ETH: 需要先交换到 WETH，然后解包
@@ -747,6 +926,45 @@ export class UniswapV3DexService implements IDexService {
       console.log(`  - 区块号: ${receipt.blockNumber}`);
       console.log(`  - 状态: ${receipt.status === 1 ? '成功' : '失败'}`);
       
+      // 检查交易状态
+      if (receipt.status !== 1) {
+        console.error(`❌ 交易失败！状态: ${receipt.status}`);
+        throw new Error(`交易执行失败，状态: ${receipt.status}`);
+      }
+      
+      // 检查交易日志，确保交换成功
+      console.log(`🔍 检查交易日志...`);
+      console.log(`  - 日志数量: ${receipt.logs.length}`);
+      
+      let swapEventFound = false;
+      for (const log of receipt.logs) {
+        console.log(`  - 日志主题: ${log.topics[0]}`);
+        if (log.topics[0] === '0xc42079f94a6350d7e6235f29174924f64ccce573204ab8487553e2b47e3c4d16') {
+          swapEventFound = true;
+          console.log(`  - 找到 Swap 事件`);
+        }
+      }
+      
+      if (!swapEventFound) {
+        console.warn(`⚠️ 未找到 Swap 事件，交易可能没有实际执行交换`);
+        
+        // 检查路由器合约的 USDT 余额，诊断 USDT 丢失问题
+        try {
+          const usdtContract = new ethers.Contract(params.tokenIn.address, [
+            "function balanceOf(address owner) view returns (uint256)"
+          ], this.provider);
+          
+          const routerUSDTBalance = await usdtContract.balanceOf(routerAddress);
+          console.log(`🔍 路由器 USDT 余额: ${ethers.formatUnits(routerUSDTBalance, params.tokenIn.decimals)} ${params.tokenIn.symbol}`);
+          
+          if (routerUSDTBalance > 0) {
+            console.warn(`⚠️ 路由器合约中有 USDT 余额，可能发生了部分交换失败`);
+          }
+        } catch (error) {
+          console.warn(`⚠️ 无法检查路由器 USDT 余额: ${error}`);
+        }
+      }
+      
       // 发送服务费
       if (receipt.status === 1) {
         try {
@@ -757,7 +975,48 @@ export class UniswapV3DexService implements IDexService {
         }
       }
       
-      return tx.hash;
+      // 计算实际输出金额（从交易日志中解析）
+      let actualAmountOut = '0';
+      try {
+        if (receipt.logs && receipt.logs.length > 0) {
+          // 查找 Swap 事件日志来获取实际输出金额
+          const swapEventSignature = '0xc42079f94a6350d7e6235f29174924f64ccce573204ab8487553e2b47e3c4d16'; // Swap(address,address,int256,int256,uint160,uint128,int24)
+          
+          for (const log of receipt.logs) {
+            if (log.topics[0] === swapEventSignature) {
+              // 解析 Swap 事件数据
+              const decoded = ethers.AbiCoder.defaultAbiCoder().decode(
+                ['int256', 'int256', 'uint160', 'uint128', 'int24'],
+                log.data
+              );
+              
+              // 根据交易方向确定输出金额
+              if (params.tokenOut.address === 'native') {
+                // Token -> ETH: 使用 amount1 (WETH 数量)
+                actualAmountOut = decoded[1].toString();
+              } else {
+                // Token -> Token: 使用 amount1
+                actualAmountOut = decoded[1].toString();
+              }
+              
+              console.log(`🔍 从交易日志解析的实际输出金额: ${actualAmountOut}`);
+              break;
+            }
+          }
+        }
+        
+        // 如果无法从日志解析，使用最小输出金额作为估算
+        if (actualAmountOut === '0') {
+          actualAmountOut = minimumAmountOut.toString();
+          console.log(`🔍 使用最小输出金额作为估算: ${actualAmountOut}`);
+        }
+      } catch (logError) {
+        console.warn('⚠️ 无法解析交易日志，使用最小输出金额:', logError);
+        actualAmountOut = minimumAmountOut.toString();
+      }
+      
+      // 返回交易哈希和实际输出金额
+      return `${tx.hash}|${actualAmountOut}`;
 
     } catch (error) {
       console.error('❌ 交易执行失败:', error);
