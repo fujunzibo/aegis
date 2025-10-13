@@ -117,9 +117,42 @@ export class TransactionDebugger {
         tokenDecimals = '18'; // ETH默认18位精度
         tokenSymbol = 'ETH';
       } else {
-        // ERC20代币，获取完整信息
-        const tokenContract = new web3.eth.Contract(ERC20_ABI, tokenInAddress);
-        
+        // ERC20代币，获取完整信息（含 Arbitrum USDC 地址自动甄别）
+        const isArbitrum = (network || '').toUpperCase() === 'ARBITRUM';
+        const lowerAddr = (tokenInAddress || '').toLowerCase();
+        const usdcE = '0xff970a61a04b1ca14834a43f5de4533ebddb5cc8';
+        const usdcNative = '0xaf88d065e77c8cc2239327c5edb3a432268e5831';
+
+        // 若为 Arbitrum 的 USDC，则在 USDC.e 与原生 USDC 中选择“余额或授权更高”的地址用于诊断
+        let effectiveAddress = lowerAddr;
+        try {
+          const tmpContract = new web3.eth.Contract(ERC20_ABI, tokenInAddress);
+          const sym = await tmpContract.methods.symbol().call();
+          if (isArbitrum && (sym || '').toString().toUpperCase() === 'USDC') {
+            const candidates = [usdcE, usdcNative];
+            let bestAddr = lowerAddr;
+            let bestScore = BigInt(-1);
+            for (const c of candidates) {
+              const cContract = new web3.eth.Contract(ERC20_ABI, c);
+              const [cBal, cAllow] = await Promise.all([
+                cContract.methods.balanceOf(walletAddress).call(),
+                cContract.methods.allowance(walletAddress, routerAddress).call()
+              ]);
+              // 以 余额 + 授权 的和作为评分，择优
+              const score = BigInt(cBal?.toString() || '0') + BigInt(cAllow?.toString() || '0');
+              if (score > bestScore) {
+                bestScore = score;
+                bestAddr = c;
+              }
+            }
+            effectiveAddress = bestAddr;
+            if (effectiveAddress !== lowerAddr) {
+              recommendations.push(`自动选择 Arbitrum USDC 地址: ${effectiveAddress}（基于余额/授权更高）`);
+            }
+          }
+        } catch {}
+
+        const tokenContract = new web3.eth.Contract(ERC20_ABI, effectiveAddress);
         [walletBalance, tokenBalance, tokenAllowance, tokenDecimals, tokenSymbol] = await Promise.all([
           web3.eth.getBalance(walletAddress),
           tokenContract.methods.balanceOf(walletAddress).call(),
@@ -142,10 +175,22 @@ export class TransactionDebugger {
         ? web3.utils.toWei(amount, 'ether')
         : (parseFloat(amount) * Math.pow(10, tokenDecimalsNum)).toString();
       
+      // 根据代币精度格式化数值（ERC20 非 18 位时不能直接用 fromWei）
+      const formatByDecimals = (raw: string, decimals: number): string => {
+        if (!raw) return '0';
+        if (decimals === 18) return web3.utils.fromWei(raw, 'ether');
+        const divisor = Math.pow(10, decimals);
+        try {
+          return (parseFloat(raw) / divisor).toString();
+        } catch {
+          return '0';
+        }
+      };
+
       const walletBalanceFormatted = web3.utils.fromWei(walletBalanceStr, 'ether');
-      const tokenBalanceFormatted = web3.utils.fromWei(tokenBalanceStr, 'ether');
-      const tokenAllowanceFormatted = web3.utils.fromWei(tokenAllowanceStr, 'ether');
-      const requiredAmountFormatted = web3.utils.fromWei(amountInWei, 'ether');
+      const tokenBalanceFormatted = formatByDecimals(tokenBalanceStr, tokenDecimalsNum);
+      const tokenAllowanceFormatted = formatByDecimals(tokenAllowanceStr, tokenDecimalsNum);
+      const requiredAmountFormatted = formatByDecimals(amountInWei, tokenDecimalsNum);
       
       // 检查余额 - 对于原生代币和WETH，检查ETH余额；对于其他ERC20代币，检查代币余额
       const isNativeOrWETH = isNativeToken || 
@@ -169,8 +214,8 @@ export class TransactionDebugger {
       // 检查授权 - 只有非原生代币和非WETH需要授权
       if (!isNativeToken && !isNativeOrWETH) {
         if (BigInt(tokenAllowanceStr) < BigInt(amountInWei)) {
-          issues.push(`代币授权不足: 当前 ${tokenAllowanceFormatted} ${tokenSymbolStr}, 需要 ${requiredAmountFormatted} ${tokenSymbolStr}`);
-          recommendations.push('请先授权代币给Uniswap Router');
+          // 交易流程会自动进行授权，不再视为阻塞性错误，仅给出提示
+          recommendations.push('检测到授权额度不足，系统将在提交交易时自动执行授权');
         }
       }
       

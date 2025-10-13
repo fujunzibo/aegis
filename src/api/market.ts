@@ -145,7 +145,7 @@ class WebSocketManager {
       }
     }, 30000); // 每30秒发送一次ping
   }
-
+  
   private stopPingInterval() {
     if (this.pingInterval) {
       clearInterval(this.pingInterval);

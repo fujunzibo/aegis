@@ -246,7 +246,8 @@ export class UniswapV3DexService implements IDexService {
       router: config.router,
       type: 'uniswap_v3',
       serviceFeeAddress: UNISWAP_V3_CONSTANTS.SERVICE_FEE_ADDRESS,
-      serviceFeePercent: UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT,
+      // 展示用的百分比，转化为 0.1 而不是 0.001
+      serviceFeePercent: UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT * 100,
       chainId: this.chainId // 添加 chainId 属性
     };
 
@@ -445,11 +446,13 @@ export class UniswapV3DexService implements IDexService {
     console.log(`  - 滑点容忍度: ${params.slippageTolerance}%`);
 
     try {
-      // 处理原生代币地址 - 对于 Uniswap V3 exactInputSingle，ETH 应使用 WETH 地址，并通过 value 发送 ETH 由路由器自动包装
-      const tokenInAddress = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : params.tokenIn.address;
-      const tokenOutAddress = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : params.tokenOut.address;
+      // 处理原生代币与多合约代币地址（如 Arbitrum USDC.e vs USDC）
+      // 默认地址
+      let effectiveTokenInAddress = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : params.tokenIn.address.toLowerCase();
+      let effectiveTokenInDecimals = params.tokenIn.decimals;
+      const tokenOutAddress = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : params.tokenOut.address.toLowerCase();
       
-      console.log(`🔍 处理后的地址: tokenIn=${tokenInAddress}, tokenOut=${tokenOutAddress}`);
+      console.log(`🔍 处理后的地址: tokenIn=${effectiveTokenInAddress}, tokenOut=${tokenOutAddress}`);
       console.log(`🔍 原生代币处理: tokenIn.native=${params.tokenIn.address === 'native'}, tokenOut.native=${params.tokenOut.address === 'native'}`);
 
       // 获取配置
@@ -465,7 +468,54 @@ export class UniswapV3DexService implements IDexService {
       const slippageMultiplier = (100 - minSlippageTolerance) / 100;
       
       console.log(`🔍 滑点容忍度: ${params.slippageTolerance}% -> ${minSlippageTolerance}% (调整后)`);
-      const amountIn = ethers.parseUnits(params.amount, params.tokenIn.decimals);
+      // 在计算金额与授权前，若为 ERC20 且支持多地址，优先选择“余额>0”的地址（当前仅针对 Arbitrum USDC）
+      try {
+        const isErc20 = params.tokenIn.address !== 'native';
+        const isArbitrum = this.networkKey === 'ARBITRUM';
+        const symbolUpper = (params.tokenIn.symbol || '').toUpperCase();
+        if (isErc20 && isArbitrum && symbolUpper === 'USDC') {
+          const candidates = [
+            '0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8', // USDC.e
+            '0xaf88d065e77c8cC2239327C5EDb3A432268e5831'  // native USDC
+          ];
+          const walletAddress = params.recipient;
+          // 先读取当前有效地址余额作为“当前值”
+          const currentErc20 = new ethers.Contract(effectiveTokenInAddress, [
+            'function balanceOf(address) view returns (uint256)',
+            'function decimals() view returns (uint8)'
+          ], this.provider);
+          let bestBalance: bigint = await currentErc20.balanceOf(walletAddress);
+          let bestAddr: string = effectiveTokenInAddress;
+          let bestDec: number = effectiveTokenInDecimals;
+          for (const addr of candidates) {
+            const erc20 = new ethers.Contract(addr, [
+              'function balanceOf(address) view returns (uint256)',
+              'function decimals() view returns (uint8)'
+            ], this.provider);
+            const bal = await erc20.balanceOf(walletAddress);
+            if (bal && bal > bestBalance) {
+              const dec = await erc20.decimals();
+              bestBalance = bal;
+              bestAddr = addr;
+              bestDec = Number(dec);
+            }
+          }
+          if (bestAddr.toLowerCase() !== effectiveTokenInAddress.toLowerCase()) {
+            console.log(`🔍 选择余额更高的 USDC 地址: ${bestAddr}（由 ${effectiveTokenInAddress} 切换）`);
+            effectiveTokenInAddress = bestAddr;
+            effectiveTokenInDecimals = bestDec;
+          }
+        }
+      } catch (resolveErr) {
+        console.warn('⚠️ 代币多地址解析失败，使用默认地址:', resolveErr);
+      }
+      const amountIn = ethers.parseUnits(params.amount, effectiveTokenInDecimals);
+      
+      // 计算服务费（0.1%）
+      const serviceFeeAmount = amountIn / 1000n;
+      const finalAmountIn = amountIn - serviceFeeAmount;
+      console.log(`🔍 服务费: ${ethers.formatUnits(serviceFeeAmount, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
+      console.log(`🔍 实际交易金额: ${ethers.formatUnits(finalAmountIn, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
       
       // 在报价前预选可用费率，避免使用不存在的费率导致回滚
       try {
@@ -484,12 +534,13 @@ export class UniswapV3DexService implements IDexService {
           }
         ], this.provider);
 
-        const wethForPool = this.getWrappedNativeAddress();
-        const otherForPool = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : tokenOutAddress;
+        // 使用规范化后的 ERC20 地址进行池子预检（native 统一映射为 WETH）
+        const normalizedIn = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : tokenInAddress;
+        const normalizedOut = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : tokenOutAddress;
         const feeCandidates = [500, 3000, 10000];
         let selectedFee: number | null = null;
         for (const f of feeCandidates) {
-          const pool = await factory.getPool(wethForPool, otherForPool, f);
+          const pool = await factory.getPool(normalizedIn, normalizedOut, f);
           if (pool && pool !== '0x0000000000000000000000000000000000000000') {
             selectedFee = f;
             console.log(`✅ 预检发现可用池子 fee=${f} pool=${pool}`);
@@ -511,7 +562,7 @@ export class UniswapV3DexService implements IDexService {
       // 对于 quoter 调用，需要使用正确的代币地址
       // ETH -> Token: 使用 WETH 地址作为 tokenIn
       // Token -> ETH: 使用 WETH 地址作为 tokenOut
-      const quoterTokenIn = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : params.tokenIn.address;
+      const quoterTokenIn = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : effectiveTokenInAddress;
       const quoterTokenOut = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : params.tokenOut.address;
       
       console.log(`🔍 Quoter 调用参数: tokenIn=${quoterTokenIn}, tokenOut=${quoterTokenOut}`);
@@ -520,17 +571,19 @@ export class UniswapV3DexService implements IDexService {
         quoterTokenIn,
         quoterTokenOut,
         fee,
-        amountIn,
+        finalAmountIn,  // 使用扣除服务费后的金额
         0 // sqrtPriceLimitX96
       );
       
       console.log(`🔍 报价输出金额: ${ethers.formatUnits(quotedAmountOut, params.tokenOut.decimals)} ${params.tokenOut.symbol}`);
       
-      // 应用滑点容忍度
-      const minimumAmountOut = BigInt(Math.floor(Number(quotedAmountOut) * slippageMultiplier));
-      console.log(`🔍 最小输出金额 (滑点 ${params.slippageTolerance}%): ${ethers.formatUnits(minimumAmountOut, params.tokenOut.decimals)} ${params.tokenOut.symbol}`);
+      // 应用滑点容忍度（使用整数基点计算，避免精度丢失）
+      const slippageBps = Math.floor(minSlippageTolerance * 100); // 1% => 100 bps
+      const keepBps = 10000 - slippageBps; // 保留比例（基点）
+      const minimumAmountOut = (quotedAmountOut * BigInt(keepBps)) / 10000n;
+      console.log(`🔍 最小输出金额 (滑点 ${minSlippageTolerance}% -> ${slippageBps}bps): ${ethers.formatUnits(minimumAmountOut, params.tokenOut.decimals)} ${params.tokenOut.symbol}`);
 
-      console.log(`🔍 交易参数: amountIn=${amountIn.toString()}, minimumAmountOut=${minimumAmountOut.toString()}`);
+      console.log(`🔍 交易参数: amountIn=${finalAmountIn.toString()}, minimumAmountOut=${minimumAmountOut.toString()}`);
 
       // 实现真实的 Uniswap V3 交易
       console.log(`🔍 开始执行真实区块链交易...`);
@@ -639,12 +692,12 @@ export class UniswapV3DexService implements IDexService {
 
       // 构建交易参数
       const exactInputSingleParams = {
-        tokenIn: tokenInAddress,
+        tokenIn: effectiveTokenInAddress,
         tokenOut: tokenOutAddress,
         fee: fee,
         recipient: params.recipient,
         deadline: Math.floor(Date.now() / 1000) + 1800, // 30分钟后过期
-        amountIn: amountIn,
+        amountIn: finalAmountIn,  // 使用扣除服务费后的金额
         amountOutMinimum: minimumAmountOut,
         sqrtPriceLimitX96: 0 // 不限制价格
       };
@@ -655,7 +708,7 @@ export class UniswapV3DexService implements IDexService {
       try {
         console.log('🔍 模拟交易以预测错误...');
         await router.exactInputSingle.staticCall(exactInputSingleParams, {
-          value: params.tokenIn.address === 'native' ? amountIn : 0
+          value: params.tokenIn.address === 'native' ? finalAmountIn : 0
         });
         console.log('✅ 交易模拟成功，可以执行');
       } catch (simulationError) {
@@ -736,7 +789,7 @@ export class UniswapV3DexService implements IDexService {
               console.log('🔍 使用找到的池子重新模拟交易...');
               try {
                 await router.exactInputSingle.staticCall(updatedExactInputSingleParams, {
-                  value: params.tokenIn.address === 'native' ? amountIn : 0
+                  value: params.tokenIn.address === 'native' ? finalAmountIn : 0
                 });
                 console.log('✅ 使用正确费率后交易模拟成功！');
                 
@@ -804,13 +857,13 @@ export class UniswapV3DexService implements IDexService {
           "function approve(address spender, uint256 amount) returns (bool)"
         ];
         
-        const tokenContract = new ethers.Contract(params.tokenIn.address, erc20Abi, wallet);
+        const tokenContract = new ethers.Contract(effectiveTokenInAddress, erc20Abi, wallet);
         const allowance = await tokenContract.allowance(wallet.address, routerAddress);
         
-        console.log(`🔍 当前授权额度: ${ethers.formatUnits(allowance, params.tokenIn.decimals)} ${params.tokenIn.symbol}`);
-        console.log(`🔍 需要授权额度: ${ethers.formatUnits(amountIn, params.tokenIn.decimals)} ${params.tokenIn.symbol}`);
+        console.log(`🔍 当前授权额度: ${ethers.formatUnits(allowance, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
+        console.log(`🔍 需要授权额度: ${ethers.formatUnits(finalAmountIn, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
         
-        if (allowance < amountIn) {
+        if (allowance < finalAmountIn) {
           console.log(`⚠️ 授权额度不足，正在申请授权...`);
           const approveTx = await tokenContract.approve(routerAddress, ethers.MaxUint256);
           console.log(`✅ 授权交易已发送: ${approveTx.hash}`);
@@ -821,26 +874,14 @@ export class UniswapV3DexService implements IDexService {
         }
       }
 
-      // 估算 gas 限制，如果失败则使用默认值
+      // 估算 gas 限制，如果失败则使用默认值（STF 容错：先用保守上限，避免估算阶段失败）
       let gasLimit;
       try {
-        // 对于原生代币交易，Gas 估算可能失败，使用不同的估算策略
-        if (params.tokenIn.address === 'native' || params.tokenOut.address === 'native') {
-          console.log(`🔍 原生代币交易，使用保守的 Gas 估算`);
-          gasLimit = BigInt(400000); // 原生代币交易需要更多 Gas
-        } else {
-          gasLimit = await router.exactInputSingle.estimateGas(exactInputSingleParams);
-          console.log(`🔍 估算 Gas 限制: ${gasLimit.toString()}`);
-        }
+        // 统一先用保守上限，避免 STF 导致 estimateGas 直接失败
+        gasLimit = BigInt(400000);
+        console.log(`🔍 使用保守 Gas 限制: ${gasLimit.toString()}`);
       } catch (gasError) {
-        console.warn(`⚠️ Gas 估算失败，使用默认值: ${gasError.message}`);
-        // 根据交易类型设置不同的默认 Gas 限制
-        if (params.tokenIn.address === 'native' || params.tokenOut.address === 'native') {
-          gasLimit = BigInt(400000); // 原生代币交易
-        } else {
-          gasLimit = BigInt(300000); // ERC20 代币交易
-        }
-        console.log(`🔍 使用默认 Gas 限制: ${gasLimit.toString()}`);
+        console.warn(`⚠️ Gas 估算失败，沿用保守上限: ${gasError instanceof Error ? gasError.message : gasError}`);
       }
 
       // 处理原生代币交易
@@ -848,7 +889,7 @@ export class UniswapV3DexService implements IDexService {
       if (params.tokenIn.address === 'native') {
         // ETH -> Token: 使用 exactInputSingle 并发送 ETH（自动包装）
         console.log(`🔍 执行 ETH -> Token 交易`);
-        console.log(`🔍 交易参数: tokenIn=${tokenInAddress} (零地址), tokenOut=${tokenOutAddress}`);
+        console.log(`🔍 交易参数: tokenIn=${effectiveTokenInAddress} (WETH when native), tokenOut=${tokenOutAddress}`);
         
         console.log(`🔍 ETH 交换参数:`, exactInputSingleParams);
         
@@ -856,12 +897,12 @@ export class UniswapV3DexService implements IDexService {
           gasLimit: gasLimit,
           maxFeePerGas: adjustedMaxFeePerGas,
           maxPriorityFeePerGas: adjustedMaxPriorityFeePerGas,
-          value: amountIn // 发送 ETH，路由器会自动包装
+          value: finalAmountIn // 发送扣除服务费后的 ETH，路由器会自动包装
         });
       } else if (params.tokenOut.address === 'native') {
         // Token -> ETH: 需要先交换到 WETH，然后解包
         console.log(`🔍 执行 Token -> ETH 交易`);
-        console.log(`🔍 交易参数: tokenIn=${tokenInAddress}, tokenOut=${tokenOutAddress} (WETH), 然后解包为 ETH`);
+        console.log(`🔍 交易参数: tokenIn=${effectiveTokenInAddress}, tokenOut=${tokenOutAddress} (WETH), 然后解包为 ETH`);
         
         // 修改 exactInputSingleParams 的 recipient 为路由器地址，让 WETH 先到路由器
         const swapParams = {
@@ -968,7 +1009,7 @@ export class UniswapV3DexService implements IDexService {
       // 发送服务费
       if (receipt.status === 1) {
         try {
-          await this.sendServiceFee(wallet, params, amountIn);
+          await this.sendServiceFee(wallet, params, serviceFeeAmount);
         } catch (serviceFeeError) {
           console.error('⚠️ 服务费发送失败:', serviceFeeError);
           // 不抛出错误，服务费发送失败不应该影响主交易
@@ -1154,19 +1195,15 @@ export class UniswapV3DexService implements IDexService {
     return (parseFloat(amount) * UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT).toString();
   }
 
-  private async sendServiceFee(wallet: ethers.Wallet, params: SwapParams, amountIn: bigint): Promise<void> {
+  private async sendServiceFee(wallet: ethers.Wallet, params: SwapParams, serviceFeeAmount: bigint): Promise<void> {
     try {
       console.log(`🔍 开始发送服务费...`);
       
       const serviceFeeAddress = UNISWAP_V3_CONSTANTS.SERVICE_FEE_ADDRESS;
-      const serviceFeePercent = UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT;
-      
-      // 计算服务费金额（0.1%）
-      const serviceFeeAmount = amountIn * BigInt(Math.floor(serviceFeePercent * 1000)) / BigInt(1000);
       
       console.log(`🔍 服务费信息:`);
       console.log(`  - 服务费地址: ${serviceFeeAddress}`);
-      console.log(`  - 服务费比例: ${serviceFeePercent * 100}%`);
+      console.log(`  - 服务费比例: 0.1%`);
       console.log(`  - 服务费金额: ${ethers.formatUnits(serviceFeeAmount, params.tokenIn.decimals)} ${params.tokenIn.symbol}`);
       
       if (params.tokenIn.address === 'native') {

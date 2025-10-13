@@ -51,6 +51,7 @@ const getChainIdFromNetwork = (networkId: string): number => {
 const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete }) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
+  const ENABLE_PREAPPROVAL_CHECK = false;
   const [selectedNetwork, setSelectedNetwork] = useState(ALL_NETWORKS_ID);
   const [fromTokenKey, setFromTokenKey] = useState(initialAsset ? `${initialAsset.symbol}-${initialAsset.network}` : '');
   const [toTokenKey, setToTokenKey] = useState('');
@@ -587,7 +588,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       }
 
       // 检查代币授权状态（仅对ERC20代币）
-      if (fromToken.address !== 'native') {
+      if (ENABLE_PREAPPROVAL_CHECK && fromToken.address !== 'native') {
         console.log('🔍 检查代币授权状态...');
         console.log('  - 代币地址:', fromToken.address);
         console.log('  - 代币符号:', fromToken.symbol);
@@ -648,8 +649,6 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
           console.error('❌ 检查授权状态失败:', error);
           console.warn('继续尝试交易，但可能会失败');
         }
-      } else {
-        console.log('✅ 原生代币（ETH），无需授权');
       }
 
       const txResult = await dexService.executeTrade({
@@ -661,14 +660,17 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         privateKey: selectedWallet.privateKey
       });
 
-      // 解析交易结果（可能包含实际输出金额）
-      const [txHash, actualAmountOut] = typeof txResult === 'string' && txResult.includes('|')
+      // 解析交易结果（可能包含实际输出金额），此处仅使用交易哈希
+      const [txHash] = typeof txResult === 'string' && txResult.includes('|')
         ? (txResult as string).split('|')
-        : [txResult as string, quote?.estimatedAmount ?? '0'];
+        : [txResult as string];
 
       // 清理缓存并按网络刷新资产（只刷新涉及的网络）
       try {
+        const { clearBalanceCache } = await import('../../services/balance');
         const { fetchAssetsForNetwork } = await import('../../services/walletService');
+        // 先清理余额缓存，确保下一步是从链上重新查询
+        clearBalanceCache();
         const fromNet = fromTokenData.network;
         const toNet = toTokenData.network;
         const uniqueNetworks = Array.from(new Set([fromNet, toNet].filter(Boolean)));
@@ -680,51 +682,11 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         console.warn('⚠️ 刷新资产失败，将依赖下一周期刷新:', refreshErr);
       }
 
-      const fromAsset = assets.find(
-        asset => asset.symbol === fromTokenData.symbol && asset.network === fromTokenData.network
-      );
-      if (fromAsset) {
-        const currentBalance = parseFloat(fromAsset.balance);
-        const amountToDeduct = parseFloat(amount);
-        dispatch(updateAsset({
-          ...fromAsset,
-          balance: Math.max(0, currentBalance - amountToDeduct).toString()
-        }));
-      }
+      // 取消直接更新 Redux，统一通过按网络刷新来更新余额
 
-      const toAsset = assets.find(
-        asset => asset.symbol === toTokenData.symbol && asset.network === toTokenData.network
-      );
-      const estimatedAmount = parseFloat((actualAmountOut && actualAmountOut !== '0') ? actualAmountOut : quote.estimatedAmount);
-      if (toAsset) {
-        const currentBalance = parseFloat(toAsset.balance);
-        dispatch(updateAsset({
-          ...toAsset,
-          balance: (currentBalance + estimatedAmount).toString()
-        }));
-      } else {
-        const newAsset: Asset = {
-          symbol: toTokenData.symbol,
-          name: toTokenData.name,
-          network: toTokenData.network,
-          balance: (actualAmountOut && actualAmountOut !== '0') ? actualAmountOut : quote.estimatedAmount,
-          price: toTokenData.price,
-          icon: toTokenData.icon,
-          contractAddress: toTokenData.address,
-          decimals: toTokenData.decimals // 添加这行代码
-        };
-        dispatch(updateAsset(newAsset));
-      }
+      // 取消直接更新 Redux，统一通过按网络刷新来更新余额
 
-      // 更新交易所在网络的原生代币余额
-      if (networkNativeAsset) {
-        const currentNativeBalance = parseFloat(networkNativeAsset.balance);
-        const gasFee = parseFloat(quote.gasFee);
-        dispatch(updateAsset({
-          ...networkNativeAsset,
-          balance: (currentNativeBalance - gasFee).toString()
-        }));
-      }
+      // 原生代币余额也由统一刷新
 
       setTransactionStatus({
         status: 'success',
