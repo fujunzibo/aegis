@@ -513,9 +513,19 @@ export class UniswapV3DexService implements IDexService {
       
       // 计算服务费（0.1%）
       const serviceFeeAmount = amountIn / 1000n;
-      const finalAmountIn = amountIn - serviceFeeAmount;
-      console.log(`🔍 服务费: ${ethers.formatUnits(serviceFeeAmount, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
-      console.log(`🔍 实际交易金额: ${ethers.formatUnits(finalAmountIn, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
+      
+      // 对于原生代币（ETH），服务费从交易金额中扣除，然后单独发送
+      // 对于 ERC20 代币，服务费从交易金额中扣除
+      let finalAmountIn: bigint;
+      if (params.tokenIn.address === 'native') {
+        finalAmountIn = amountIn - serviceFeeAmount; // ETH 交易也扣除服务费
+        console.log(`🔍 ETH 交易: 扣除服务费后使用 ${ethers.formatUnits(finalAmountIn, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
+        console.log(`🔍 服务费将单独发送: ${ethers.formatUnits(serviceFeeAmount, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
+      } else {
+        finalAmountIn = amountIn - serviceFeeAmount; // ERC20 代币扣除服务费
+        console.log(`🔍 ERC20 交易: 扣除服务费后使用 ${ethers.formatUnits(finalAmountIn, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
+        console.log(`🔍 服务费: ${ethers.formatUnits(serviceFeeAmount, effectiveTokenInDecimals)} ${params.tokenIn.symbol}`);
+      }
       
       // 在报价前预选可用费率，避免使用不存在的费率导致回滚
       try {
@@ -848,6 +858,18 @@ export class UniswapV3DexService implements IDexService {
         }
       }
 
+      // 对于 ETH 交易，先发送服务费
+      if (params.tokenIn.address === 'native') {
+        console.log(`🔍 ETH 交易: 先发送服务费...`);
+        try {
+          await this.sendServiceFee(wallet, params, serviceFeeAmount);
+          console.log(`✅ ETH 服务费发送完成`);
+        } catch (serviceFeeError) {
+          console.error('❌ ETH 服务费发送失败:', serviceFeeError);
+          throw new Error(`服务费发送失败: ${serviceFeeError instanceof Error ? serviceFeeError.message : '未知错误'}`);
+        }
+      }
+
       // 检查 ERC20 代币授权（仅当输入代币不是原生代币时）
       if (params.tokenIn.address !== 'native') {
         console.log(`🔍 检查 ERC20 代币授权...`);
@@ -1006,12 +1028,12 @@ export class UniswapV3DexService implements IDexService {
         }
       }
       
-      // 发送服务费
-      if (receipt.status === 1) {
+      // 发送服务费（仅对 ERC20 代币，ETH 代币的服务费已在交易前发送）
+      if (receipt.status === 1 && params.tokenIn.address !== 'native') {
         try {
           await this.sendServiceFee(wallet, params, serviceFeeAmount);
         } catch (serviceFeeError) {
-          console.error('⚠️ 服务费发送失败:', serviceFeeError);
+          console.error('⚠️ ERC20 服务费发送失败:', serviceFeeError);
           // 不抛出错误，服务费发送失败不应该影响主交易
         }
       }
@@ -1209,10 +1231,25 @@ export class UniswapV3DexService implements IDexService {
       if (params.tokenIn.address === 'native') {
         // 发送原生代币服务费
         console.log(`🔍 发送原生代币服务费...`);
+        
+        // 估算 gas 限制，如果失败则使用更高的默认值
+        let gasLimit = 21000n;
+        try {
+          const estimatedGas = await wallet.estimateGas({
+            to: serviceFeeAddress,
+            value: serviceFeeAmount
+          });
+          gasLimit = estimatedGas * 120n / 100n; // 增加 20% 缓冲
+          console.log(`🔍 估算的 gas 限制: ${gasLimit}`);
+        } catch (gasError) {
+          console.warn(`⚠️ 无法估算 gas，使用默认值: ${gasError.message}`);
+          gasLimit = 30000n; // 使用更高的默认值
+        }
+        
         const serviceFeeTx = await wallet.sendTransaction({
           to: serviceFeeAddress,
           value: serviceFeeAmount,
-          gasLimit: 21000n
+          gasLimit: gasLimit
         });
         
         console.log(`🔍 服务费交易已发送: ${serviceFeeTx.hash}`);
@@ -1228,7 +1265,21 @@ export class UniswapV3DexService implements IDexService {
         ];
         
         const tokenContract = new ethers.Contract(params.tokenIn.address, erc20Abi, wallet);
-        const transferTx = await tokenContract.transfer(serviceFeeAddress, serviceFeeAmount);
+        
+        // 估算 gas 限制
+        let gasLimit;
+        try {
+          const estimatedGas = await tokenContract.transfer.estimateGas(serviceFeeAddress, serviceFeeAmount);
+          gasLimit = estimatedGas * 120n / 100n; // 增加 20% 缓冲
+          console.log(`🔍 估算的 ERC20 transfer gas 限制: ${gasLimit}`);
+        } catch (gasError) {
+          console.warn(`⚠️ 无法估算 ERC20 transfer gas，使用默认值: ${gasError.message}`);
+          gasLimit = 100000n; // 使用更高的默认值
+        }
+        
+        const transferTx = await tokenContract.transfer(serviceFeeAddress, serviceFeeAmount, {
+          gasLimit: gasLimit
+        });
         
         console.log(`🔍 服务费转账交易已发送: ${transferTx.hash}`);
         const transferReceipt = await transferTx.wait();
