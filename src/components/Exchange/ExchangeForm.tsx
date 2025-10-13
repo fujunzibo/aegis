@@ -509,12 +509,27 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
     // 监听钱包变化，如果钱包无效则清空选择
     useEffect(() => {
-      if (selectedWallet && !wallets.find(w => w.address === selectedWallet.address)?.privateKey) {
-        setError(`当前钱包无效或缺少私钥${JSON.stringify(selectedWallet)}`);
-        // 不直接设置为null，而是清除选择
-        setFromTokenKey('');
-        setToTokenKey('');
-        setAmount('');
+      if (selectedWallet) {
+        console.log('🔍 检查钱包有效性:', {
+          selectedWallet: selectedWallet,
+          hasPrivateKey: !!selectedWallet.privateKey,
+          walletsCount: wallets.length,
+          walletsWithPrivateKey: wallets.filter(w => w.privateKey).length
+        });
+        
+        // 检查 selectedWallet 本身是否有私钥
+        if (!selectedWallet.privateKey) {
+          console.error('❌ 钱包缺少私钥:', selectedWallet);
+          setError(`当前钱包无效或缺少私钥${JSON.stringify(selectedWallet)}`);
+          // 不直接设置为null，而是清除选择
+          setFromTokenKey('');
+          setToTokenKey('');
+          setAmount('');
+        } else {
+          console.log('✅ 钱包有效，私钥存在');
+          // 如果有私钥，清除之前的错误
+          setError('');
+        }
       }
     }, [selectedWallet, wallets]);
 

@@ -50,6 +50,20 @@ const userSlice = createSlice({
       };
     },
     setWallets: (state, action: PayloadAction<WalletInfo[]>) => {
+      console.log('🔍 setWallets action:', {
+        walletsCount: action.payload.length,
+        wallets: action.payload.map(w => ({
+          name: w.name,
+          address: w.address,
+          hasPrivateKey: !!w.privateKey
+        })),
+        currentSelectedWallet: state.selectedWallet ? {
+          name: state.selectedWallet.name,
+          address: state.selectedWallet.address,
+          hasPrivateKey: !!state.selectedWallet.privateKey
+        } : null
+      });
+      
       return {
         ...state,
         wallets: action.payload,
@@ -70,7 +84,16 @@ const userSlice = createSlice({
     setSelectedWallet: (state, action: PayloadAction<WalletInfo>) => {
       // 从钱包列表中找到完整的钱包信息（包括私钥）
       const fullWallet = state.wallets.find(w => w.address === action.payload.address);
-      state.selectedWallet = fullWallet || action.payload;
+      const walletToSelect = fullWallet || action.payload;
+      
+      console.log('🔍 设置选中钱包:', {
+        actionPayload: action.payload,
+        foundInWallets: !!fullWallet,
+        selectedWallet: walletToSelect,
+        hasPrivateKey: !!walletToSelect.privateKey
+      });
+      
+      state.selectedWallet = walletToSelect;
       saveSessionState(state);
     },
     updateAsset: (state, action: PayloadAction<Asset>) => {

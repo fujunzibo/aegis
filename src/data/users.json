@@ -116,6 +116,26 @@
         "name": "hello",
         "address": "0xA4484EA04676b602CDf0CDF47b969A7f1087Cde9",
         "privateKey": "0x401357b93e64ce3886641b7b2f6a924153eb69fe5de2f6136d01ea54a1c928f0"
+      },
+      {
+        "name": "bit and sui_BITCOIN",
+        "address": "bc1q422fed6ed4219632a0e8249c631c0df12db946",
+        "privateKey": "422fed6ed4219632a0e8249c631c0df12db9463591601b482627eaa5acf2de0b"
+      },
+      {
+        "name": "bit and sui_SUI",
+        "address": "0x12c3b36a",
+        "privateKey": "b912ea5bd0431208b1037004445aaf8d29ab22e7fb031b7f06b2013396221988"
+      },
+      {
+        "name": "正常吗_SUI",
+        "address": "0x766b013a",
+        "privateKey": "0698c9dbb3abdd51c75e8ac6f5bc6173360ebddbc7f01241858a4d73f749f3f5"
+      },
+      {
+        "name": "sui001_SUI",
+        "address": "0xe266d9ea9e4b43ccbb2dc69d799f3b206224ead388565eace9a67cf893876338",
+        "privateKey": "e364daee9b4d44c4b227cd91749134307336f9c79d4049b4f0bc67e48e997c18"
       }
     ]
   },

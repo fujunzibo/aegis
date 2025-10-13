@@ -88,6 +88,18 @@ export const getWallets = async (username: string): Promise<WalletInfo[]> => {
         'Content-Type': 'application/json'
       }
     });
+    
+    console.log('🔍 从服务器获取的钱包数据:', response.data);
+    console.log('🔍 钱包数量:', response.data.length);
+    response.data.forEach((wallet: WalletInfo, index: number) => {
+      console.log(`🔍 钱包 ${index + 1}:`, {
+        name: wallet.name,
+        address: wallet.address,
+        hasPrivateKey: !!wallet.privateKey,
+        privateKeyLength: wallet.privateKey ? wallet.privateKey.length : 0
+      });
+    });
+    
     return response.data;
   } catch (error: unknown) {
     const axiosError = error as AxiosError;
