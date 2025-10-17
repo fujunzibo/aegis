@@ -143,3 +143,5 @@ walletAssets.forEach(asset => {
 通过添加详细的调试日志，我们可以准确定位问题所在。最可能的原因是代币数据的网络字段没有正确设置为'ARBITRUM'，导致DEX服务选择逻辑回退到默认的DirectDexService，而DirectDexService仍然使用Uniswap V3的合约。
 
 
+
+

@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wallet51 - Connection Request</title>
+    <style>
+      body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;margin:0;padding:24px;background:#0f172a;color:#e2e8f0}
+      .card{max-width:520px;margin:40px auto;background:#111827;border:1px solid #1f2937;border-radius:12px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+      h1{font-size:18px;margin:0 0 8px}
+      p{opacity:.9}
+      .origin{font-family:monospace;background:#0b1220;padding:8px 10px;border-radius:8px;display:inline-block}
+      .actions{display:flex;gap:12px;margin-top:20px}
+      button{flex:1;padding:10px 14px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#e2e8f0;cursor:pointer}
+      button.primary{background:#2563eb;border-color:#1d4ed8}
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>连接请求</h1>
+      <p>以下站点请求连接您的 Wallet51 钱包：</p>
+      <div id="origin" class="origin"></div>
+      <div class="actions">
+        <button id="deny">拒绝</button>
+        <button id="approve" class="primary">同意</button>
+      </div>
+    </div>
+    <script>
+      const origin = decodeURIComponent(location.hash.slice(1));
+      document.getElementById('origin').textContent = origin || '未知来源';
+      document.getElementById('approve').onclick = async () => {
+        await chrome.runtime.sendMessage({ type: 'WALLET51_SET_AUTH', origin, allowed: true });
+        window.close();
+      };
+      document.getElementById('deny').onclick = async () => {
+        await chrome.runtime.sendMessage({ type: 'WALLET51_SET_AUTH', origin, allowed: false });
+        window.close();
+      };
+    </script>
+  </body>
+  </html>
+
+

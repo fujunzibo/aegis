@@ -1,4 +1,5 @@
 import { createWallet as createEVMWallet } from '../utils/web3';
+import { ethers } from 'ethers';
 import { createSolanaWallet, importSolanaWalletFromPrivateKey } from './solanaWalletService';
 import { createBTCWallet, importBTCWalletFromPrivateKey } from './btcWalletService';
 import { createSuiWallet, importSuiWalletFromPrivateKey } from './suiWalletService';
@@ -177,7 +178,17 @@ class MultiChainWalletService {
       }
       default:
         // EVM兼容网络
-        return createEVMWallet(); // 这里需要实现EVM钱包导入
+        {
+          // 规范化私钥，支持带/不带0x
+          const normalizedPk = privateKey.startsWith('0x') ? privateKey : `0x${privateKey}`;
+          let wallet: ethers.Wallet;
+          try {
+            wallet = new ethers.Wallet(normalizedPk);
+          } catch (e) {
+            throw new Error('无效的EVM私钥');
+          }
+          return { address: wallet.address, privateKey: wallet.privateKey };
+        }
     }
   }
 

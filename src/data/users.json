@@ -61,6 +61,16 @@
         "name": "sui001_SUI",
         "address": "0x04017eb2",
         "privateKey": "6f479b64baa08e676d041fb79f87d87c64fb6a68d856ab9e286add55b8cabc05"
+      },
+      {
+        "name": "sol001_SOLANA",
+        "address": "262BQdidY9u7EzmEAXX8MgxfNePkiZqC22W7cKyBdJAJ",
+        "privateKey": "1c6aaa37fe5c013072d157e609cb3f2901d4ac1fdc159ffddde58dd7c69d7cc51024ecb078cb706658416c025c516400984fbc36029b735677fada11d9da20bf"
+      },
+      {
+        "name": "sol002_SOLANA",
+        "address": "9vTLjdjqMAH3XwadQVmy9428D2rjcM4zYx5yMi23yUSp",
+        "privateKey": "333ba0e2041dc238f8e2245c7058ec7a7fd28bc95dd6f7fc1b2f715e02b6c958848f0fb28eae018dd3de76ff62bf2856804a29478f87b74b186883c8fe914765"
       }
     ]
   },
@@ -136,6 +146,21 @@
         "name": "sui001_SUI",
         "address": "0xe266d9ea9e4b43ccbb2dc69d799f3b206224ead388565eace9a67cf893876338",
         "privateKey": "e364daee9b4d44c4b227cd91749134307336f9c79d4049b4f0bc67e48e997c18"
+      },
+      {
+        "name": "sui002_SUI",
+        "address": "0x79a61a3f682c7cdd5cfc6d0aa1f0e37b52b519583b620d094c18047a63b94f54",
+        "privateKey": "78a4193b6d2a7bd555f66606acfeec6b43a70a4c2e741a1155021f667ea75074"
+      },
+      {
+        "name": "sui003_SUI",
+        "address": "0x3f5d6b2a2d0cdc0970b67d9d760c39ff00357f7713573eb493fdc144720942bc",
+        "privateKey": "3e5f682e280adb0179bc76917b0236ef11276c63064129ac8ae7da586f175d9c"
+      },
+      {
+        "name": "Solana导入_ETHEREUM",
+        "address": "0x1b0762FBBD1777E0229fB872F4D39C217E059Dc5",
+        "privateKey": "0x07dcbd25c26deb539ace3b2c6c0a9f8ed89dc9654b3d985397bf175170e18807"
       }
     ]
   },

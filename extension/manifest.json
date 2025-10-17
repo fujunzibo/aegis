@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Wallet51 Connector",
+  "version": "0.1.0",
+  "description": "Injects an EIP-1193-like provider and requires user authorization per origin.",
+  "permissions": [
+    "storage",
+    "scripting",
+    "notifications"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["inpage.js"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "action": {
+    "default_title": "Wallet51 Connector"
+  }
+}
+
