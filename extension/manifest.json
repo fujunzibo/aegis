@@ -6,7 +6,8 @@
   "permissions": [
     "storage",
     "scripting",
-    "notifications"
+    "notifications",
+    "tabs"
   ],
   "host_permissions": [
     "<all_urls>"
