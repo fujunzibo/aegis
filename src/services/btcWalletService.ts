@@ -1,5 +1,5 @@
 import store  from '../store';
-import { updateAsset } from '../store/slices/userSlice';
+// import { updateAsset } from '../store/slices/userSlice';
 import { NETWORKS } from '../utils/constants';
 
 // 模拟BTC API客户端

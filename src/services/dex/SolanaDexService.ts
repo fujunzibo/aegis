@@ -106,7 +106,7 @@ export class SolanaDexService implements IDexService {
     }
   }
 
-  private async createJupiterTransaction(quote: any, recipient: string, slippageTolerance: number): Promise<any> {
+  private async createJupiterTransaction(quote: any, recipient: string, _slippageTolerance: number): Promise<any> {
     // 构建交易创建URL
     const transactionUrl = 'https://quote-api.jup.ag/v6/swap';
     
@@ -161,13 +161,13 @@ export class SolanaDexService implements IDexService {
     return Math.floor(amountFloat * multiplier).toString();
   }
 
-  private isValidSolanaAddress(address: string): boolean {
+  private isValidSolanaAddress(_address: string): boolean {
     // 简化的Solana地址验证
     // 实际应该使用更严格的验证逻辑
     return address.length === 44 && /^[1-9A-HJ-NP-Za-km-z]+$/.test(address);
   }
 
-  async getPool(tokenA: any, tokenB: any): Promise<any> {
+  async getPool(_tokenA: any, _tokenB: any): Promise<any> {
     // Solana DEX 使用Jupiter聚合器，不需要单独的流动性池概念
     return null;
   }

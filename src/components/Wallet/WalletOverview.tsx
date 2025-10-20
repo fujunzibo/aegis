@@ -227,7 +227,6 @@ const WalletOverview: React.FC = () => {
 
         // 去重逻辑：避免显示重复的资产
         const uniqueAssets = filteredAssets.reduce((acc, current) => {
-          const key = `${current.symbol}-${current.network}`;
           const existing = acc.find(asset => 
             asset.symbol === current.symbol && asset.network === current.network
           );

@@ -3,6 +3,7 @@ export const API_CONFIG = {
   // 其他API配置
   ALCHEMY_API_KEY: import.meta.env.VITE_ALCHEMY_API_KEY || '',
   INFURA_API_KEY: import.meta.env.VITE_INFURA_API_KEY || '',
+  COINGECKO_API_KEY: import.meta.env.VITE_COINGECKO_API_KEY || '',
 
   // WebSocket配置
   BINANCE_WS_URL: 'wss://stream.binance.com:9443/ws',

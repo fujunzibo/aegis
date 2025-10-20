@@ -1,5 +1,5 @@
 import { IDexService, SwapParams, SwapQuote, QuoteParams } from './IDexService';
-import { createWeb3Instance } from '../../utils/web3';
+// import { createWeb3Instance } from '../../utils/web3';
 
 export class BitcoinDexService implements IDexService {
   private static instance: BitcoinDexService;
@@ -172,7 +172,7 @@ export class BitcoinDexService implements IDexService {
     return txHash;
   }
 
-  async getPool(tokenA: any, tokenB: any): Promise<any> {
+  async getPool(_tokenA: any, _tokenB: any): Promise<any> {
     // Bitcoin DEX 不需要流动性池概念
     return null;
   }

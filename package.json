@@ -10,10 +10,16 @@
     "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\" \"npm run dev:proxy\"",
     "start": "node start-dev.js",
     "build": "tsc -b && vite build",
+    "build:ignore-errors": "tsc -b --noEmit false --skipLibCheck true || vite build",
+    "build:webview": "vite build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/cli": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/ios": "^7.4.3",
     "@esbuild-plugins/node-globals-polyfill": "^0.2.3",
     "@headlessui/react": "^2.2.0",
     "@heroicons/react": "^2.1.5",

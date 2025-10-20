@@ -209,7 +209,7 @@ export class PancakeSwapDexService implements IDexService {
       const router = new web3.eth.Contract(PANCAKESWAP_V2_ROUTER_ABI, config.router);
       
       const amounts = await router.methods.getAmountsOut(amountIn, path).call();
-      const amountOut = amounts[amounts.length - 1];
+      const amountOut = Array.isArray(amounts) ? amounts[amounts.length - 1] : '0';
       
       // 计算价格影响 (简化计算)
       const priceImpact = 0; // 实际应该根据流动性计算
@@ -236,9 +236,9 @@ export class PancakeSwapDexService implements IDexService {
       console.log(`  - 输入代币: ${params.tokenIn.symbol} (${params.tokenIn.address})`);
       console.log(`  - 输出代币: ${params.tokenOut.symbol} (${params.tokenOut.address})`);
       console.log(`  - 输入数量: ${params.amount}`);
-      console.log(`  - 费率: ${params.fee}`);
+      console.log(`  - 网络: BSC`);
       
-      const network = params.tokenIn.network || 'BSC';
+      const network = 'BSC';
       const config = DEX_CONFIGS[network as keyof typeof DEX_CONFIGS];
       
       if (!config) {
@@ -246,32 +246,21 @@ export class PancakeSwapDexService implements IDexService {
       }
 
       // 使用估算方法获取报价
-      const estimate = await this.estimateSwap(
+      const estimate = await this.estimateSwapAmounts(
         params.tokenIn.address,
         params.tokenOut.address,
         params.amount,
-        network
+        config
       );
       
       console.log(`✅ PancakeSwap报价: ${estimate.amountOut}`);
       
       return {
-        estimatedAmount: estimate.amountOut,
-        poolFee: (params.fee || config.defaultFee).toString(),
-        serviceFee: '0',
-        gasFee: '0.001', // 估算Gas费用
-        gasFeeToken: network === 'BSC' ? 'BNB' : 'ETH',
-        priceImpact: estimate.priceImpact.toString(),
-        exchangeRate: '1', // 简化计算
-        dexInfo: {
-          name: 'PancakeSwap',
-          router: config.router,
-          type: 'pancakeswap_v2',
-          serviceFeeAddress: '0x0000000000000000000000000000000000000000',
-          serviceFeePercent: 0,
-          network: network,
-          chainId: network === 'BSC' ? 56 : 1
-        }
+        amountOut: estimate.amountOut,
+        priceImpact: 0,
+        gasEstimate: '200000',
+        route: [params.tokenIn.address, params.tokenOut.address],
+        fee: config.defaultFee
       };
       
     } catch (error) {
@@ -284,7 +273,7 @@ export class PancakeSwapDexService implements IDexService {
    * 执行交易
    */
   async executeTrade(params: SwapParams, retryCount: number = 0): Promise<string> {
-    const { tokenIn, tokenOut, amount, recipient, slippageTolerance } = params;
+    const { tokenIn, tokenOut, amount } = params;
     const maxRetries = 3;
 
     try {
@@ -293,10 +282,10 @@ export class PancakeSwapDexService implements IDexService {
         tokenIn: tokenIn.symbol,
         tokenOut: tokenOut.symbol,
         amount: amount,
-        network: tokenIn.network
+        network: 'BSC'
       });
 
-      const network = tokenIn.network || 'BSC';
+      const network = 'BSC';
       const web3 = createWeb3Instance(network);
       const config = DEX_CONFIGS[network as keyof typeof DEX_CONFIGS];
       
@@ -550,7 +539,7 @@ export class PancakeSwapDexService implements IDexService {
   /**
    * 获取交易历史
    */
-  async getTransactionHistory(address: string, network: string = 'BSC'): Promise<any[]> {
+  async getTransactionHistory(_address: string, _network: string = 'BSC'): Promise<any[]> {
     // 实现交易历史查询
     console.log('📜 获取PancakeSwap交易历史...');
     return [];
@@ -569,13 +558,30 @@ export class PancakeSwapDexService implements IDexService {
       const poolSearchResult = await EnhancedLiquidityPoolFinder.findLiquidityPools(
         tokenA.address,
         tokenB.address,
-        tokenA.network || 'BSC'
+        'BSC'
       );
       
       if (poolSearchResult.success && poolSearchResult.pools.length > 0) {
         const pool = poolSearchResult.pools[0];
         console.log(`✅ 找到PancakeSwap池子: ${pool.address}`);
-        return pool;
+        return {
+          address: pool.address,
+          token0: {
+            address: pool.token0,
+            symbol: '',
+            name: '',
+            decimals: 18
+          },
+          token1: {
+            address: pool.token1,
+            symbol: '',
+            name: '',
+            decimals: 18
+          },
+          fee: pool.fee,
+          liquidity: pool.liquidity,
+          sqrtPriceX96: pool.sqrtPriceX96
+        };
       }
       
       console.log('❌ 未找到PancakeSwap池子');

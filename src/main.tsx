@@ -9,7 +9,7 @@ import './index.css';
 import './demo/multiChainDemo'; // 导入多链钱包演示
 
 // 初始化WebSocket价格服务
-import { websocketPriceService } from './services/websocketPriceService';
+// import { websocketPriceService } from './services/websocketPriceService';
 console.log('🚀 初始化WebSocket价格服务...');
 
 function clearPersistedState() {

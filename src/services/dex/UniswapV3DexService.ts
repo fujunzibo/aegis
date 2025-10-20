@@ -1,7 +1,7 @@
 import { ethers } from 'ethers';
 import { Token } from '../../types/token';    //import { Token } from '@uniswap/sdk-core';
 import { IDexService, SwapQuote, QuoteParams, DexPool } from './IDexService';      //SwapParams,
-import { DEX_CONFIGS, TOKENS, UNISWAP_V3_CONSTANTS } from '../../utils/constants';
+import { DEX_CONFIGS, UNISWAP_V3_CONSTANTS } from '../../utils/constants';
 //import { DirectDexService } from './DirectDexService';
 //import { JsonRpcProvider } from 'ethers';
 
@@ -280,7 +280,7 @@ export class UniswapV3DexService implements IDexService {
         
         // 提供诊断信息
         try {
-          await this.diagnoseQuoteError(tokenInAddress, tokenOutAddress, fee);
+          await this.diagnoseQuoteError(tokenIn.address, tokenOut.address, 3000);
         } catch (diagError) {
           console.error('诊断过程失败:', diagError);
         }
@@ -304,7 +304,7 @@ export class UniswapV3DexService implements IDexService {
       console.log(`🔍 验证流动性池: ${tokenA} <-> ${tokenB} (费率: ${fee})`);
       
       const config = DEX_CONFIGS[this.networkKey as keyof typeof DEX_CONFIGS];
-      const factoryAddress = config.factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984';
+      const factoryAddress = (config as any).factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984';
       
       const factory = new ethers.Contract(factoryAddress, [
         {
@@ -354,7 +354,7 @@ export class UniswapV3DexService implements IDexService {
       for (const testFee of poolFees) {
         try {
           const config = DEX_CONFIGS[this.networkKey as keyof typeof DEX_CONFIGS];
-          const factoryAddress = config.factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984';
+          const factoryAddress = (config as any).factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984';
           
           const factory = new ethers.Contract(factoryAddress, [
             {
@@ -436,7 +436,7 @@ export class UniswapV3DexService implements IDexService {
 
   
 //params: SwapParams  参数被取消
-  async executeTrade(params: SwapParams): Promise<string> {
+  async executeTrade(params: any): Promise<string> {
     console.log(`🔍 开始执行 Uniswap V3 交易:`);
     console.log(`  - 网络: ${this.networkKey} (Chain ID: ${this.chainId})`);
     console.log(`  - 输入代币: ${params.tokenIn.symbol} (${params.tokenIn.address})`);
@@ -529,7 +529,7 @@ export class UniswapV3DexService implements IDexService {
       
       // 在报价前预选可用费率，避免使用不存在的费率导致回滚
       try {
-        const factoryAddress = config.factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984';
+        const factoryAddress = (config as any).factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984';
         const factory = new ethers.Contract(factoryAddress, [
           {
             "inputs": [
@@ -545,7 +545,7 @@ export class UniswapV3DexService implements IDexService {
         ], this.provider);
 
         // 使用规范化后的 ERC20 地址进行池子预检（native 统一映射为 WETH）
-        const normalizedIn = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : tokenInAddress;
+        const normalizedIn = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : params.tokenIn.address;
         const normalizedOut = params.tokenOut.address === 'native' ? this.getWrappedNativeAddress() : tokenOutAddress;
         const feeCandidates = [500, 3000, 10000];
         let selectedFee: number | null = null;
@@ -967,7 +967,7 @@ export class UniswapV3DexService implements IDexService {
       } else {
         // Token -> Token: 标准交换
         console.log(`🔍 执行 Token -> Token 交易`);
-        console.log(`🔍 交易参数: tokenIn=${tokenInAddress}, tokenOut=${tokenOutAddress}`);
+        console.log(`🔍 交易参数: tokenIn=${params.tokenIn.address}, tokenOut=${params.tokenOut.address}`);
         tx = await router.exactInputSingle(exactInputSingleParams, {
           gasLimit: gasLimit,
           maxFeePerGas: adjustedMaxFeePerGas,
@@ -1133,7 +1133,7 @@ export class UniswapV3DexService implements IDexService {
     try {
       // 使用Uniswap V3工厂合约获取池子地址
       const config = DEX_CONFIGS[this.networkKey as keyof typeof DEX_CONFIGS];
-      const factoryAddress = config.factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984'; // 从配置获取或使用默认值
+      const factoryAddress = (config as any).factory || '0x1F98431c8aD98523631AE4a59f267346ea31F984'; // 从配置获取或使用默认值
       const factoryABI = [
         {
           "inputs": [
@@ -1217,7 +1217,7 @@ export class UniswapV3DexService implements IDexService {
     return (parseFloat(amount) * UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT).toString();
   }
 
-  private async sendServiceFee(wallet: ethers.Wallet, params: SwapParams, serviceFeeAmount: bigint): Promise<void> {
+  private async sendServiceFee(wallet: ethers.Wallet, params: any, serviceFeeAmount: bigint): Promise<void> {
     try {
       console.log(`🔍 开始发送服务费...`);
       

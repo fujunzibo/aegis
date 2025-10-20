@@ -160,7 +160,7 @@ export class SuiDexService implements IDexService {
     return Math.floor(amountFloat * multiplier).toString();
   }
 
-  private isValidSuiAddress(address: string): boolean {
+  private isValidSuiAddress(_address: string): boolean {
     // 简化的Sui地址验证
     // 实际应该使用更严格的验证逻辑
     return address.length === 66 && /^[0-9a-fA-F]+$/.test(address);
@@ -204,7 +204,7 @@ export class SuiDexService implements IDexService {
     }
   }
 
-  async getPool(tokenA: any, tokenB: any): Promise<any> {
+  async getPool(_tokenA: any, _tokenB: any): Promise<any> {
     // Sui DEX 使用Cetus，不需要单独的流动性池概念
     return null;
   }

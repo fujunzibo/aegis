@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Aegis</string>
+    <string name="title_activity_main">Aegis</string>
+    <string name="package_name">aegisW.io</string>
+    <string name="custom_url_scheme">aegisW.io</string>
+</resources>

@@ -11,14 +11,11 @@ export interface DexInfo {
 }
 
 export interface SwapQuote {
-  estimatedAmount: string;
-  poolFee: string;
-  serviceFee: string;
-  gasFee: string;
-  gasFeeToken: string;  // 添加gas费用代币类型
-  priceImpact: string;
-  exchangeRate: string;
-  dexInfo: DexInfo;
+  amountOut: string;
+  priceImpact: number;
+  gasEstimate: string;
+  route: string[];
+  fee: number;
 }
 
 export interface SwapParams {
@@ -33,24 +30,22 @@ export interface SwapParams {
 export interface QuoteParams {
   tokenIn: Token;
   tokenOut: Token;
-  fee: number;
   amount: string;
+  slippageTolerance: number;
 }
 
 export interface DexPool {
-  token0Price: {
-    toSignificant: (decimals: number) => string;
-  };
-  token1Price: {
-    toSignificant: (decimals: number) => string;
-  };
+  address: string;
   token0: Token;
   token1: Token;
-  dexInfo: DexInfo;
+  fee: number;
+  liquidity: string;
+  sqrtPriceX96?: string;
 }
 
 export interface IDexService {
   getQuote(params: QuoteParams): Promise<SwapQuote>;
   executeTrade(params: SwapParams): Promise<string>;
-  getPool(tokenA: Token, tokenB: Token, fee?: number): Promise<DexPool | null>;
+  getPool(tokenA: any, tokenB: any): Promise<DexPool | null>;
+  getTransactionHistory(address: string, network?: string): Promise<any[]>;
 }
