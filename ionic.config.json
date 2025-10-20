@@ -1,0 +1,8 @@
+{
+  "name": "Aegis",
+  "integrations": {
+    "capacitor": {}
+  },
+  "type": "vue-vite",
+  "id": "d38a77a0"
+}
