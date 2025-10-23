@@ -1,11 +1,9 @@
 *.zip filter=lfs diff=lfs merge=lfs -text
 # Node modules
 node_modules/
-
 # Logs
 npm-debug.log*
 yarn-error.log
-
 # Build artifacts
 dist/
 build/
