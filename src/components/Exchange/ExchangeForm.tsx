@@ -10,6 +10,7 @@ import { RootState } from '../../store';
 import { getCryptoList } from '../../api/market';
 import { DexFactory } from '../../services/dex/DexFactory';
 import { SwapQuote } from '../../services/dex/IDexService';
+import { solanaSwapService } from '../../services/solanaSwapService';
 import { TokenConfigChecker } from '../../utils/tokenConfigChecker';
 import { ApprovalChecker } from '../../utils/approvalChecker';
 import TokenApprovalModal from '../ui/TokenApprovalModal';
@@ -666,14 +667,38 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         }
       }
 
-      const txResult = await dexService.executeTrade({
-        tokenIn: fromToken,
-        tokenOut: toToken,
-        amount: amount,
-        recipient: selectedWallet.address,
-        slippageTolerance: 2.0,
-        privateKey: selectedWallet.privateKey
-      });
+      let txResult: string;
+
+      // 检查是否为Solana链内兑换
+      if (fromTokenData.network === 'SOLANA' && toTokenData.network === 'SOLANA') {
+        console.log('🔄 执行Solana链内兑换...');
+        
+        const solanaResult = await solanaSwapService.executeSwap({
+          tokenIn: fromToken.symbol,
+          tokenOut: toToken.symbol,
+          amount: amount,
+          slippageTolerance: 0.02, // 2% slippage
+          userAddress: selectedWallet.address,
+          privateKey: selectedWallet.privateKey
+        });
+
+        if (!solanaResult.success) {
+          throw new Error(solanaResult.error || 'Solana兑换失败');
+        }
+
+        txResult = solanaResult.txHash!;
+        console.log('✅ Solana兑换成功:', txResult);
+      } else {
+        // 使用原有的DEX服务进行跨链兑换
+        txResult = await dexService.executeTrade({
+          tokenIn: fromToken,
+          tokenOut: toToken,
+          amount: amount,
+          recipient: selectedWallet.address,
+          slippageTolerance: 2.0,
+          privateKey: selectedWallet.privateKey
+        });
+      }
 
       // 解析交易结果（可能包含实际输出金额），此处仅使用交易哈希
       const [txHash] = typeof txResult === 'string' && txResult.includes('|')

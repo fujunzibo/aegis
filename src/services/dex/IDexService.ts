@@ -12,10 +12,17 @@ export interface DexInfo {
 
 export interface SwapQuote {
   amountOut: string;
+  estimatedAmount: string;
   priceImpact: number;
   gasEstimate: string;
+  gasFee: string;
+  gasFeeToken: string;
+  poolFee: string;
+  serviceFee: string;
+  exchangeRate: string;
   route: string[];
   fee: number;
+  dexInfo: DexInfo;
 }
 
 export interface SwapParams {
@@ -32,6 +39,7 @@ export interface QuoteParams {
   tokenOut: Token;
   amount: string;
   slippageTolerance: number;
+  fee?: number;
 }
 
 export interface DexPool {

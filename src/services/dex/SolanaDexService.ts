@@ -144,15 +144,46 @@ export class SolanaDexService implements IDexService {
   }
 
   private async signAndSendTransaction(transaction: any): Promise<string> {
-    // 这里应该使用Solana钱包签名交易
-    // 为了演示，返回模拟的交易哈希
-    console.log('Signing and sending Solana transaction:', transaction);
-    
-    // 模拟交易签名和发送
-    const txHash = `sol_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    console.log('Solana transaction sent:', txHash);
-    
-    return txHash;
+    try {
+      // 动态导入Solana Web3.js
+      const { Connection, PublicKey, Keypair, Transaction } = await import('@solana/web3.js');
+      
+      // 获取当前用户的钱包私钥
+      const state = await import('../../store');
+      const userState = state.default.getState().user;
+      const selectedWallet = userState.selectedWallet;
+      
+      if (!selectedWallet || !selectedWallet.privateKey) {
+        throw new Error('未找到钱包私钥');
+      }
+      
+      // 从私钥创建密钥对
+      const privateKeyArray = new Uint8Array(JSON.parse(`[${selectedWallet.privateKey}]`));
+      const keypair = Keypair.fromSecretKey(privateKeyArray);
+      
+      // 连接到Solana网络
+      const connection = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
+      
+      // 反序列化交易
+      const transactionBuffer = Buffer.from(transaction.swapTransaction, 'base64');
+      const deserializedTransaction = Transaction.from(transactionBuffer);
+      
+      // 签名交易
+      deserializedTransaction.sign(keypair);
+      
+      // 发送交易
+      const txHash = await connection.sendTransaction(deserializedTransaction, [keypair]);
+      
+      // 等待确认
+      await connection.confirmTransaction(txHash);
+      
+      console.log('Solana transaction sent:', txHash);
+      return txHash;
+      
+    } catch (error) {
+      console.error('Solana transaction signing error:', error);
+      throw new Error(`交易签名失败: ${error instanceof Error ? error.message : '未知错误'}`);
+    }
   }
 
   private convertToSmallestUnit(amount: string, decimals: number): string {
@@ -161,7 +192,7 @@ export class SolanaDexService implements IDexService {
     return Math.floor(amountFloat * multiplier).toString();
   }
 
-  private isValidSolanaAddress(_address: string): boolean {
+  private isValidSolanaAddress(address: string): boolean {
     // 简化的Solana地址验证
     // 实际应该使用更严格的验证逻辑
     return address.length === 44 && /^[1-9A-HJ-NP-Za-km-z]+$/.test(address);
@@ -170,5 +201,48 @@ export class SolanaDexService implements IDexService {
   async getPool(_tokenA: any, _tokenB: any): Promise<any> {
     // Solana DEX 使用Jupiter聚合器，不需要单独的流动性池概念
     return null;
+  }
+
+  async getTransactionHistory(_userAddress: string, _limit: number = 10): Promise<any[]> {
+    // 获取Solana交易历史
+    try {
+      const { Connection, PublicKey } = await import('@solana/web3.js');
+      const connection = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
+      const publicKey = new PublicKey(_userAddress);
+      
+      // 获取签名历史
+      const signatures = await connection.getSignaturesForAddress(publicKey, { limit: _limit });
+      
+      // 获取交易详情
+      const transactions = await Promise.all(
+        signatures.map(async (sig) => {
+          try {
+            const tx = await connection.getTransaction(sig.signature, {
+              commitment: 'confirmed',
+              maxSupportedTransactionVersion: 0
+            });
+            return {
+              signature: sig.signature,
+              slot: sig.slot,
+              blockTime: sig.blockTime,
+              transaction: tx
+            };
+          } catch (error) {
+            console.warn('Failed to get transaction details:', error);
+            return {
+              signature: sig.signature,
+              slot: sig.slot,
+              blockTime: sig.blockTime,
+              transaction: null
+            };
+          }
+        })
+      );
+      
+      return transactions;
+    } catch (error) {
+      console.error('Failed to get Solana transaction history:', error);
+      return [];
+    }
   }
 }

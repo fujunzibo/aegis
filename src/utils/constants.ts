@@ -367,6 +367,70 @@ export const TOKENS = {
     address: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E',
     decimals: 6,
     network: 'AVALANCHE'
+  },
+  // Solana tokens
+  SOL_SOLANA: {
+    symbol: 'SOL',
+    name: 'Solana',
+    address: 'native',
+    decimals: 9,
+    network: 'SOLANA'
+  },
+  USDC_SOLANA: {
+    symbol: 'USDC',
+    name: 'USD Coin (Solana)',
+    address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    decimals: 6,
+    network: 'SOLANA'
+  },
+  USDT_SOLANA: {
+    symbol: 'USDT',
+    name: 'Tether USD (Solana)',
+    address: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+    decimals: 6,
+    network: 'SOLANA'
+  },
+  RAY_SOLANA: {
+    symbol: 'RAY',
+    name: 'Raydium',
+    address: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R',
+    decimals: 6,
+    network: 'SOLANA'
+  },
+  SRM_SOLANA: {
+    symbol: 'SRM',
+    name: 'Serum',
+    address: 'SRMuApVNdxXokk5GT7XD5cUUgXMBCoAz2LHeuAoKWRt',
+    decimals: 6,
+    network: 'SOLANA'
+  },
+  ORCA_SOLANA: {
+    symbol: 'ORCA',
+    name: 'Orca',
+    address: 'orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE',
+    decimals: 6,
+    network: 'SOLANA'
+  },
+  BONK_SOLANA: {
+    symbol: 'BONK',
+    name: 'Bonk',
+    address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+    decimals: 5,
+    network: 'SOLANA'
+  },
+  WIF_SOLANA: {
+    symbol: 'WIF',
+    name: 'dogwifhat',
+    address: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+    decimals: 6,
+    network: 'SOLANA'
+  },
+  JUP_SOLANA: {
+    symbol: 'JUP',
+    name: 'Jupiter',
+    address: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+    decimals: 6,
+    network: 'SOLANA'
   }
 };
 
