@@ -1,4 +1,4 @@
-package aegisW.io;
+package aegisW.app;
 
 import com.getcapacitor.BridgeActivity;
 

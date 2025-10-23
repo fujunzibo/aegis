@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'aegisW.io',
+  appId: 'aegisW.app',
   appName: 'Aegis',
   webDir: 'dist'
 };

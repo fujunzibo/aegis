@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Aegis</string>
     <string name="title_activity_main">Aegis</string>
-    <string name="package_name">aegisW.io</string>
-    <string name="custom_url_scheme">aegisW.io</string>
+    <string name="package_name">aegisW.app</string>
+    <string name="custom_url_scheme">aegisW.app</string>
 </resources>
