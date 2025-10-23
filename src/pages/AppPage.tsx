@@ -17,7 +17,6 @@ import MarketList from '../components/Market/MarketList';
 import FiatExchange from '../components/Fiat/FiatExchange';
 import WalletAuthModal from '../components/Wallet/WalletAuthModal';
 import UserOptionsDialog from '../components/Auth/UserOptionsDialog';
-import MultiChainWalletManager from '../components/Wallet/MultiChainWalletManager';
 import { RootState } from '../store';
 
 const AppPage: React.FC = () => {
@@ -25,7 +24,6 @@ const AppPage: React.FC = () => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const [showMultiChainManager, setShowMultiChainManager] = useState(false);
   const [activeTab, setActiveTab] = useState('assets');
   const user = useSelector((state: RootState) => state.user);
 
@@ -136,13 +134,25 @@ const AppPage: React.FC = () => {
                     {t(`navigation.${tab}`)}
                   </button>
                 ))}
+                <button
+                  onClick={() => navigate('/exchange')}
+                  className="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium transition-colors"
+                >
+                  币币兑换
+                </button>
+                <button
+                  onClick={() => navigate('/send')}
+                  className="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium transition-colors"
+                >
+                  发送资产
+                </button>
               </div>
             </div>
 
             <div className="hidden sm:ml-6 sm:flex sm:items-center space-x-4">
               <div className="flex items-center space-x-4">
                 <button
-                  onClick={() => setShowMultiChainManager(true)}
+                  onClick={() => navigate('/multichain')}
                   className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600"
                 >
                   {t('wallet.multiChainManager')}
@@ -175,12 +185,6 @@ const AppPage: React.FC = () => {
       {/* 钱包授权模态框 */}
       <WalletAuthModal />
       
-      {/* 多链钱包管理器 */}
-      {showMultiChainManager && (
-        <MultiChainWalletManager 
-          onClose={() => setShowMultiChainManager(false)}
-        />
-      )}
       
       <UserOptionsDialog 
         isOpen={showUserOptions}

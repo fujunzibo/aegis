@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>发送资产 - Web3钱包</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+        }
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .glass-effect {
+            backdrop-filter: blur(10px);
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .send-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .asset-card {
+            transition: all 0.2s ease;
+        }
+        .asset-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        .asset-card.selected {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+    </style>
+</head>
+<body class="gradient-bg min-h-screen">
+    <!-- 导航栏 -->
+    <nav class="bg-white bg-opacity-10 backdrop-blur-md shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <button onclick="goBack()" class="flex items-center text-white hover:text-gray-200 mr-4">
+                        <svg class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width={2} d="M15 19l-7-7 7-7" />
+                        </svg>
+                        返回
+                    </button>
+                    <h1 class="text-xl font-bold text-white">发送资产</h1>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主要内容区域 -->
+    <main class="max-w-2xl mx-auto py-6 sm:px-6 lg:px-8">
+        <div class="px-4 py-6 sm:px-0">
+            <div class="send-card rounded-2xl shadow-2xl p-8">
+                <!-- 页面标题 -->
+                <div class="mb-8">
+                    <h2 class="text-3xl font-bold text-gray-900 mb-4">发送数字资产</h2>
+                    <p class="text-gray-600 text-lg">
+                        安全、快速地将您的数字资产发送到任何地址
+                    </p>
+                </div>
+
+                <!-- 发送表单 -->
+                <form id="sendForm" class="space-y-6">
+                    <!-- 选择资产 -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-4">
+                            选择资产
+                        </label>
+                        <div id="assetList" class="grid grid-cols-1 gap-3">
+                            <!-- 资产卡片将通过JavaScript动态生成 -->
+                        </div>
+                    </div>
+
+                    <!-- 接收地址 -->
+                    <div>
+                        <label for="recipientAddress" class="block text-sm font-medium text-gray-700 mb-2">
+                            接收地址
+                        </label>
+                        <input
+                            type="text"
+                            id="recipientAddress"
+                            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            placeholder="输入接收方地址"
+                            required
+                        />
+                    </div>
+
+                    <!-- 发送数量 -->
+                    <div>
+                        <label for="amount" class="block text-sm font-medium text-gray-700 mb-2">
+                            发送数量
+                        </label>
+                        <div class="flex space-x-2">
+                            <input
+                                type="number"
+                                id="amount"
+                                step="0.000001"
+                                min="0"
+                                class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                placeholder="输入发送数量"
+                                required
+                            />
+                            <button
+                                type="button"
+                                onclick="setMaxAmount()"
+                                class="px-4 py-3 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"
+                            >
+                                最大
+                            </button>
+                        </div>
+                        <div id="balanceInfo" class="mt-2 text-sm text-gray-500 hidden">
+                            <!-- 余额信息将在这里显示 -->
+                        </div>
+                    </div>
+
+                    <!-- 备注（可选） -->
+                    <div>
+                        <label for="memo" class="block text-sm font-medium text-gray-700 mb-2">
+                            备注（可选）
+                        </label>
+                        <input
+                            type="text"
+                            id="memo"
+                            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            placeholder="添加备注信息"
+                        />
+                    </div>
+
+                    <!-- 费用信息 -->
+                    <div id="feeInfo" class="bg-gray-50 p-4 rounded-lg hidden">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-sm text-gray-600">网络费用</span>
+                            <span id="gasFee" class="text-sm font-semibold text-gray-900">0.001 ETH</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-600">总计</span>
+                            <span id="totalAmount" class="text-sm font-semibold text-gray-900">0.000 ETH</span>
+                        </div>
+                    </div>
+
+                    <!-- 错误信息显示 -->
+                    <div id="errorMessage" class="p-3 bg-red-100 border border-red-300 rounded-lg text-red-700 text-sm hidden">
+                    </div>
+
+                    <!-- 提交按钮 -->
+                    <button
+                        type="submit"
+                        id="sendBtn"
+                        class="w-full py-3 px-4 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                        发送资产
+                    </button>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // 模拟资产数据
+        const mockAssets = [
+            {
+                symbol: 'ETH',
+                name: 'Ethereum',
+                balance: '1.5',
+                network: 'ETHEREUM',
+                contractAddress: 'native',
+                decimals: 18,
+                icon: '/icons/eth.svg'
+            },
+            {
+                symbol: 'USDC',
+                name: 'USD Coin',
+                balance: '1000.0',
+                network: 'ETHEREUM',
+                contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+                decimals: 6,
+                icon: '/icons/usdc.png'
+            },
+            {
+                symbol: 'BNB',
+                name: 'BNB',
+                balance: '0.5',
+                network: 'BSC',
+                contractAddress: 'native',
+                decimals: 18,
+                icon: '/icons/bsc.svg'
+            }
+        ];
+
+        let selectedAsset = null;
+
+        // 返回按钮功能
+        function goBack() {
+            window.history.back();
+        }
+
+        // 选择资产
+        function selectAsset(asset) {
+            selectedAsset = asset;
+            
+            // 更新UI
+            document.querySelectorAll('.asset-card').forEach(card => {
+                card.classList.remove('selected');
+            });
+            event.currentTarget.classList.add('selected');
+            
+            // 显示余额信息
+            const balanceInfo = document.getElementById('balanceInfo');
+            balanceInfo.textContent = `可用余额: ${asset.balance} ${asset.symbol}`;
+            balanceInfo.classList.remove('hidden');
+            
+            // 清空数量输入
+            document.getElementById('amount').value = '';
+            
+            // 更新费用信息
+            updateFeeInfo();
+        }
+
+        // 设置最大数量
+        function setMaxAmount() {
+            if (selectedAsset) {
+                const maxAmount = parseFloat(selectedAsset.balance) - 0.001; // 减去预估费用
+                document.getElementById('amount').value = Math.max(0, maxAmount).toFixed(6);
+                updateFeeInfo();
+            }
+        }
+
+        // 更新费用信息
+        function updateFeeInfo() {
+            const amount = parseFloat(document.getElementById('amount').value) || 0;
+            const feeInfo = document.getElementById('feeInfo');
+            const gasFee = document.getElementById('gasFee');
+            const totalAmount = document.getElementById('totalAmount');
+            
+            if (selectedAsset && amount > 0) {
+                const fee = selectedAsset.network === 'ETHEREUM' ? '0.005' : '0.001';
+                const total = amount + parseFloat(fee);
+                
+                gasFee.textContent = `${fee} ${selectedAsset.symbol}`;
+                totalAmount.textContent = `${total.toFixed(6)} ${selectedAsset.symbol}`;
+                
+                feeInfo.classList.remove('hidden');
+            } else {
+                feeInfo.classList.add('hidden');
+            }
+        }
+
+        // 显示错误信息
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.classList.remove('hidden');
+        }
+
+        // 隐藏错误信息
+        function hideError() {
+            document.getElementById('errorMessage').classList.add('hidden');
+        }
+
+        // 渲染资产列表
+        function renderAssets() {
+            const assetList = document.getElementById('assetList');
+            assetList.innerHTML = mockAssets.map(asset => `
+                <div class="asset-card p-4 border border-gray-200 rounded-lg cursor-pointer bg-white" onclick="selectAsset(${JSON.stringify(asset).replace(/"/g, '&quot;')})">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">
+                                <span class="text-sm font-semibold text-gray-600">${asset.symbol.charAt(0)}</span>
+                            </div>
+                            <div>
+                                <div class="font-semibold text-gray-900">${asset.symbol}</div>
+                                <div class="text-sm text-gray-500">${asset.name}</div>
+                                <div class="text-xs text-gray-400">${asset.network}</div>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-semibold text-gray-900">${asset.balance}</div>
+                            <div class="text-sm text-gray-500">可用余额</div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 表单提交处理
+        document.getElementById('sendForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const recipientAddress = document.getElementById('recipientAddress').value;
+            const amount = document.getElementById('amount').value;
+            const memo = document.getElementById('memo').value;
+
+            // 验证表单
+            if (!selectedAsset) {
+                showError('请选择要发送的资产');
+                return;
+            }
+
+            if (!recipientAddress) {
+                showError('请输入接收地址');
+                return;
+            }
+
+            if (!amount || parseFloat(amount) <= 0) {
+                showError('请输入有效的发送数量');
+                return;
+            }
+
+            if (parseFloat(amount) > parseFloat(selectedAsset.balance)) {
+                showError('发送数量不能超过可用余额');
+                return;
+            }
+
+            // 模拟发送处理
+            const sendBtn = document.getElementById('sendBtn');
+            const originalText = sendBtn.textContent;
+            sendBtn.textContent = '发送中...';
+            sendBtn.disabled = true;
+
+            setTimeout(() => {
+                // 模拟成功
+                const txHash = '0x' + Math.random().toString(16).substring(2, 66);
+                alert(`资产发送成功！\n交易哈希: ${txHash}\n发送: ${amount} ${selectedAsset.symbol}\n到: ${recipientAddress}`);
+                
+                // 重置表单
+                selectedAsset = null;
+                document.getElementById('recipientAddress').value = '';
+                document.getElementById('amount').value = '';
+                document.getElementById('memo').value = '';
+                document.getElementById('balanceInfo').classList.add('hidden');
+                document.getElementById('feeInfo').classList.add('hidden');
+                document.querySelectorAll('.asset-card').forEach(card => {
+                    card.classList.remove('selected');
+                });
+                
+                sendBtn.textContent = originalText;
+                sendBtn.disabled = false;
+            }, 3000);
+        });
+
+        // 监听数量输入变化
+        document.getElementById('amount').addEventListener('input', updateFeeInfo);
+
+        // 页面加载完成后的初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 检查是否已经登录
+            const token = localStorage.getItem('authToken');
+            if (!token) {
+                // 如果未登录，重定向到登录页
+                window.location.href = '/login';
+                return;
+            }
+
+            // 渲染资产列表
+            renderAssets();
+        });
+    </script>
+</body>
+</html>
