@@ -138,11 +138,7 @@ export const createWeb3InstanceWithFallback = async (network: keyof typeof NETWO
       console.log(`🔍 尝试RPC ${i + 1}/${rpcUrls.length}: ${rpcUrls[i]}`);
       
       // 创建带超时的HttpProvider
-      const provider = new Web3.providers.HttpProvider(rpcUrls[i], {
-        timeout: 10000, // 10秒超时
-        keepAlive: true,
-        withCredentials: false
-      });
+      const provider = new Web3.providers.HttpProvider(rpcUrls[i]);
       
       const web3 = new Web3(provider);
       
@@ -290,11 +286,7 @@ export const healthCheckAllRPCs = async (network: keyof typeof NETWORKS): Promis
 
   for (const rpcUrl of rpcUrls) {
     try {
-      const provider = new Web3.providers.HttpProvider(rpcUrl, {
-        timeout: 5000,
-        keepAlive: true,
-        withCredentials: false
-      });
+      const provider = new Web3.providers.HttpProvider(rpcUrl);
       
       const web3 = new Web3(provider);
       await Promise.race([

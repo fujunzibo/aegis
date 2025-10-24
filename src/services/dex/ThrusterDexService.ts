@@ -208,6 +208,9 @@ export class ThrusterDexService implements IDexService {
       const dexInfo = this.getDexInfo();
 
       return {
+        address: '0x0000000000000000000000000000000000000000', // Mock address
+        fee: 30, // Default fee
+        liquidity: '1000000000000000000000', // Mock liquidity
         token0,
         token1,
         token0Price: {
@@ -215,8 +218,7 @@ export class ThrusterDexService implements IDexService {
         },
         token1Price: {
           toSignificant: () => price1.toFixed(6)
-        },
-        dexInfo
+        }
       };
     } catch (error) {
       console.error('Error getting pool:', error);
@@ -285,13 +287,17 @@ export class ThrusterDexService implements IDexService {
       const dexInfo = this.getDexInfo();
 
       return {
+        amountOut: estimatedAmount,
         estimatedAmount,
         poolFee,
         serviceFee,
         gasFee,
         gasFeeToken, // 添加此行
-        priceImpact,
+        priceImpact: parseFloat(priceImpact),
         exchangeRate,
+        route: [],
+        fee: 0.3,
+        gasEstimate: gasFee,
         dexInfo
       };
     } catch (error) {
@@ -460,5 +466,27 @@ export class ThrusterDexService implements IDexService {
   private calculateServiceFee(amount: string): string {
     const value = parseFloat(amount);
     return (value * UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT).toString();
+  }
+
+  async getTransactionHistory(address: string, network?: string): Promise<any[]> {
+    console.log('Thruster DEX Transaction History:', { address, network });
+    
+    try {
+      // 这里应该调用实际的区块链API查询交易历史
+      return [
+        {
+          hash: `thruster_tx_${Date.now()}`,
+          from: address,
+          to: '0x0000000000000000000000000000000000000000',
+          amount: '0.001',
+          token: 'ETH',
+          timestamp: Date.now() - 3600000,
+          status: 'confirmed'
+        }
+      ];
+    } catch (error) {
+      console.error('Thruster DEX Transaction History Error:', error);
+      return [];
+    }
   }
 }

@@ -24,6 +24,7 @@ export class SolanaDexService implements IDexService {
       const quote = await this.getJupiterQuote(tokenIn, tokenOut, amount);
       
       return {
+        amountOut: quote.outAmount,
         estimatedAmount: quote.outAmount,
         poolFee: quote.platformFee?.amount || '0',
         serviceFee: '0.0003',
@@ -31,6 +32,9 @@ export class SolanaDexService implements IDexService {
         gasFeeToken: 'SOL',
         priceImpact: quote.priceImpactPct,
         exchangeRate: quote.price,
+        route: quote.routePlan?.map((step: any) => step.swapInfo?.ammKey) || [],
+        fee: 0.25, // 0.25% fee
+        gasEstimate: '0.000005',
         dexInfo: {
           name: 'Solana DEX',
           network: 'SOLANA',
@@ -203,15 +207,15 @@ export class SolanaDexService implements IDexService {
     return null;
   }
 
-  async getTransactionHistory(_userAddress: string, _limit: number = 10): Promise<any[]> {
+  async getTransactionHistory(address: string, network?: string): Promise<any[]> {
     // 获取Solana交易历史
     try {
       const { Connection, PublicKey } = await import('@solana/web3.js');
       const connection = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
-      const publicKey = new PublicKey(_userAddress);
+      const publicKey = new PublicKey(address);
       
       // 获取签名历史
-      const signatures = await connection.getSignaturesForAddress(publicKey, { limit: _limit });
+      const signatures = await connection.getSignaturesForAddress(publicKey, { limit: 10 });
       
       // 获取交易详情
       const transactions = await Promise.all(

@@ -39,7 +39,7 @@ export class LiquidityPoolFinder {
       const web3 = createWeb3Instance(network);
       const config = DEX_CONFIGS[network as keyof typeof DEX_CONFIGS];
       
-      if (!config?.factory) {
+      if (!config || !('factory' in config) || !config.factory || config.factory === '') {
         return {
           success: false,
           pools: [],

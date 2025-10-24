@@ -73,7 +73,7 @@ export class GasOptimizer {
       return {
         success: true,
         gasEstimate: {
-          gasPrice: currentGasPrice,
+          gasPrice: currentGasPrice.toString(),
           gasLimit: this.DEFAULT_GAS_LIMIT.toString(),
           gasPriceGwei: currentGasPriceGwei,
           totalCost: web3.utils.fromWei(

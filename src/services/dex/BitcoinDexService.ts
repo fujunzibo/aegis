@@ -28,13 +28,17 @@ export class BitcoinDexService implements IDexService {
       const amountOut = parseFloat(amount) * price;
       
       return {
+        amountOut: amountOut.toString(),
         estimatedAmount: amountOut.toString(),
         poolFee: '0.0005',
         serviceFee: '0.0003',
         gasFee: '0.0001',
         gasFeeToken: 'BTC',
-        priceImpact: '0.1',
+        priceImpact: 0.1,
         exchangeRate: price.toString(),
+        route: [],
+        fee: 0.1,
+        gasEstimate: '0.0001',
         dexInfo: {
           name: 'Bitcoin DEX',
           network: 'BITCOIN',
@@ -175,5 +179,29 @@ export class BitcoinDexService implements IDexService {
   async getPool(_tokenA: any, _tokenB: any): Promise<any> {
     // Bitcoin DEX 不需要流动性池概念
     return null;
+  }
+
+  async getTransactionHistory(address: string, network?: string): Promise<any[]> {
+    // Bitcoin DEX 交易历史查询
+    console.log('Bitcoin DEX Transaction History:', { address, network });
+    
+    try {
+      // 这里应该调用实际的Bitcoin节点API查询交易历史
+      // 为了演示，返回模拟数据
+      return [
+        {
+          hash: `btc_tx_${Date.now()}`,
+          from: address,
+          to: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
+          amount: '0.001',
+          token: 'BTC',
+          timestamp: Date.now() - 3600000,
+          status: 'confirmed'
+        }
+      ];
+    } catch (error) {
+      console.error('Bitcoin DEX Transaction History Error:', error);
+      return [];
+    }
   }
 }

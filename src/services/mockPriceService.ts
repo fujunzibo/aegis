@@ -65,8 +65,6 @@ const MOCK_PRICES: MockPriceData = {
   'CHAINLINK': 14,
   'TETHER': 1.0,
   'AVALANCHE': 25,
-  'NEAR': 3.2,
-  'BLAST': 0.02
 };
 
 // Add some random variation to make it more realistic

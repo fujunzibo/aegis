@@ -143,6 +143,9 @@ export class TraderJoeDexService implements IDexService {
       const price1 = Number(reserve0) / Number(reserve1);
 
       return {
+        address: '0x0000000000000000000000000000000000000000', // Mock address
+        fee: 30, // Default fee
+        liquidity: '1000000000000000000000', // Mock liquidity
         token0,
         token1,
         token0Price: {
@@ -150,15 +153,6 @@ export class TraderJoeDexService implements IDexService {
         },
         token1Price: {
           toSignificant: () => price1.toString()
-        },
-        dexInfo: {
-          name: 'TraderJoe',
-          router: TRADERJOE_V2_CONSTANTS.ROUTER_ADDRESS,
-          type: 'V2',
-          serviceFeeAddress: TRADERJOE_V2_CONSTANTS.SERVICE_FEE_ADDRESS,
-          serviceFeePercent: TRADERJOE_V2_CONSTANTS.SERVICE_FEE_PERCENT,  
-          network: this.chainId.toString(),    
-          chainId: this.chainId   
         }
       };
     } catch (error) {
@@ -191,14 +185,17 @@ export class TraderJoeDexService implements IDexService {
       const exchangeRate = (parseFloat(estimatedAmount) / parseFloat(amount)).toString();
 
       return {
+        amountOut: estimatedAmount,
         estimatedAmount,
         poolFee,
         serviceFee,
-        priceImpact,
+        priceImpact: parseFloat(priceImpact),
         exchangeRate,
         gasFee: '0', // or calculate the gas fee
         gasFeeToken: 'ETH',
-        //dexInfo: null // or provide the dex info
+        route: [],
+        fee: 0.3,
+        gasEstimate: '0',
         dexInfo: {
           name: 'TraderJoe',
           router: TRADERJOE_V2_CONSTANTS.ROUTER_ADDRESS,
@@ -316,5 +313,27 @@ export class TraderJoeDexService implements IDexService {
   private calculateServiceFee(amount: string): string {
     const value = parseFloat(amount);
     return (value * TRADERJOE_V2_CONSTANTS.SERVICE_FEE_PERCENT).toString();
+  }
+
+  async getTransactionHistory(address: string, network?: string): Promise<any[]> {
+    console.log('TraderJoe DEX Transaction History:', { address, network });
+    
+    try {
+      // 这里应该调用实际的区块链API查询交易历史
+      return [
+        {
+          hash: `traderjoe_tx_${Date.now()}`,
+          from: address,
+          to: '0x0000000000000000000000000000000000000000',
+          amount: '0.001',
+          token: 'AVAX',
+          timestamp: Date.now() - 3600000,
+          status: 'confirmed'
+        }
+      ];
+    } catch (error) {
+      console.error('TraderJoe DEX Transaction History Error:', error);
+      return [];
+    }
   }
 }

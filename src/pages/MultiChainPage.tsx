@@ -75,11 +75,11 @@ const MultiChainPage: React.FC = () => {
     setError(null);
 
     try {
-      const newWallet = await createMultiChainWallet(
-        user.username!,
-        walletName.trim(),
-        selectedNetworks
-      );
+      const newWallet = await createMultiChainWallet({
+        name: walletName.trim(),
+        networks: selectedNetworks,
+        username: user.username!
+      });
       
       setWalletsState(prev => [...prev, newWallet]);
       setWalletName('');
@@ -112,11 +112,12 @@ const MultiChainPage: React.FC = () => {
     setError(null);
 
     try {
-      const importedWallet = await importWallet(
-        user.username!,
-        importPrivateKey.trim(),
-        importNetwork
-      );
+      const importedWallet = await importWallet({
+        name: walletName.trim(),
+        network: importNetwork,
+        privateKey: importPrivateKey.trim(),
+        username: user.username!
+      });
       
       setWalletsState(prev => [...prev, importedWallet]);
       setImportPrivateKey('');

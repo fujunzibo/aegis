@@ -1,5 +1,6 @@
 import { createWeb3Instance } from './web3';
 import { DEX_CONFIGS } from './constants';
+import { safeToString } from './web3Helpers';
 
 // ERC20 ABI for balance and allowance checks
 const ERC20_ABI = [
@@ -112,17 +113,20 @@ export class TransactionDiagnostics {
         tokenOutContract.methods.decimals().call()
       ]);
       
-      const tokenInBalanceFormatted = web3.utils.fromWei(tokenInBalance.toString(), 'ether');
-      const tokenInAllowanceFormatted = web3.utils.fromWei(tokenInAllowance.toString(), 'ether');
+      const tokenInBalanceStr = safeToString(tokenInBalance);
+      const tokenInAllowanceStr = safeToString(tokenInAllowance);
+      
+      const tokenInBalanceFormatted = web3.utils.fromWei(tokenInBalanceStr, 'ether');
+      const tokenInAllowanceFormatted = web3.utils.fromWei(tokenInAllowanceStr, 'ether');
       
       // 检查余额
-      if (BigInt(tokenInBalance.toString()) < BigInt(web3.utils.toWei(amount, 'ether'))) {
+      if (BigInt(tokenInBalanceStr) < BigInt(web3.utils.toWei(amount, 'ether'))) {
         issues.push(`代币余额不足: 当前 ${tokenInBalanceFormatted}, 需要 ${amount}`);
         recommendations.push('请确保钱包中有足够的代币余额');
       }
       
       // 检查授权
-      if (BigInt(tokenInAllowance.toString()) < BigInt(web3.utils.toWei(amount, 'ether'))) {
+      if (BigInt(tokenInAllowanceStr) < BigInt(web3.utils.toWei(amount, 'ether'))) {
         issues.push(`代币授权不足: 当前 ${tokenInAllowanceFormatted}, 需要 ${amount}`);
         recommendations.push('请先授权代币给Uniswap Router');
       }
@@ -134,7 +138,8 @@ export class TransactionDiagnostics {
           const poolContract = new web3.eth.Contract(POOL_ABI, poolAddress);
           const liquidity = await poolContract.methods.liquidity().call();
           
-          if (BigInt(liquidity.toString()) === BigInt(0)) {
+          const liquidityStr = safeToString(liquidity);
+          if (BigInt(liquidityStr) === BigInt(0)) {
             issues.push('流动性池没有流动性');
             recommendations.push('请选择其他交易对或等待流动性提供者添加流动性');
           }
@@ -177,12 +182,12 @@ export class TransactionDiagnostics {
             symbol: 'Unknown',
             balance: tokenInBalanceFormatted,
             allowance: tokenInAllowanceFormatted,
-            decimals: parseInt(tokenInDecimals.toString())
+            decimals: parseInt(safeToString(tokenInDecimals))
           },
           tokenOut: {
             address: tokenOutAddress,
             symbol: 'Unknown',
-            decimals: parseInt(tokenOutDecimals.toString())
+            decimals: parseInt(safeToString(tokenOutDecimals))
           },
           routerAddress,
           network

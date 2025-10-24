@@ -31,13 +31,17 @@ export class BTCDexService implements IDexService {
       console.log(`预计兑换: ${amount} BTC = ${estimatedAmount} USDC`);
       
       return {
+        amountOut: estimatedAmount,
         estimatedAmount,
         poolFee: '0.001', // 0.1%
         serviceFee: '0.0005', // 0.05%
         gasFee: '0.0001', // BTC交易费用
         gasFeeToken: 'BTC',
-        priceImpact: '0.005', // 0.5%
+        priceImpact: 0.005, // 0.5%
         exchangeRate: exchangeRate,
+        route: [],
+        fee: 0.1,
+        gasEstimate: '0.0001',
         dexInfo: {
           name: 'Bitcoin DEX',
           router: '',
@@ -86,6 +90,9 @@ export class BTCDexService implements IDexService {
       const mockPrice = Math.random() * 10 * feeMultiplier;
       
       return {
+        address: '0x0000000000000000000000000000000000000000', // Mock address
+        fee: fee || 30, // Default fee
+        liquidity: '1000000000000000000000', // Mock liquidity
         token0Price: {
           toSignificant: (decimals: number) => mockPrice.toFixed(decimals)
         },
@@ -93,16 +100,7 @@ export class BTCDexService implements IDexService {
           toSignificant: (decimals: number) => (1 / mockPrice).toFixed(decimals)
         },
         token0: tokenA,
-        token1: tokenB,
-        dexInfo: {
-          name: 'Bitcoin DEX',
-          router: '',
-          type: 'bitcoin_dex',
-          serviceFeeAddress: '',
-          serviceFeePercent: 0.0005,
-          network: 'BITCOIN',
-          chainId: this.chainId
-        }
+        token1: tokenB
       };
     } catch (err) {
       console.error('获取BTC池子信息失败:', err);
@@ -130,6 +128,28 @@ export class BTCDexService implements IDexService {
     } catch (error) {
       console.error('获取代币余额失败:', error);
       return '0';
+    }
+  }
+
+  async getTransactionHistory(address: string, network?: string): Promise<any[]> {
+    console.log('BTC DEX Transaction History:', { address, network });
+    
+    try {
+      // 这里应该调用实际的Bitcoin节点API查询交易历史
+      return [
+        {
+          hash: `btc_tx_${Date.now()}`,
+          from: address,
+          to: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
+          amount: '0.001',
+          token: 'BTC',
+          timestamp: Date.now() - 3600000,
+          status: 'confirmed'
+        }
+      ];
+    } catch (error) {
+      console.error('BTC DEX Transaction History Error:', error);
+      return [];
     }
   }
 }

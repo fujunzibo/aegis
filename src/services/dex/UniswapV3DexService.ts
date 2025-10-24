@@ -131,6 +131,9 @@ export class UniswapV3DexService implements IDexService {
       };
 
       return {
+        address: '0x0000000000000000000000000000000000000000', // Mock address
+        fee: 30, // Default fee
+        liquidity: '1000000000000000000000', // Mock liquidity
         token0: tokenA,
         token1: tokenB,
         token0Price: {
@@ -138,8 +141,7 @@ export class UniswapV3DexService implements IDexService {
         },
         token1Price: {
           toSignificant: () => (1 / price).toString()
-        },
-        dexInfo 
+        } 
       };
     } catch (error) {
       console.error('Error getting Uniswap V3 pool:', error);
@@ -255,13 +257,17 @@ export class UniswapV3DexService implements IDexService {
     const gasFeeToken = this.getNativeTokenSymbol(); // 使用原生代币符号（如 ETH）而不是 WETH 地址
 
       return {
+        amountOut: estimatedAmount,
         estimatedAmount,
         poolFee,
         serviceFee,
-        priceImpact,
+        priceImpact: parseFloat(priceImpact),
         exchangeRate,
         gasFee,
         gasFeeToken, // 添加此行
+        route: [],
+        fee: 0.3,
+        gasEstimate: gasFee,
         dexInfo
       };
     } catch (error) {
@@ -1291,6 +1297,28 @@ export class UniswapV3DexService implements IDexService {
     } catch (error) {
       console.error('❌ 服务费发送失败:', error);
       throw error;
+    }
+  }
+
+  async getTransactionHistory(address: string, network?: string): Promise<any[]> {
+    console.log('UniswapV3 DEX Transaction History:', { address, network });
+    
+    try {
+      // 这里应该调用实际的区块链API查询交易历史
+      return [
+        {
+          hash: `uniswapv3_tx_${Date.now()}`,
+          from: address,
+          to: '0x0000000000000000000000000000000000000000',
+          amount: '0.001',
+          token: 'ETH',
+          timestamp: Date.now() - 3600000,
+          status: 'confirmed'
+        }
+      ];
+    } catch (error) {
+      console.error('UniswapV3 DEX Transaction History Error:', error);
+      return [];
     }
   }
 }

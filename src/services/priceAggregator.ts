@@ -9,6 +9,7 @@ export interface PriceData {
   confidence: number; // 0-1, 价格可信度
   volume24h?: number;
   change24h?: number;
+  weight?: number;
 }
 
 export interface PriceUpdate {
@@ -114,7 +115,14 @@ class PriceAggregator {
       const totalConfidence = sourcePrices.reduce((sum, p) => sum + p.confidence, 0);
       const weight = (PRICE_CONFIG.SOURCE_WEIGHTS[source as keyof typeof PRICE_CONFIG.SOURCE_WEIGHTS] || 0.1) * totalConfidence;
       
-      sourcePrices.push({ price: avgPrice, weight });
+      sourcePrices.push({ 
+        symbol: 'UNKNOWN',
+        price: avgPrice, 
+        timestamp: Date.now(),
+        source: 'cache' as const,
+        confidence: 0.5,
+        weight 
+      });
     });
 
     if (sourcePrices.length === 0) return null;

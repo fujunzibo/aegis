@@ -1,5 +1,6 @@
 // PancakeSwap DEX服务 - 支持V2和V3
-import { IDexService, SwapParams, QuoteParams, SwapQuote, Token, DexPool } from '../../types/dex';
+import { IDexService, SwapParams, QuoteParams, SwapQuote, DexPool } from './IDexService';
+import { Token } from '../../types/token';
 import { createWeb3Instance } from '../../utils/web3';
 import { DEX_CONFIGS } from '../../utils/constants';
 import { GasOptimizer } from '../../utils/gasOptimizer';
@@ -246,21 +247,36 @@ export class PancakeSwapDexService implements IDexService {
       }
 
       // 使用估算方法获取报价
-      const estimate = await this.estimateSwapAmounts(
+      const estimate = await this.estimateSwapOutput(
         params.tokenIn.address,
         params.tokenOut.address,
         params.amount,
-        config
+        network
       );
       
       console.log(`✅ PancakeSwap报价: ${estimate.amountOut}`);
       
       return {
         amountOut: estimate.amountOut,
+        estimatedAmount: estimate.amountOut,
         priceImpact: 0,
         gasEstimate: '200000',
+        gasFee: '0.001',
+        gasFeeToken: 'BNB',
+        poolFee: '0.0025',
+        serviceFee: '0.0005',
+        exchangeRate: '1.0',
         route: [params.tokenIn.address, params.tokenOut.address],
-        fee: config.defaultFee
+        fee: config.defaultFee,
+        dexInfo: {
+          name: 'PancakeSwap',
+          router: config.router,
+          type: config.type,
+          serviceFeeAddress: '0x0000000000000000000000000000000000000000',
+          serviceFeePercent: 0.05,
+          network: network,
+          chainId: 56
+        }
       };
       
     } catch (error) {
@@ -566,18 +582,8 @@ export class PancakeSwapDexService implements IDexService {
         console.log(`✅ 找到PancakeSwap池子: ${pool.address}`);
         return {
           address: pool.address,
-          token0: {
-            address: pool.token0,
-            symbol: '',
-            name: '',
-            decimals: 18
-          },
-          token1: {
-            address: pool.token1,
-            symbol: '',
-            name: '',
-            decimals: 18
-          },
+          token0: new Token(56, pool.token0, 18, '', ''),
+          token1: new Token(56, pool.token1, 18, '', ''),
           fee: pool.fee,
           liquidity: pool.liquidity,
           sqrtPriceX96: pool.sqrtPriceX96

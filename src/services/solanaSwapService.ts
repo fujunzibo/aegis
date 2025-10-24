@@ -67,7 +67,8 @@ export class SolanaSwapService {
       const quote = await this.dexService.getQuote({
         tokenIn: tokenInInfo,
         tokenOut: tokenOutInfo,
-        amount: params.amount
+        amount: params.amount,
+        slippageTolerance: params.slippageTolerance || 0.5
       });
 
       console.log('兑换报价:', quote);
@@ -78,7 +79,8 @@ export class SolanaSwapService {
         tokenOut: tokenOutInfo,
         amount: params.amount,
         recipient: params.userAddress,
-        slippageTolerance: params.slippageTolerance
+        slippageTolerance: params.slippageTolerance || 0.5,
+        privateKey: params.privateKey || ''
       });
 
       return {

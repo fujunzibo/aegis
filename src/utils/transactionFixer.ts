@@ -1,6 +1,7 @@
 // 交易修复工具 - 自动修复常见的交易问题
 import { createWeb3Instance } from './web3';
 import { DEX_CONFIGS } from './constants';
+import { safeToString } from './web3Helpers';
 
 export interface FixResult {
   success: boolean;
@@ -61,7 +62,8 @@ export class TransactionFixer {
       
       // 检查当前授权状态
       const currentAllowance = await tokenContract.methods.allowance(walletAddress, routerAddress).call();
-      const currentAllowanceBigInt = BigInt(currentAllowance.toString());
+      const allowanceStr = safeToString(currentAllowance);
+      const currentAllowanceBigInt = BigInt(allowanceStr);
       const requiredAmountBigInt = BigInt(requiredAmount);
       
       console.log(`当前授权: ${currentAllowance}, 需要授权: ${requiredAmount}`);
@@ -81,7 +83,7 @@ export class TransactionFixer {
       // 执行授权交易
       const tx = await tokenContract.methods.approve(routerAddress, approvalAmount.toString()).send({
         from: walletAddress,
-        gas: 100000 // 固定的Gas限制
+        gas: '100000' // 固定的Gas限制
       });
       
       console.log(`授权交易成功: ${tx.transactionHash}`);

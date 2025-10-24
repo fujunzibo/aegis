@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createWeb3Instance } from '../../utils/web3';
+import { safeToString } from '../../utils/web3Helpers';
 // import { DEX_CONFIGS } from '../../utils/constants';
 
 // ERC20 ABI for approval
@@ -120,11 +121,12 @@ const TokenApprovalModal: React.FC<TokenApprovalModalProps> = ({
 
       // 验证授权是否成功
       const newAllowance = await tokenContract.methods.allowance(walletAddress, routerAddress).call();
-      const newAllowanceFormatted = web3.utils.fromWei((newAllowance?.toString() || '0'), 'ether');
+      const newAllowanceStr = safeToString(newAllowance);
+      const newAllowanceFormatted = web3.utils.fromWei(newAllowanceStr, 'ether');
       
       console.log(`授权后额度: ${newAllowanceFormatted} ${tokenInfo.symbol}`);
 
-      if (BigInt((newAllowance?.toString() || '0')) >= BigInt(amountInWei)) {
+      if (BigInt(newAllowanceStr) >= BigInt(amountInWei)) {
         console.log('代币授权成功');
         onApproved();
       } else {
@@ -298,5 +300,6 @@ const TokenApprovalModal: React.FC<TokenApprovalModalProps> = ({
     </div>
   );
 };
+
 
 export default TokenApprovalModal;

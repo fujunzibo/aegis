@@ -1,6 +1,7 @@
 // 交易错误诊断工具
 import { createWeb3Instance } from './web3';
 import { DEX_CONFIGS } from './constants';
+import { safeToString } from './web3Helpers';
 
 export interface TransactionErrorDiagnosis {
   errorType: 'INSUFFICIENT_APPROVAL' | 'INSUFFICIENT_LIQUIDITY' | 'SLIPPAGE_TOO_HIGH' | 'INSUFFICIENT_BALANCE' | 'INVALID_TOKEN' | 'UNKNOWN';
@@ -46,7 +47,7 @@ export class TransactionErrorDiagnostics {
       });
       
       // 分析失败原因
-      if (receipt.status === false) {
+      if (receipt.status === 0n) {
         // 交易被回滚，分析可能的原因
         
         // 1. 检查是否是代币授权问题
@@ -188,7 +189,8 @@ export class TransactionErrorDiagnostics {
       
       const allowance = await tokenContract.methods.allowance(walletAddress, dexConfig.router).call();
       const requiredAmount = BigInt(amount);
-      const currentAllowance = BigInt(allowance.toString());
+      const allowanceStr = safeToString(allowance);
+      const currentAllowance = BigInt(allowanceStr);
       
       console.log(`授权检查: 需要=${requiredAmount}, 当前=${currentAllowance}`);
       
@@ -222,7 +224,8 @@ export class TransactionErrorDiagnostics {
       
       const balance = await tokenContract.methods.balanceOf(walletAddress).call();
       const requiredAmount = BigInt(amount);
-      const currentBalance = BigInt(balance.toString());
+      const balanceStr = safeToString(balance);
+      const currentBalance = BigInt(balanceStr);
       
       console.log(`余额检查: 需要=${requiredAmount}, 当前=${currentBalance}`);
       

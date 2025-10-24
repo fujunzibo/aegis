@@ -6,6 +6,7 @@ import { RootState } from '../../store/index';
 import { UNISWAP_V3_CONSTANTS } from '../../utils/constants';
 import { GasOptimizer } from '../../utils/gasOptimizer';
 import { EnhancedLiquidityPoolFinder } from '../../utils/enhancedLiquidityPoolFinder';
+import { safeToString } from '../../utils/web3Helpers';
 // import Web3 from 'web3'; // 不再需要，因为使用 web3 实例
 
 // ERC20 ABI
@@ -429,15 +430,19 @@ export class DirectDexService implements IDexService {
       console.log(`计算汇率: 1 BTC = ${exchangeRate} USDC`);
       console.log(`预计兑换金额: ${amount} BTC = ${estimatedAmount} USDC`);
       
-      return {
-        estimatedAmount,
-        poolFee: '0.001', // 0.1%
-        serviceFee: '0.0005', // 0.05%
-        gasFee: '0.0001', // BTC交易费用
-        gasFeeToken: 'BTC',
-        priceImpact: '0.005', // 0.5%
-        exchangeRate: exchangeRate,
-        dexInfo: {
+        return {
+          amountOut: estimatedAmount,
+          estimatedAmount,
+          poolFee: '0.001', // 0.1%
+          serviceFee: '0.0005', // 0.05%
+          gasFee: '0.0001', // BTC交易费用
+          gasFeeToken: 'BTC',
+          priceImpact: 0.005, // 0.5%
+          exchangeRate: exchangeRate,
+          route: [],
+          fee: 0.1,
+          gasEstimate: '0.0001',
+          dexInfo: {
           name: 'Bitcoin Cross-Chain',
           router: '',
           type: 'bitcoin_dex',
@@ -453,15 +458,19 @@ export class DirectDexService implements IDexService {
       const fallbackRate = 109433.60; // 当前市场价格
       const estimatedAmount = (parseFloat(amount) * fallbackRate).toString();
       
-      return {
-        estimatedAmount,
-        poolFee: '0.001',
-        serviceFee: '0.0005',
-        gasFee: '0.0001',
-        gasFeeToken: 'BTC',
-        priceImpact: '0.005',
-        exchangeRate: fallbackRate.toString(),
-        dexInfo: {
+        return {
+          amountOut: estimatedAmount,
+          estimatedAmount,
+          poolFee: '0.001',
+          serviceFee: '0.0005',
+          gasFee: '0.0001',
+          gasFeeToken: 'BTC',
+          priceImpact: 0.005,
+          exchangeRate: fallbackRate.toString(),
+          route: [],
+          fee: 0.1,
+          gasEstimate: '0.0001',
+          dexInfo: {
           name: 'Bitcoin Cross-Chain',
           router: '',
           type: 'bitcoin_dex',
@@ -495,14 +504,18 @@ export class DirectDexService implements IDexService {
     const estimatedAmount = (parseFloat(amount) * mockPrice).toString();
 
       return {
-      estimatedAmount,
-      poolFee: '0.002', // 0.2%
-      serviceFee: '0.001', // 0.1%
-      gasFee: '0.0001', // SOL交易费用
-      gasFeeToken: 'SOL',
-      priceImpact: '0.01', // 1%
-      exchangeRate: mockPrice.toString(),
-      dexInfo: {
+        amountOut: estimatedAmount,
+        estimatedAmount,
+        poolFee: '0.002', // 0.2%
+        serviceFee: '0.001', // 0.1%
+        gasFee: '0.0001', // SOL交易费用
+        gasFeeToken: 'SOL',
+        priceImpact: 0.01, // 1%
+        exchangeRate: mockPrice.toString(),
+        route: [],
+        fee: 0.25,
+        gasEstimate: '0.0001',
+        dexInfo: {
         name: 'Solana Cross-Chain',
         router: '',
         type: 'solana_dex',
@@ -535,14 +548,18 @@ export class DirectDexService implements IDexService {
     const estimatedAmount = (parseFloat(amount) * mockPrice).toString();
     
       return {
-      estimatedAmount,
-      poolFee: '0.0015', // 0.15%
-      serviceFee: '0.0008', // 0.08%
-      gasFee: '0.0001', // SUI交易费用
-      gasFeeToken: 'SUI',
-      priceImpact: '0.008', // 0.8%
-      exchangeRate: mockPrice.toString(),
-      dexInfo: {
+        amountOut: estimatedAmount,
+        estimatedAmount,
+        poolFee: '0.0015', // 0.15%
+        serviceFee: '0.0008', // 0.08%
+        gasFee: '0.0001', // SUI交易费用
+        gasFeeToken: 'SUI',
+        priceImpact: 0.008, // 0.8%
+        exchangeRate: mockPrice.toString(),
+        route: [],
+        fee: 0.25,
+        gasEstimate: '0.0001',
+        dexInfo: {
         name: 'Sui Cross-Chain',
         router: '',
         type: 'sui_dex',
@@ -697,7 +714,7 @@ export class DirectDexService implements IDexService {
       const estimatedAmount = (amountNum * fromPriceNum) / toPriceNum;
       const poolFee = estimatedAmount * 0.003; // 0.3% 池费用
       const serviceFee = estimatedAmount * this.getServiceFeePercent(network);
-      const priceImpact = '0.00'; // V3 价格影响计算复杂，暂时设为0
+      const priceImpact = 0.00; // V3 价格影响计算复杂，暂时设为0
 
       // 计算兑换比率
       const exchangeRate = fromPriceNum / toPriceNum;
@@ -732,6 +749,7 @@ export class DirectDexService implements IDexService {
       };
 
       return {
+        amountOut: estimatedAmount.toString(),
         estimatedAmount: estimatedAmount.toString(),
         poolFee: poolFee.toString(),
         serviceFee: serviceFee.toString(),
@@ -739,6 +757,9 @@ export class DirectDexService implements IDexService {
         gasFeeToken: gasFeeInfo.token,
         priceImpact,
         exchangeRate: exchangeRate.toString(),
+        route: [],
+        fee: 0.3,
+        gasEstimate: gasFeeInfo.amount,
         dexInfo
       };
     } catch (error) {
@@ -1460,10 +1481,11 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
               0
             ).call();
             
-            if (BigInt(testQuote?.toString() || '0') === BigInt(0)) {
+            const testQuoteStr = safeToString(testQuote);
+            if (BigInt(testQuoteStr) === BigInt(0)) {
               console.warn('流动性池验证警告：预计输出为0，但继续尝试交易');
             } else {
-              console.log(`流动性池验证通过，预计输出: ${testQuote}`);
+              console.log(`流动性池验证通过，预计输出: ${testQuoteStr}`);
             }
           } catch (error) {
             console.warn('流动性池验证失败，但继续尝试交易:', error instanceof Error ? error.message : '未知错误');
@@ -1550,10 +1572,11 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
               0
             ).call();
             
-            if (BigInt(testQuote1?.toString() || '0') === BigInt(0)) {
+            const testQuote1Str = safeToString(testQuote1);
+            if (BigInt(testQuote1Str) === BigInt(0)) {
               console.warn('第一跳流动性池验证警告：预计输出为0，但继续尝试交易');
             } else {
-              console.log(`第一跳流动性池验证通过，预计输出: ${testQuote1}`);
+              console.log(`第一跳流动性池验证通过，预计输出: ${testQuote1Str}`);
             }
             
             const testQuote2 = await quoter.methods.quoteExactInputSingle(
@@ -1564,10 +1587,11 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
               0
             ).call();
             
-            if (BigInt(testQuote2?.toString() || '0') === BigInt(0)) {
+            const testQuote2Str = safeToString(testQuote2);
+            if (BigInt(testQuote2Str) === BigInt(0)) {
               console.warn('第二跳流动性池验证警告：预计输出为0，但继续尝试交易');
             } else {
-              console.log(`第二跳流动性池验证通过，预计输出: ${testQuote2}`);
+              console.log(`第二跳流动性池验证通过，预计输出: ${testQuote2Str}`);
             }
           } catch (error) {
             console.warn('流动性池验证失败，但继续尝试交易:', error instanceof Error ? error.message : '未知错误');
@@ -1724,6 +1748,28 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
     } catch (error) {
       console.error('发送服务费失败:', error);
       // 不抛出错误，服务费发送失败不应该阻止主交易
+    }
+  }
+
+  async getTransactionHistory(address: string, network?: string): Promise<any[]> {
+    console.log('Direct DEX Transaction History:', { address, network });
+    
+    try {
+      // 这里应该调用实际的区块链API查询交易历史
+      return [
+        {
+          hash: `direct_tx_${Date.now()}`,
+          from: address,
+          to: '0x0000000000000000000000000000000000000000',
+          amount: '0.001',
+          token: 'ETH',
+          timestamp: Date.now() - 3600000,
+          status: 'confirmed'
+        }
+      ];
+    } catch (error) {
+      console.error('Direct DEX Transaction History Error:', error);
+      return [];
     }
   }
 }

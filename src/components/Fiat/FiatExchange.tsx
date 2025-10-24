@@ -158,6 +158,7 @@ const FiatExchange: React.FC = () => {
           } as Token,
           tokenOut,
           amount: usdAmount,
+          slippageTolerance: 0.5,
           fee: 3000
         });
 
@@ -525,7 +526,7 @@ const FiatExchange: React.FC = () => {
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">价格影响:</span>
                   <span className={`${
-                    parseFloat(exchangeInfo.priceImpact) > 5 ? 'text-red-500' : 'text-gray-900'
+                    parseFloat(exchangeInfo.priceImpact.toString()) > 5 ? 'text-red-500' : 'text-gray-900'
                   }`}>
                     {exchangeInfo.priceImpact}%
                   </span>

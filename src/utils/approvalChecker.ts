@@ -1,5 +1,6 @@
 import { createWeb3Instance } from './web3';
 import { DEX_CONFIGS } from './constants';
+import { safeToString } from './web3Helpers';
 
 // ERC20 ABI for allowance check
 const ERC20_ABI = [
@@ -89,15 +90,18 @@ export class ApprovalChecker {
         tokenContract.methods.allowance(walletAddress, routerAddress).call()
       ]);
       
-      const currentBalance = web3.utils.fromWei((balance?.toString() || '0'), 'ether');
-      const currentAllowance = web3.utils.fromWei((allowance?.toString() || '0'), 'ether');
+      const balanceStr = safeToString(balance);
+      const allowanceStr = safeToString(allowance);
+      
+      const currentBalance = web3.utils.fromWei(balanceStr, 'ether');
+      const currentAllowance = web3.utils.fromWei(allowanceStr, 'ether');
       const requiredAmountFormatted = web3.utils.fromWei(requiredAmount, 'ether');
       
-      const isApproved = BigInt((allowance?.toString() || '0')) >= BigInt(requiredAmount);
+      const isApproved = BigInt(allowanceStr) >= BigInt(requiredAmount);
       
       const status: ApprovalStatus = {
         tokenAddress,
-        tokenSymbol: symbol,
+        tokenSymbol: safeToString(symbol),
         walletAddress,
         routerAddress,
         currentAllowance: currentAllowance,
@@ -105,7 +109,7 @@ export class ApprovalChecker {
         requiredAmount: requiredAmountFormatted,
         isApproved,
         network,
-        decimals: parseInt((decimals?.toString() || '18'))
+        decimals: parseInt(safeToString(decimals))
       };
       
       console.log('授权状态检查结果:', status);
@@ -201,4 +205,5 @@ ${!status.isApproved ? `
     
     return report;
   }
+
 }

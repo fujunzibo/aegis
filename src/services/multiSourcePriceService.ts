@@ -320,7 +320,7 @@ class MultiSourcePriceService {
 
   // 获取连接状态
   getConnectionStatus() {
-    const status: Record<string, 'connected' | 'disconnected' | 'error'> = {};
+    const status: Record<string, 'connected' | 'disconnected' | 'error' | 'connecting'> = {};
     
     this.wsConnections.forEach((ws, source) => {
       if (ws.readyState === WebSocket.OPEN) {

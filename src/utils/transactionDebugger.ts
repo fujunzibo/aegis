@@ -1,5 +1,6 @@
 import { createWeb3Instance } from './web3';
 import { DEX_CONFIGS } from './constants';
+import { safeToString } from './web3Helpers';
 
 // ERC20 ABI
 const ERC20_ABI = [
@@ -139,7 +140,9 @@ export class TransactionDebugger {
                 cContract.methods.allowance(walletAddress, routerAddress).call()
               ]);
               // 以 余额 + 授权 的和作为评分，择优
-              const score = BigInt(cBal?.toString() || '0') + BigInt(cAllow?.toString() || '0');
+              const cBalStr = safeToString(cBal);
+              const cAllowStr = safeToString(cAllow);
+              const score = BigInt(cBalStr) + BigInt(cAllowStr);
               if (score > bestScore) {
                 bestScore = score;
                 bestAddr = c;
@@ -422,7 +425,7 @@ export class TransactionDebugger {
             try {
               const poolContract = new web3.eth.Contract(POOL_ABI, poolAddress);
               const liquidity = await poolContract.methods.liquidity().call();
-              const liquidityStr = liquidity?.toString() || '0';
+              const liquidityStr = safeToString(liquidity);
               poolLiquidity = web3.utils.fromWei(liquidityStr, 'ether');
               
               console.log(`池子流动性: ${liquidityStr} (${poolLiquidity} ETH)`);
@@ -456,7 +459,7 @@ export class TransactionDebugger {
                   console.log(`尝试池子地址: ${knownPoolAddress}`);
                   const poolContract = new web3.eth.Contract(POOL_ABI, knownPoolAddress);
                   const liquidity = await poolContract.methods.liquidity().call();
-                  const liquidityStr = liquidity?.toString() || '0';
+                  const liquidityStr = safeToString(liquidity);
                   
                   console.log(`池子 ${knownPoolAddress} 流动性: ${liquidityStr}`);
                   
@@ -498,7 +501,7 @@ export class TransactionDebugger {
               const testLiquidity = await testPoolContract.methods.liquidity().call();
               console.log(`测试池子 ${testPoolAddress} 流动性: ${testLiquidity}`);
               
-              const testLiquidityStr = testLiquidity?.toString() || '0';
+              const testLiquidityStr = safeToString(testLiquidity);
               if (BigInt(testLiquidityStr) > BigInt(0)) {
                 console.log(`✅ 测试池子有效，流动性: ${testLiquidityStr}`);
                 poolLiquidity = web3.utils.fromWei(testLiquidityStr, 'ether');

@@ -59,9 +59,9 @@ export class TransactionAnalyzer {
       const analysis: TransactionAnalysis = {
         transactionHash,
         network,
-        blockNumber: receipt.blockNumber,
-        gasUsed: receipt.gasUsed,
-        status: receipt.status,
+        blockNumber: receipt.blockNumber.toString(),
+        gasUsed: receipt.gasUsed.toString(),
+        status: receipt.status === 1n,
         from: tx.from,
         to: tx.to,
         value: tx.value,

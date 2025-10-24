@@ -24,13 +24,17 @@ export class SuiDexService implements IDexService {
       const quote = await this.getCetusQuote(tokenIn, tokenOut, amount);
       
       return {
+        amountOut: quote.estimated_output,
         estimatedAmount: quote.estimated_output,
         poolFee: quote.fee || '0.25',
         serviceFee: '0.0003',
         gasFee: '0.000001',
         gasFeeToken: 'SUI',
-        priceImpact: quote.price_impact || '0.1',
+        priceImpact: parseFloat(quote.price_impact || '0.1'),
         exchangeRate: quote.price,
+        route: quote.route || [],
+        fee: 0.25, // 0.25% fee
+        gasEstimate: '0.000001',
         dexInfo: {
           name: 'Sui DEX',
           network: 'SUI',
@@ -163,7 +167,7 @@ export class SuiDexService implements IDexService {
   private isValidSuiAddress(_address: string): boolean {
     // 简化的Sui地址验证
     // 实际应该使用更严格的验证逻辑
-    return address.length === 66 && /^[0-9a-fA-F]+$/.test(address);
+    return _address.length === 66 && /^[0-9a-fA-F]+$/.test(_address);
   }
 
   // 获取Sui网络上的代币余额
@@ -207,5 +211,27 @@ export class SuiDexService implements IDexService {
   async getPool(_tokenA: any, _tokenB: any): Promise<any> {
     // Sui DEX 使用Cetus，不需要单独的流动性池概念
     return null;
+  }
+
+  async getTransactionHistory(address: string, network?: string): Promise<any[]> {
+    console.log('Sui DEX Transaction History:', { address, network });
+    
+    try {
+      // 这里应该调用实际的Sui节点API查询交易历史
+      return [
+        {
+          hash: `sui_tx_${Date.now()}`,
+          from: address,
+          to: '0x0000000000000000000000000000000000000000',
+          amount: '0.001',
+          token: 'SUI',
+          timestamp: Date.now() - 3600000,
+          status: 'confirmed'
+        }
+      ];
+    } catch (error) {
+      console.error('Sui DEX Transaction History Error:', error);
+      return [];
+    }
   }
 }

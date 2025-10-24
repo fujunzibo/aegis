@@ -49,6 +49,12 @@ export interface DexPool {
   fee: number;
   liquidity: string;
   sqrtPriceX96?: string;
+  token0Price?: {
+    toSignificant: (decimals: number) => string;
+  };
+  token1Price?: {
+    toSignificant: (decimals: number) => string;
+  };
 }
 
 export interface IDexService {
