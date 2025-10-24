@@ -58,10 +58,10 @@ jobs:
           OVERRIDE_JAVA_VERSION: '17' # <--- 新增这行，强制 Java 版本
         run: |
           cd android
-          ./gradlew clean assembleRelease # <-- 确保使用 assembleRelease 且添加 clean
-
+          ./gradlew clean assembleRelease
+          
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: android-apk-aegis # 建议更改名称以便区分
-          path: android/app/release/*.apk
+          path: android/app/build/outputs/apk/release/*.apk  # <-- 使用这个正确的路径
