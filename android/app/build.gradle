@@ -16,6 +16,21 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // ... 文件中原有的配置，例如 namespace, defaultConfig 等
+
+    // ====== 请在下面添加这段代码 ======
+    compileOptions {
+        // 设置 Java 源代码版本为 17
+        sourceCompatibility JavaVersion.VERSION_17
+        // 设置 Java 编译目标版本为 17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // 如果你的项目使用 Kotlin (大部分 Capacitor/Android 项目都使用)
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+    // ==================================
     buildTypes {
         release {
             minifyEnabled false
