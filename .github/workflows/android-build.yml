@@ -32,7 +32,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
-          java-version: '11'
+          java-version: '17'
           
       - name: Grant Execute Permission to gradlew
         run: chmod +x android/gradlew # 赋予 gradlew 文件可执行权限
@@ -55,7 +55,7 @@ jobs:
           
       - name: Build Android Release (AAB)
         env:
-          OVERRIDE_JAVA_VERSION: '11' # <--- 新增这行，强制 Java 版本
+          OVERRIDE_JAVA_VERSION: '17' # <--- 新增这行，强制 Java 版本
         run: |
           cd android
           ./gradlew bundleRelease # 编译生成 App Bundle (.aab)
