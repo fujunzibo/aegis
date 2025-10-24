@@ -3,7 +3,7 @@ name: Android CI Build
 on:
   push:
     branches:
-      - appAndroidIos # 在 main 分支有推送时触发
+      - appAndroidIos # 在 appAndroidIos 分支有推送时触发
 
 jobs:
   build-android:
@@ -23,7 +23,7 @@ jobs:
         run: npm ci
 
       - name: Build Web Assets for production
-        run: npm run build # 确保你的 package.json 中有 build 脚本，输出到 capacitor.config.json 中指定的 webDir
+        run: npm run build # 确保你的 package.json 中有 build 脚本
 
       - name: Capacitor Sync
         run: npx cap sync android
@@ -53,37 +53,17 @@ jobs:
           echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> android/app/signing.properties
           echo "storePassword=${{ secrets.STORE_PASSWORD }}" >> android/app/signing.properties
           
-      - name: Build Android Release (AAB)
+      - name: Build Android Release (APK)
         env:
-          OVERRIDE_JAVA_VERSION: '17' # <--- 新增这行，强制 Java 版本
+          OVERRIDE_JAVA_VERSION: '17' # 强制 Java 17 兼容 AGP 运行时
         run: |
           cd android
-          ./gradlew clean assembleRelease
+          # 强制清理并构建 APK 文件
+          ./gradlew clean assembleRelease 
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: android-apk-aegis # 建议更改名称以便区分
-          path: android/app/build/outputs/apk/release/*.apk  # <-- 使用这个正确的路径
-
-          # 移除或保留 Upload Artifact 步骤（它只是上传到 Actions 界面）
-      # 如果你的目的是公开下载，可以移除或保持它，但重点是下面的 Release 步骤。
-      
-      # V. 创建 GitHub Release 并附加 APK 文件
-      - name: Create Release and Upload APK
-      if: success() 
-      uses: softprops/action-gh-release@v1
-      with:
-        # 使用运行号或日期作为标签。你需要提前在 GitHub 创建一个同名的 Git Tag (可选，但推荐)
-        tag_name: release-${{ github.run_number }} # 例如：使用工作流的运行号作为标签
-        name: App Public Release ${{ github.run_number }}
-        body: |
-          此版本为自动构建的 APK 文件，可供公开下载和测试。
-        prerelease: false # 设置为 false 表示正式版，可以设置为 true 表示测试版
-        
-        # 附加文件：使用正确的 APK 路径
-        # 注意：这里我们使用标准路径，它必须与实际生成文件的路径一致！
-        files: android/app/build/outputs/apk/release/*.apk 
-      env:
-        # 必须使用 GITHUB_TOKEN 来授权 Action 创建 Release
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: android-apk-aegis
+          # 修正后的正确路径，使用通配符匹配生成的 APK 文件
+          path: android/app/build/outputs/apk/release/*.apk
