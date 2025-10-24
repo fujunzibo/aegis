@@ -1,0 +1,63 @@
+name: Android CI Build
+
+on:
+  push:
+    branches:
+      - main # 在 main 分支有推送时触发
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest # 使用 Linux 运行器来构建 Android
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 假设你的 Web 代码在项目根目录
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Build Web Assets for production
+        run: npm run build # 确保你的 package.json 中有 build 脚本，输出到 capacitor.config.json 中指定的 webDir
+
+      - name: Capacitor Sync
+        run: npx cap sync android
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      # ==============================
+      # 签名和构建 Android
+      # ==============================
+
+      - name: Decode Keystore and Setup Signing Properties
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          # 1. 解码 Base64 密钥库文件到 android/app 目录
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+          # 2. 创建一个用于 Gradle 的签名配置文件
+          echo "storeFile=release.jks" >> android/app/signing.properties
+          echo "keyAlias=${{ secrets.KEY_ALIAS }}" >> android/app/signing.properties
+          echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> android/app/signing.properties
+          echo "storePassword=${{ secrets.STORE_PASSWORD }}" >> android/app/signing.properties
+          
+      - name: Build Android Release (AAB)
+        run: |
+          cd android
+          ./gradlew bundleRelease # 编译生成 App Bundle (.aab)
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: android/app/build/outputs/bundle/release/app-release.aab # 实际路径可能因版本而异
+          
