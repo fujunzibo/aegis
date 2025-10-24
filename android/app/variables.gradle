@@ -3,10 +3,10 @@ ext {
     
     // ====== 确保添加了这两行 ======
     // Capacitor 默认的 Java 目标版本
-    capacitorJavaTarget = '17'
+    capacitorJavaTarget = '11'
     
     // 用于 Gradle 构建的 Java 版本 (某些插件可能需要)
-    gradleJavaVersion = '17' 
+    gradleJavaVersion = '11' 
     // =============================
     
     // ... 其他变量
