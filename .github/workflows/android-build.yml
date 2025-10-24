@@ -54,6 +54,8 @@ jobs:
           echo "storePassword=${{ secrets.STORE_PASSWORD }}" >> android/app/signing.properties
           
       - name: Build Android Release (AAB)
+      env:
+          OVERRIDE_JAVA_VERSION: '17' # <--- 新增这行
         run: |
           cd android
           ./gradlew bundleRelease # 编译生成 App Bundle (.aab)
