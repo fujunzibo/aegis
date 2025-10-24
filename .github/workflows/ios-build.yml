@@ -3,7 +3,7 @@ name: iOS CI Build
 on:
   push:
     branches:
-      - main # 在 main 分支有推送时触发
+      - appAndroidIos # 在 main 分支有推送时触发
 
 jobs:
   build-ios:
