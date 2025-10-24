@@ -58,10 +58,10 @@ jobs:
           OVERRIDE_JAVA_VERSION: '17' # <--- 新增这行，强制 Java 版本
         run: |
           cd android
-          ./gradlew bundleRelease # 编译生成 App Bundle (.aab)
+          ./gradlew assembleRelease # 构建 .apk 文件
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: android-release
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          name: android-apk-aegis # 建议更改名称以便区分
+          path: android/app/build/outputs/apk/release/app-release.apk # .apk 文件的标准输出路径
