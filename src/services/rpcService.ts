@@ -1,5 +1,6 @@
 import store from '../store';
 import { showAuthModal, hideAuthModal } from '../store/slices/walletAuthSlice';
+import { SERVER_CONFIG } from '../config/server';
 
 interface RPCParams {
   connect: {
@@ -46,7 +47,8 @@ class WalletRPCService {
   constructor() {
     this.connections = new Map();
     this.authCallbacks = new Map();
-    this.baseUrl = 'http://localhost:3001';
+    // 使用统一配置
+    this.baseUrl = SERVER_CONFIG.getProxyBaseUrl();
   }
 
   private async sendRequest<T extends keyof RPCParams, R>(

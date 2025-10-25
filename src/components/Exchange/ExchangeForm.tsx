@@ -273,10 +273,11 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
     if (!selectedWallet) return ensureInitialPresent([]);
 
-    // 只显示有余额的资产，避免显示无关资产
+    // 只显示有余额且属于当前钱包的资产
     const walletAssets = assets.filter(asset => {
       const balance = parseFloat(asset.balance);
-      return balance > 0 && !isNaN(balance);
+      const isCurrentWallet = !selectedWallet || !asset.walletAddress || asset.walletAddress === selectedWallet.address;
+      return balance > 0 && !isNaN(balance) && isCurrentWallet;
     });
     
     console.log('🔍 过滤后的钱包资产:');

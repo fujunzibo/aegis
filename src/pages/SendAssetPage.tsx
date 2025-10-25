@@ -22,42 +22,15 @@ const SendAssetPage: React.FC = () => {
   const [error, setError] = useState('');
   const [gasFee, setGasFee] = useState('0');
 
-  // 获取当前钱包的资产 - 显示所有有余额的资产
+  // 获取当前钱包的资产 - 只显示选中钱包的资产
   const walletAssets = assets.filter(asset => {
     const balance = parseFloat(asset.balance || '0');
-    return balance > 0; // 只显示有余额的资产
+    const isCurrentWallet = !selectedWallet || !asset.walletAddress || asset.walletAddress === selectedWallet.address;
+    return balance > 0 && isCurrentWallet; // 只显示有余额且属于当前钱包的资产
   });
 
-  // 如果没有资产，添加一些测试资产用于演示
-  const testAssets = walletAssets.length === 0 ? [
-    {
-      symbol: 'ETH',
-      name: 'Ethereum',
-      balance: '1.5',
-      network: 'ETHEREUM',
-      contractAddress: 'native',
-      decimals: 18,
-      icon: '/icons/eth.svg'
-    },
-    {
-      symbol: 'USDC',
-      name: 'USD Coin',
-      balance: '1000.0',
-      network: 'ETHEREUM',
-      contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
-      decimals: 6,
-      icon: '/icons/usdc.png'
-    },
-    {
-      symbol: 'BNB',
-      name: 'BNB',
-      balance: '0.5',
-      network: 'BSC',
-      contractAddress: 'native',
-      decimals: 18,
-      icon: '/icons/bsc.svg'
-    }
-  ] : walletAssets;
+  // 只显示真实的钱包资产，不添加测试资产
+  const availableAssets = walletAssets;
 
   // 重置表单
   useEffect(() => {
@@ -201,8 +174,14 @@ const SendAssetPage: React.FC = () => {
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   选择资产
                 </label>
-                <div className="grid grid-cols-1 gap-3">
-                  {testAssets.map((asset) => (
+                {availableAssets.length === 0 ? (
+                  <div className="text-center py-8 text-gray-500">
+                    <p>暂无可用资产</p>
+                    <p className="text-sm mt-2">您的钱包中没有任何资产可以发送</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3">
+                    {availableAssets.map((asset) => (
                     <div
                       key={`${asset.symbol}-${asset.network}`}
                       onClick={() => handleAssetSelect(asset)}
@@ -232,7 +211,8 @@ const SendAssetPage: React.FC = () => {
                       </div>
                     </div>
                   ))}
-                </div>
+                  </div>
+                )}
               </div>
 
               {/* 接收地址 */}

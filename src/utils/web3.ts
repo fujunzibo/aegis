@@ -1,5 +1,6 @@
 import Web3 from 'web3';
 import { ethers } from 'ethers';
+import { SERVER_CONFIG } from '../config/server';
 
 // 创建独立的Web3实例，直接连接到区块链网络
 export const createWeb3Instance = (networkId: string = 'ethereum'): Web3 => {
@@ -15,7 +16,7 @@ export const createWeb3Instance = (networkId: string = 'ethereum'): Web3 => {
     base: 'https://base.publicnode.com',
     celo: 'https://1rpc.io/celo',
     zksync: 'https://zksync.publicnode.com',
-    worldchain: 'http://localhost:3001/api/rpc/world-chain',
+    worldchain: SERVER_CONFIG.getProxyEndpoint('/api/rpc/world-chain'),
     zora: 'https://rpc.zora.energy'
   };
 

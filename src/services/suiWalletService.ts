@@ -292,7 +292,8 @@ class SuiWalletService {
             price: tokenPrice,
             network: 'SUI',
             contractAddress: address,
-            decimals
+            decimals,
+            walletAddress: selectedWallet.address
           }));
           
           console.log(`${symbol}余额:`, tokenBalance);

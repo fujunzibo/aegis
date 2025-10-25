@@ -3,21 +3,37 @@ import { WalletInfo } from '../types/auth';
 import axios, { AxiosError } from 'axios';
 import  store  from '../store';
 import { setUser, setSelectedWallet } from '../store/slices/userSlice';
+import { SERVER_CONFIG } from '../config/server';
 
-const API_BASE_URL = 'http://localhost:3003';
+const API_BASE_URL = SERVER_CONFIG.getApiBaseUrl();
 
 // 用于日志记录的辅助函数
 const logDebug = (action: string, data: Record<string, unknown>) => {
   console.log(`[${new Date().toISOString()}] ${action}:`, data);
 };
 
-export const register = async (username: string, password: string): Promise<boolean> => {
-  logDebug('Registering user', { username });
+// 检查网络连接
+const checkNetworkConnection = async (): Promise<boolean> => {
+  try {
+    // 尝试访问一个简单的端点来检查网络连接
+    const response = await axios.get(`${API_BASE_URL}/api/health`, { 
+      timeout: 5000 
+    });
+    return response.status === 200;
+  } catch (error) {
+    console.error('网络连接检查失败:', error);
+    return false;
+  }
+};
+
+export const register = async (username: string, password: string, mnemonic?: string): Promise<{ success: boolean; mnemonic?: string; walletCount?: number }> => {
+  logDebug('Registering user', { username, hasMnemonic: !!mnemonic });
 
   try {
     const response = await axios.post(`${API_BASE_URL}/api/register`, { 
       username, 
-      password 
+      password,
+      mnemonic
     }, {
       headers: {
         'Content-Type': 'application/json'
@@ -25,8 +41,12 @@ export const register = async (username: string, password: string): Promise<bool
     });
     
     if (response.status === 201) {
-      logDebug('Registration successful', { username });
-      return true;
+      logDebug('Registration successful', { username, walletCount: response.data.walletCount });
+      return {
+        success: true,
+        mnemonic: response.data.mnemonic,
+        walletCount: response.data.walletCount
+      };
     }
     throw new Error('Registration failed with status: ' + response.status);
   } catch (error: unknown) {
@@ -42,6 +62,12 @@ export const register = async (username: string, password: string): Promise<bool
 export const login = async (username: string, password: string): Promise<boolean> => {
   logDebug('Login attempt', { username });
 
+  // 首先检查网络连接
+  const isConnected = await checkNetworkConnection();
+  if (!isConnected) {
+    throw new Error('无法连接到服务器，请检查网络连接');
+  }
+
   try {
     const response = await axios.post(`${API_BASE_URL}/api/login`, { 
       username, 
@@ -49,7 +75,8 @@ export const login = async (username: string, password: string): Promise<boolean
     }, {
       headers: {
         'Content-Type': 'application/json'
-      }
+      },
+      timeout: 10000 // 10秒超时
     });
 
     // 设置用户信息
@@ -279,5 +306,37 @@ export const importWallet = async (username: string, walletName: string, private
     }
     
     throw new Error((axiosError.response?.data as { error: string })?.error || 'Failed to import wallet');
+  }
+};
+
+export const recoverWallets = async (username: string, mnemonic: string): Promise<{ success: boolean; wallets?: WalletInfo[]; walletCount?: number }> => {
+  logDebug('Recovering wallets', { username, hasMnemonic: !!mnemonic });
+
+  try {
+    const response = await axios.post(`${API_BASE_URL}/api/recover-wallets`, { 
+      username, 
+      mnemonic 
+    }, {
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+    
+    if (response.status === 200) {
+      logDebug('Wallets recovered successfully', { username, walletCount: response.data.walletCount });
+      return {
+        success: true,
+        wallets: response.data.wallets,
+        walletCount: response.data.walletCount
+      };
+    }
+    throw new Error('Wallet recovery failed with status: ' + response.status);
+  } catch (error: unknown) {
+    const axiosError = error as AxiosError;
+    logDebug('Wallet recovery failed', { 
+      username, 
+      error: axiosError.response?.data || axiosError.message
+    });
+    throw new Error((axiosError.response?.data as { error: string })?.error || 'Wallet recovery failed');
   }
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
@@ -6,6 +6,8 @@ import { register, login, getWallets } from '../api/auth';
 import { setUser, setError, setWallets } from '../store/slices/userSlice';
 import { setCurrentWallet } from '../store/slices/walletSlice';
 import { loadCurrentWallet } from '../utils/storage';
+import { SERVER_CONFIG } from '../config/server';
+import store from '../store';
 
 const LoginPage: React.FC = () => {
   const { t } = useTranslation();
@@ -16,23 +18,179 @@ const LoginPage: React.FC = () => {
   const [formData, setFormData] = useState({
     username: '',
     password: '',
+    confirmPassword: '',
   });
+  
+  // 用于键盘检测和滚动
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  
+  // 助记词显示状态
+  const [showMnemonic, setShowMnemonic] = useState(false);
+  const [generatedMnemonic, setGeneratedMnemonic] = useState('');
+  
+  // 本地错误状态
+  const [localError, setLocalError] = useState('');
+
+
+  // 键盘检测和自动滚动
+  useEffect(() => {
+    let initialHeight = window.innerHeight;
+    
+    const handleResize = () => {
+      const currentHeight = window.innerHeight;
+      const heightDifference = initialHeight - currentHeight;
+      
+      // 如果高度减少超过150px，认为键盘弹出了
+      if (heightDifference > 150) {
+        setKeyboardVisible(true);
+        // 延迟滚动，确保键盘完全弹出
+        setTimeout(() => {
+          if (containerRef.current) {
+            containerRef.current.scrollIntoView({ 
+              behavior: 'smooth', 
+              block: 'center' 
+            });
+          }
+        }, 300);
+      } else {
+        setKeyboardVisible(false);
+      }
+    };
+
+    const handleFocus = (e: FocusEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT') {
+        // 延迟滚动，确保键盘弹出
+        setTimeout(() => {
+          target.scrollIntoView({ 
+            behavior: 'smooth', 
+            block: 'center' 
+          });
+        }, 500);
+      }
+    };
+
+    // 监听视口变化（Android键盘）
+    const handleViewportChange = () => {
+      const currentHeight = window.innerHeight;
+      const heightDifference = initialHeight - currentHeight;
+      
+      if (heightDifference > 150) {
+        setKeyboardVisible(true);
+        setTimeout(() => {
+          if (containerRef.current) {
+            containerRef.current.scrollIntoView({ 
+              behavior: 'smooth', 
+              block: 'center' 
+            });
+          }
+        }, 300);
+      } else {
+        setKeyboardVisible(false);
+      }
+    };
+
+    // 监听键盘事件
+    const handleKeyboardShow = () => {
+      setKeyboardVisible(true);
+      setTimeout(() => {
+        if (containerRef.current) {
+          containerRef.current.scrollIntoView({ 
+            behavior: 'smooth', 
+            block: 'center' 
+          });
+        }
+      }, 300);
+    };
+
+    const handleKeyboardHide = () => {
+      setKeyboardVisible(false);
+    };
+
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', handleViewportChange);
+    document.addEventListener('focusin', handleFocus);
+    
+    // Android键盘事件
+    document.addEventListener('keyboardDidShow', handleKeyboardShow);
+    document.addEventListener('keyboardDidHide', handleKeyboardHide);
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('resize', handleViewportChange);
+      document.removeEventListener('focusin', handleFocus);
+      document.removeEventListener('keyboardDidShow', handleKeyboardShow);
+      document.removeEventListener('keyboardDidHide', handleKeyboardHide);
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    console.log('Form submitted!', { username: formData.username, authMode });
+    
+    // 清除之前的错误
+    setLocalError('');
+    dispatch(setError(null));
+    
+    // 注册模式下的密码确认验证
+    if (authMode === 'register') {
+      if (formData.password !== formData.confirmPassword) {
+        setLocalError('两次输入的密码不一致，请重新输入');
+        return;
+      }
+      if (formData.password.length < 6) {
+        setLocalError('密码长度至少6位');
+        return;
+      }
+    }
+    
+    // 显示当前API地址用于调试
+    const apiUrl = SERVER_CONFIG.getApiBaseUrl();
+    console.log('Current API URL:', apiUrl);
+    console.log('Window location:', window.location.href);
+    console.log('Is DEV mode:', import.meta.env.DEV);
+    
     try {
       console.log('Starting authentication process...', { username: formData.username, authMode });
       setIsLoading(true);
       dispatch(setError(null)); // 清除之前的错误信息
+      
+      // 测试网络连接
+      try {
+        const healthResponse = await fetch(`${apiUrl}/api/health`);
+        console.log('Health check response:', healthResponse.status);
+      } catch (healthError) {
+        console.error('Health check failed:', healthError);
+        throw new Error('无法连接到服务器，请检查网络连接');
+      }
 
       if (authMode === 'register') {
-        console.log('Registering new user...');
-        await register(formData.username, formData.password);
-        await login(formData.username, formData.password);
-        dispatch(setUser({ username: formData.username }));
-        const wallets = await getWallets(formData.username);
-        dispatch(setWallets(wallets));
-        console.log('Auto-login after registration successful');
+        console.log('Registering new user...', { username: formData.username });
+        try {
+          const registerResult = await register(formData.username, formData.password);
+          console.log('Registration successful, now logging in...');
+          
+          // 显示助记词界面
+          console.log('Register result:', registerResult);
+          if (registerResult.mnemonic) {
+            console.log('Setting mnemonic and showing UI:', registerResult.mnemonic);
+            setGeneratedMnemonic(registerResult.mnemonic);
+            setShowMnemonic(true);
+            console.log('Mnemonic UI should be visible now');
+            return; // 不继续执行登录，等待用户确认助记词
+          } else {
+            alert('注册成功！欢迎使用Aegis钱包！');
+            await login(formData.username, formData.password);
+            dispatch(setUser({ username: formData.username }));
+            const wallets = await getWallets(formData.username);
+            dispatch(setWallets(wallets));
+            navigate('/app');
+          }
+        } catch (registerError) {
+          console.error('Registration failed:', registerError);
+          throw registerError;
+        }
       } else {
         console.log('Attempting login...');
         const success = await login(formData.username, formData.password);
@@ -67,11 +225,31 @@ const LoginPage: React.FC = () => {
       }
     } catch (err: unknown) {
       console.error('Authentication error:', err);
-      if (authMode === 'register') {
-        dispatch(setError('用户名已被使用'));
+      let errorMessage = '';
+      
+      if (err instanceof Error) {
+        if (err.message.includes('无法连接到服务器')) {
+          errorMessage = '无法连接到服务器，请检查网络连接';
+        } else if (err.message.includes('Network Error')) {
+          errorMessage = '网络连接失败，请检查网络设置';
+        } else if (err.message.includes('timeout')) {
+          errorMessage = '连接超时，请稍后重试';
+        } else if (err.message.includes('Connection refused')) {
+          errorMessage = '服务器未响应，请检查服务器状态';
+        } else if (err.message.includes('Username already taken')) {
+          errorMessage = '用户名已被使用，请选择其他用户名。建议使用: user' + Date.now();
+        } else {
+          errorMessage = err.message;
+        }
       } else {
-        dispatch(setError('用户名或密码错误'));
+        if (authMode === 'register') {
+          errorMessage = '用户名已被使用';
+        } else {
+          errorMessage = '用户名或密码错误';
+        }
       }
+      
+      dispatch(setError(errorMessage));
     } finally {
       setIsLoading(false);
     }
@@ -84,24 +262,68 @@ const LoginPage: React.FC = () => {
     });
   };
 
+  // 处理助记词确认
+  const handleMnemonicConfirm = async () => {
+    try {
+      setIsLoading(true);
+      
+      // 使用助记词恢复钱包
+      const { recoverWallets } = await import('../api/auth');
+      const recoverResult = await recoverWallets(formData.username, generatedMnemonic);
+      
+      if (recoverResult.success) {
+        console.log('Wallets recovered successfully:', recoverResult.walletCount);
+        
+        // 登录用户
+        await login(formData.username, formData.password);
+        dispatch(setUser({ username: formData.username }));
+        
+        // 设置恢复的钱包
+        if (recoverResult.wallets) {
+          dispatch(setWallets(recoverResult.wallets));
+        } else {
+          const wallets = await getWallets(formData.username);
+          dispatch(setWallets(wallets));
+        }
+        
+        setShowMnemonic(false);
+        navigate('/app');
+      } else {
+        throw new Error('钱包恢复失败');
+      }
+    } catch (error) {
+      console.error('Auto-login after mnemonic confirmation failed:', error);
+      dispatch(setError('登录失败，请重试'));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
-        <div>
-          <div className="mx-auto h-12 w-12 flex items-center justify-center rounded-full bg-blue-100">
-            <svg className="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <div className="min-h-screen bg-gray-900 flex items-center justify-center py-4 px-4 sm:px-6 lg:px-8 overflow-y-auto">
+      <div 
+        ref={containerRef}
+        className={`max-w-md w-full space-y-6 transition-all duration-300 ${
+          keyboardVisible ? 'mt-4 mb-4' : 'mt-8 mb-8'
+        }`}
+      >
+        {/* 登录卡片 */}
+        <div className="bg-gray-800 py-8 px-6 shadow-2xl rounded-2xl sm:px-10">
+          {/* 顶部图标 */}
+          <div className="mx-auto h-16 w-16 flex items-center justify-center rounded-full bg-gray-700 mb-4">
+            <svg className="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
           </div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-            Aegis
-          </h2>
-          <p className="mt-2 text-center text-sm text-gray-600">
-            {authMode === 'login' ? '登录您的账户' : '创建新账户'}
-          </p>
-        </div>
-        
-        <div className="bg-white py-8 px-4 shadow-xl rounded-lg sm:px-10">
+          
+          {/* 标题和副标题 */}
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold text-white mb-2">Aegis</h1>
+            <p className="text-gray-300">
+              {authMode === 'login' ? '登录您的账户' : '创建新账户'}
+            </p>
+          </div>
+
           {/* 登录/注册切换按钮 */}
           <div className="flex justify-center space-x-4 mb-6">
             <button
@@ -111,8 +333,8 @@ const LoginPage: React.FC = () => {
               }}
               className={`px-4 py-2 rounded-lg transition-colors ${
                 authMode === 'login'
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-gray-600 text-gray-300 hover:bg-gray-500'
               }`}
               disabled={isLoading}
             >
@@ -125,8 +347,8 @@ const LoginPage: React.FC = () => {
               }}
               className={`px-4 py-2 rounded-lg transition-colors ${
                 authMode === 'register'
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-gray-600 text-gray-300 hover:bg-gray-500'
               }`}
               disabled={isLoading}
             >
@@ -136,60 +358,167 @@ const LoginPage: React.FC = () => {
 
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
-              <label htmlFor="username" className="block text-sm font-medium text-gray-700">
+              <label htmlFor="username" className="block text-sm font-medium text-white mb-2">
                 {t('common.username')}
               </label>
-              <div className="mt-1">
-                <input
-                  id="username"
-                  name="username"
-                  type="text"
-                  autoComplete="username"
-                  required
-                  value={formData.username}
-                  onChange={handleChange}
-                  className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-lg placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                  placeholder="请输入用户名"
-                />
-              </div>
+              <input
+                id="username"
+                name="username"
+                type="text"
+                autoComplete="username"
+                required
+                value={formData.username}
+                onChange={handleChange}
+                className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder={authMode === 'login' ? '请输入用户名' : '请输入新用户名'}
+                style={{ fontSize: '16px' }} // 防止iOS缩放
+              />
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+              <label htmlFor="password" className="block text-sm font-medium text-white mb-2">
                 {t('common.password')}
               </label>
-              <div className="mt-1">
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={formData.password}
-                  onChange={handleChange}
-                  className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-lg placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                  placeholder="请输入密码"
-                />
-              </div>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={formData.password}
+                onChange={handleChange}
+                className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder={authMode === 'login' ? '请输入密码' : '请设置密码'}
+                style={{ fontSize: '16px' }} // 防止iOS缩放
+              />
             </div>
 
-            <div>
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isLoading ? (
-                  <div className="flex items-center">
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                    处理中...
-                  </div>
-                ) : (
-                  authMode === 'login' ? t('common.login') : t('common.register')
-                )}
-              </button>
-            </div>
+            {authMode === 'register' && (
+              <div>
+                <label htmlFor="confirmPassword" className="block text-sm font-medium text-white mb-2">
+                  确认密码
+                </label>
+                <input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  value={formData.confirmPassword}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="请再次输入密码"
+                  style={{ fontSize: '16px' }} // 防止iOS缩放
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3 px-4 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isLoading ? (
+                <div className="flex items-center justify-center">
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                  处理中...
+                </div>
+              ) : (
+                authMode === 'login' ? t('common.login') : t('common.register')
+              )}
+            </button>
           </form>
+
+          {/* 注册链接 */}
+          <div className="mt-6 text-center">
+            <p className="text-gray-300">
+              {authMode === 'login' ? '还没有账户？' : '已有账户？'}
+              <button
+                onClick={() => {
+                  setAuthMode(authMode === 'login' ? 'register' : 'login');
+                  dispatch(setError(null));
+                }}
+                className="text-blue-400 font-semibold hover:text-blue-300 transition-colors ml-1"
+              >
+                {authMode === 'login' ? '立即注册' : '立即登录'}
+              </button>
+            </p>
+          </div>
+          
+          
+          {/* 错误信息显示 */}
+          <div className="mt-4">
+            {(localError || store.getState().user.error) && (
+              <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">
+                {localError || store.getState().user.error}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 助记词显示界面 */}
+        {showMnemonic && (
+          console.log('Rendering mnemonic UI, showMnemonic:', showMnemonic, 'mnemonic:', generatedMnemonic),
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-gray-800 rounded-2xl p-6 max-w-md w-full">
+              <div className="text-center mb-6">
+                <h2 className="text-2xl font-bold text-white mb-2">重要！请保存您的助记词</h2>
+                <p className="text-gray-300 text-sm">
+                  助记词是恢复钱包的唯一方式，请务必妥善保管
+                </p>
+              </div>
+              
+              <div className="bg-gray-900 rounded-xl p-4 mb-6">
+                <div className="text-center">
+                  <p className="text-white font-mono text-sm leading-relaxed break-words">
+                    {generatedMnemonic}
+                  </p>
+                </div>
+              </div>
+              
+              <div className="bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded-lg mb-6">
+                <div className="flex">
+                  <div className="flex-shrink-0">
+                    <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="ml-3">
+                    <p className="text-sm">
+                      <strong>安全提示：</strong>
+                      请将助记词抄写在纸上，不要截图或保存在联网设备上
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="flex space-x-3">
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(generatedMnemonic);
+                    alert('助记词已复制到剪贴板');
+                  }}
+                  className="flex-1 py-2 px-4 bg-gray-600 text-white rounded-lg hover:bg-gray-500 transition-colors"
+                >
+                  复制助记词
+                </button>
+                <button
+                  onClick={handleMnemonicConfirm}
+                  disabled={isLoading}
+                  className="flex-1 py-2 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                >
+                  {isLoading ? '处理中...' : '我已保存，继续'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 版权信息 */}
+        <div className="text-center">
+          <p className="text-gray-400 text-sm">
+            © 2024 Web3钱包.安全、便捷的数字资产管理平台
+          </p>
         </div>
       </div>
     </div>

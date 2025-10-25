@@ -134,18 +134,6 @@ const AppPage: React.FC = () => {
                     {t(`navigation.${tab}`)}
                   </button>
                 ))}
-                <button
-                  onClick={() => navigate('/exchange')}
-                  className="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium transition-colors"
-                >
-                  币币兑换
-                </button>
-                <button
-                  onClick={() => navigate('/send')}
-                  className="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium transition-colors"
-                >
-                  发送资产
-                </button>
               </div>
             </div>
 

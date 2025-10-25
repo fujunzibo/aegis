@@ -271,7 +271,8 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
       price: nativePrice,
       network: upperNetworkId,
       contractAddress: 'native',
-      decimals: 18
+      decimals: 18,
+      walletAddress: selectedWallet.address
     }));
   } catch (error) {
     console.error(`获取原生代币余额失败: ${upperNetworkId}`, error);
@@ -329,6 +330,7 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
         contractAddress: token.address,
         decimals: token.decimals,
         network: upperNetworkId,
+        walletAddress: selectedWallet.address
         // lastUpdate: Date.now() // 添加更新时间戳（暂时注释掉，因为Asset接口中没有这个属性）
       }));
       console.log(`${token.symbol} 余额更新成功:`, balance, `价格: $${price}`);

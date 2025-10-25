@@ -42,16 +42,57 @@ class MultiChainWalletService {
     // this.loadWalletsFromStorage();
   }
 
+  // 从助记词创建钱包
+  async createWalletFromMnemonic(networkId: string, mnemonic: string, index: number): Promise<{ address: string; privateKey: string; publicKey?: string }> {
+    // 这里应该调用后端的助记词钱包生成API
+    try {
+      const response = await fetch('http://localhost:3003/api/generate-wallet-from-mnemonic', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          mnemonic,
+          networkType: networkId,
+          index
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`生成钱包失败: ${response.statusText}`);
+      }
+
+      const walletData = await response.json();
+      return {
+        address: walletData.address,
+        privateKey: walletData.privateKey,
+        publicKey: walletData.address
+      };
+    } catch (error) {
+      console.error('从助记词创建钱包失败:', error);
+      // 如果API调用失败，回退到原来的方法
+      return await this.createWalletForNetwork(networkId);
+    }
+  }
+
   // 创建多链钱包
-  async createMultiChainWallet(params: CreateWalletParams): Promise<MultiChainWallet> {
+  async createMultiChainWallet(params: CreateWalletParams, mnemonic?: string): Promise<MultiChainWallet> {
     const walletId = this.generateWalletId();
     const networks: { [networkId: string]: { address: string; privateKey: string; publicKey?: string } } = {};
     const createdWallets: WalletInfo[] = []; // 存储创建的钱包信息
 
-    // 为每个网络创建钱包
-    for (const networkId of params.networks) {
+    // 如果没有提供助记词，生成一个新的
+    let finalMnemonic = mnemonic;
+    if (!finalMnemonic) {
+      // 这里应该调用助记词生成函数，暂时使用模拟
+      finalMnemonic = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+    }
+
+    // 为每个网络创建钱包（使用助记词）
+    for (let i = 0; i < params.networks.length; i++) {
+      const networkId = params.networks[i];
       try {
-        const networkWallet = await this.createWalletForNetwork(networkId);
+        const networkWallet = await this.createWalletFromMnemonic(networkId, finalMnemonic, i);
         networks[networkId] = networkWallet;
 
         // 为每个网络创建单独的钱包记录并保存到users.json

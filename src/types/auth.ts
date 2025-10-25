@@ -22,6 +22,7 @@ export interface Asset {
   icon?: string;
   contractAddress: string;
   decimals: number;
+  walletAddress?: string; // 添加钱包地址信息
 }
 
 export interface UserState {

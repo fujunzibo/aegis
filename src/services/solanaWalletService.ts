@@ -136,7 +136,8 @@ export const fetchSolanaWalletBalances = async () => {
       price: solPrice,
       network: 'SOLANA',
       contractAddress: 'native',
-      decimals: 9
+      decimals: 9,
+      walletAddress: selectedWallet.address
     }));
 
     console.log('SOL余额:', solBalance);
@@ -185,7 +186,8 @@ export const fetchSolanaWalletBalances = async () => {
           price: tokenPrice,
           network: 'SOLANA',
           contractAddress: address,
-          decimals
+          decimals,
+          walletAddress: selectedWallet.address
         }));
         
         console.log(`${symbol}余额:`, tokenBalance);

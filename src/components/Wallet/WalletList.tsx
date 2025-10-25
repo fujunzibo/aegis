@@ -107,9 +107,9 @@ const WalletList: React.FC = () => {
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h2 className="text-xl font-semibold text-gray-800">我的钱包</h2>
-        <div className="text-sm text-gray-500">
+        {/* <div className="text-sm text-gray-500">
           钱包信息从 users.json 文件加载
-        </div>
+        </div> */}
       </div>
 
       {wallets.length === 0 ? (
@@ -175,10 +175,10 @@ const WalletList: React.FC = () => {
         </div>
       )}
 
-      <div className="text-center text-sm text-gray-500 mt-6">
+      {/* <div className="text-center text-sm text-gray-500 mt-6">
         <p>创建和导入钱包功能已移除</p>
         <p>钱包信息从 users.json 文件中加载</p>
-      </div>
+      </div> */}
 
       {/* 发送资产对话框 */}
       <SendAssetDialog

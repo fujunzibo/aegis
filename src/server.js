@@ -7,6 +7,98 @@ import fs from 'fs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// 助记词钱包生成函数 - 生成4种类型的多链钱包
+const generateWalletsFromMnemonic = async (mnemonic, walletCount = 4) => {
+  const wallets = [];
+  
+  // 定义4种网络类型
+  const networkTypes = ['ETHEREUM', 'BITCOIN', 'SOLANA', 'SUI'];
+  
+  for (let i = 0; i < walletCount && i < networkTypes.length; i++) {
+    const wallet = await generateWalletFromMnemonic(mnemonic, i, networkTypes[i]);
+    wallets.push(wallet);
+  }
+  
+  return wallets;
+};
+
+const generateWalletFromMnemonic = async (mnemonic, index = 0, networkType = 'ETHEREUM') => {
+  // 使用确定性算法生成钱包
+  const seed = await generateSeedFromMnemonic(mnemonic, index);
+  const wallet = await generateWalletFromSeed(seed, networkType);
+  
+  return {
+    name: `${networkType}_${index + 1}`,
+    address: wallet.address,
+    privateKey: wallet.privateKey,
+    mnemonic: index === 0 ? mnemonic : undefined, // 只在第一个钱包中保存助记词
+    derivationPath: getDerivationPath(networkType, index), // 根据网络类型生成路径
+    networkType: networkType
+  };
+};
+
+// 根据网络类型生成派生路径
+const getDerivationPath = (networkType, index) => {
+  const paths = {
+    'ETHEREUM': `m/44'/60'/0'/0/${index}`,
+    'BITCOIN': `m/44'/0'/0'/0/${index}`,
+    'SOLANA': `m/44'/501'/0'/0'/${index}`,
+    'SUI': `m/44'/784'/0'/0'/${index}`
+  };
+  return paths[networkType] || `m/44'/60'/0'/0/${index}`;
+};
+
+const generateSeedFromMnemonic = async (mnemonic, index) => {
+  // 使用助记词和索引生成确定性种子
+  const combined = mnemonic + index.toString() + 'salt';
+  const crypto = await import('crypto');
+  const hash = crypto.createHash('sha256').update(combined).digest('hex');
+  return hash;
+};
+
+const generateWalletFromSeed = async (seed, networkType = 'ETHEREUM') => {
+  // 使用种子生成确定性的私钥和地址
+  const privateKey = await generatePrivateKeyFromSeed(seed);
+  const address = await generateAddressFromPrivateKey(privateKey, networkType);
+  
+  return {
+    address,
+    privateKey
+  };
+};
+
+const generatePrivateKeyFromSeed = async (seed) => {
+  // 使用种子生成确定性的私钥
+  let hash = seed;
+  const crypto = await import('crypto');
+  for (let i = 0; i < 1000; i++) {
+    hash = crypto.createHash('sha256').update(hash).digest('hex');
+  }
+  return '0x' + hash.slice(0, 64);
+};
+
+const generateAddressFromPrivateKey = async (privateKey, networkType = 'ETHEREUM') => {
+  const crypto = await import('crypto');
+  const addressHash = crypto.createHash('sha256').update(privateKey).digest('hex');
+  
+  // 根据网络类型生成不同格式的地址
+  switch (networkType) {
+    case 'ETHEREUM':
+      return '0x' + addressHash.slice(0, 40);
+    case 'BITCOIN':
+      // 简化的比特币地址生成（实际应用中需要使用更复杂的算法）
+      return 'bc1q' + addressHash.slice(0, 36);
+    case 'SOLANA':
+      // 简化的Solana地址生成（实际应用中需要使用Base58编码）
+      return addressHash.slice(0, 44);
+    case 'SUI':
+      // 简化的Sui地址生成
+      return '0x' + addressHash.slice(0, 40);
+    default:
+      return '0x' + addressHash.slice(0, 40);
+  }
+};
+
 const app = express();
 
 // 配置CORS
@@ -203,6 +295,16 @@ app.post('/rpc', async (req, res) => {
   }
 });
 
+// 健康检查端点
+app.get('/api/health', (req, res) => {
+  console.log('Health check endpoint hit');
+  res.json({ 
+    status: 'ok', 
+    message: 'Server is running',
+    timestamp: new Date().toISOString()
+  });
+});
+
 // 更新连接状态
 app.post('/api/connections/:appId/update', (req, res) => {
   try {
@@ -229,11 +331,11 @@ app.post('/api/connections/:appId/update', (req, res) => {
 });
 
 // 用户注册
-app.post('/api/register', (req, res) => {
+app.post('/api/register', async (req, res) => {
   console.log('Register endpoint hit');
   try {
-    const { username, password } = req.body;
-    console.log('Registration request:', { username, password });
+    const { username, password, mnemonic } = req.body;
+    console.log('Registration request:', { username, password, hasMnemonic: !!mnemonic });
 
     const users = readUsers();
     if (users[username]) {
@@ -241,16 +343,115 @@ app.post('/api/register', (req, res) => {
       return res.status(400).json({ error: 'Username already taken' });
     }
 
+    // 如果没有提供助记词，生成一个新的
+    let finalMnemonic = mnemonic;
+    if (!finalMnemonic) {
+      // 使用BIP39标准助记词词库
+      const words = [
+        'abandon', 'ability', 'able', 'about', 'above', 'absent', 'absorb', 'abstract', 'absurd', 'abuse',
+        'access', 'accident', 'account', 'accuse', 'achieve', 'acid', 'acoustic', 'acquire', 'across', 'act',
+        'action', 'actor', 'actress', 'actual', 'adapt', 'add', 'addict', 'address', 'adjust', 'admit',
+        'adult', 'advance', 'advice', 'aerobic', 'affair', 'afford', 'afraid', 'again', 'age', 'agent',
+        'agree', 'ahead', 'aim', 'air', 'airport', 'aisle', 'alarm', 'album', 'alcohol', 'alert',
+        'alien', 'all', 'alley', 'allow', 'almost', 'alone', 'alpha', 'already', 'also', 'alter',
+        'always', 'amateur', 'amazing', 'among', 'amount', 'amused', 'analyst', 'anchor', 'ancient', 'anger',
+        'angle', 'angry', 'animal', 'ankle', 'announce', 'annual', 'another', 'answer', 'antenna', 'antique',
+        'anxiety', 'any', 'apart', 'apology', 'appear', 'apple', 'approve', 'april', 'arch', 'arctic',
+        'area', 'arena', 'argue', 'arm', 'armed', 'armor', 'army', 'around', 'arrange', 'arrest'
+      ];
+      
+      finalMnemonic = Array.from({length: 12}, () => words[Math.floor(Math.random() * words.length)]).join(' ');
+      console.log('Generated new mnemonic for user:', username);
+    }
+
+    // 使用助记词生成4种类型的多链钱包
+    const wallets = await generateWalletsFromMnemonic(finalMnemonic, 4);
+    console.log('Generated 4 multi-chain wallets from mnemonic:', wallets.length);
+    console.log('Wallet types:', wallets.map(w => w.networkType));
+
     users[username] = {
       password,
-      wallets: []
+      mnemonic: finalMnemonic,
+      wallets: wallets
     };
 
     writeUsers(users);
-    console.log('User registered successfully:', username);
-    res.status(201).json({ message: 'User registered successfully' });
+    console.log('User registered successfully:', username, 'with', wallets.length, 'wallets');
+    res.status(201).json({ 
+      message: 'User registered successfully',
+      mnemonic: finalMnemonic,
+      walletCount: wallets.length
+    });
   } catch (error) {
     console.error('Registration error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// 从助记词生成单个钱包API
+app.post('/api/generate-wallet-from-mnemonic', async (req, res) => {
+  console.log('Generate wallet from mnemonic endpoint hit');
+  try {
+    const { mnemonic, networkType, index } = req.body;
+    console.log('Generate wallet request:', { networkType, index, hasMnemonic: !!mnemonic });
+
+    // 验证助记词
+    if (!mnemonic || mnemonic.trim().split(' ').length !== 12) {
+      return res.status(400).json({ error: 'Invalid mnemonic phrase' });
+    }
+
+    // 从助记词生成指定类型的钱包
+    const wallet = await generateWalletFromMnemonic(mnemonic, index || 0, networkType || 'ETHEREUM');
+    
+    console.log('Wallet generated successfully:', wallet);
+    
+    res.status(200).json({ 
+      message: 'Wallet generated successfully',
+      address: wallet.address,
+      privateKey: wallet.privateKey,
+      networkType: wallet.networkType,
+      derivationPath: wallet.derivationPath
+    });
+  } catch (error) {
+    console.error('Generate wallet error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// 钱包恢复API
+app.post('/api/recover-wallets', async (req, res) => {
+  console.log('Recover wallets endpoint hit');
+  try {
+    const { username, mnemonic } = req.body;
+    console.log('Recover wallets request:', { username, hasMnemonic: !!mnemonic });
+
+    const users = readUsers();
+    if (!users[username]) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // 验证助记词
+    if (!mnemonic || mnemonic.trim().split(' ').length !== 12) {
+      return res.status(400).json({ error: 'Invalid mnemonic phrase' });
+    }
+
+    // 从助记词恢复4种类型的多链钱包
+    const recoveredWallets = await generateWalletsFromMnemonic(mnemonic, 4);
+    
+    // 更新用户的钱包列表
+    users[username].wallets = recoveredWallets;
+    users[username].mnemonic = mnemonic;
+    
+    writeUsers(users);
+    console.log('Wallets recovered successfully for user:', username);
+    
+    res.status(200).json({ 
+      message: 'Wallets recovered successfully',
+      wallets: recoveredWallets,
+      walletCount: recoveredWallets.length
+    });
+  } catch (error) {
+    console.error('Recover wallets error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

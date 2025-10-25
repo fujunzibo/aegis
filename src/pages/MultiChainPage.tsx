@@ -22,10 +22,12 @@ const MultiChainPage: React.FC = () => {
   const [supportedNetworks] = useState<string[]>(getSupportedNetworks());
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [showImportForm, setShowImportForm] = useState(false);
+  const [showMnemonicImportForm, setShowMnemonicImportForm] = useState(false);
   const [selectedNetworks, setSelectedNetworks] = useState<string[]>(['ETHEREUM']);
   const [walletName, setWalletName] = useState('');
   const [importPrivateKey, setImportPrivateKey] = useState('');
   const [importNetwork, setImportNetwork] = useState('ETHEREUM');
+  const [importMnemonic, setImportMnemonic] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -135,6 +137,45 @@ const MultiChainPage: React.FC = () => {
     }
   };
 
+  const handleImportFromMnemonic = async () => {
+    if (!importMnemonic.trim()) {
+      setError('请输入助记词');
+      return;
+    }
+
+    // 验证助记词格式（12个单词）
+    const words = importMnemonic.trim().split(' ');
+    if (words.length !== 12) {
+      setError('助记词必须是12个单词');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      // 使用助记词创建4种类型的多链钱包
+      const importedWallet = await createMultiChainWallet({
+        name: walletName.trim() || 'Imported Wallet',
+        networks: ['ETHEREUM', 'BITCOIN', 'SOLANA', 'SUI'],
+        username: user.username!
+      });
+      
+      setWalletsState(prev => [...prev, importedWallet]);
+      setImportMnemonic('');
+      setShowMnemonicImportForm(false);
+      
+      // 重新加载钱包列表
+      await loadWallets();
+      
+    } catch (error) {
+      console.error('从助记词导入钱包失败:', error);
+      setError('从助记词导入钱包失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSelectWallet = (wallet: MultiChainWallet) => {
     // 选择第一个网络的地址作为主要地址
     const firstNetwork = Object.values(wallet.networks)[0];
@@ -219,6 +260,12 @@ const MultiChainPage: React.FC = () => {
                 className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
               >
                 {t('wallet.importWallet')}
+              </button>
+              <button
+                onClick={() => setShowMnemonicImportForm(true)}
+                className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors"
+              >
+                导入助记词钱包
               </button>
             </div>
 
@@ -335,6 +382,59 @@ const MultiChainPage: React.FC = () => {
                     </button>
                     <button
                       onClick={() => setShowImportForm(false)}
+                      className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600"
+                    >
+                      取消
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 助记词导入表单 */}
+            {showMnemonicImportForm && (
+              <div className="bg-gray-50 p-4 rounded-lg mb-6">
+                <h3 className="text-lg font-semibold mb-4">从助记词导入钱包</h3>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      钱包名称
+                    </label>
+                    <input
+                      type="text"
+                      value={walletName}
+                      onChange={(e) => setWalletName(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      placeholder="输入钱包名称（可选）"
+                    />
+                  </div>
+                  
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      助记词
+                    </label>
+                    <textarea
+                      value={importMnemonic}
+                      onChange={(e) => setImportMnemonic(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      placeholder="输入12个单词的助记词，用空格分隔"
+                      rows={3}
+                    />
+                    <p className="text-sm text-gray-500 mt-1">
+                      将自动创建ETH、BTC、Solana、Sui四种类型的钱包
+                    </p>
+                  </div>
+                  
+                  <div className="flex space-x-4">
+                    <button
+                      onClick={handleImportFromMnemonic}
+                      disabled={loading}
+                      className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 disabled:opacity-50"
+                    >
+                      {loading ? '导入中...' : '导入助记词钱包'}
+                    </button>
+                    <button
+                      onClick={() => setShowMnemonicImportForm(false)}
                       className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600"
                     >
                       取消
