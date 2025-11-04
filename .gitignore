@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# SSL Certificates (keep private!)
+certs/
+*.key
+*.crt
+*.csr
+*.pem

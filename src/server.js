@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import https from 'https';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import fs from 'fs';
@@ -103,7 +104,16 @@ const app = express();
 
 // 配置CORS
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:3003', 'http://localhost:3001'],
+  origin: [
+    'http://localhost:5173', 
+    'http://localhost:5174', 
+    'https://localhost:5173',
+    'https://localhost:5174',
+    'http://localhost:3003', 
+    'https://localhost:3003',
+    'http://localhost:3001',
+    'https://localhost:3001'
+  ],
   credentials: true
 }));
 
@@ -623,14 +633,117 @@ app.use((req, res) => {
 });
 
 const PORT = 3003;
-app.listen(PORT, () => {
-  console.log('===============================');
-  console.log(`Server running at http://localhost:${PORT}`);
-  console.log(`CORS enabled for http://localhost:5173`);
-  console.log(`Data directory: ${DATA_DIR}`);
-  console.log('Server started successfully');
-  console.log('===============================');
 
-  // 打印初始用户数据
-  console.log('Initial users data:', readUsers());
-});
+// SSL证书路径
+const CERT_DIR = path.join(__dirname, '..', 'certs');
+const KEY_PATH = path.join(CERT_DIR, 'server.key');
+const CERT_PATH = path.join(CERT_DIR, 'server.crt');
+
+// 自动生成证书（如果不存在）
+async function ensureCertificates() {
+  const certExists = fs.existsSync(KEY_PATH) && fs.existsSync(CERT_PATH);
+  
+  if (!certExists) {
+    console.log('🔐 SSL证书不存在，尝试自动生成...');
+    try {
+      // 动态导入并运行证书生成脚本
+      const { execSync } = await import('child_process');
+      
+      // 创建证书目录
+      if (!fs.existsSync(CERT_DIR)) {
+        fs.mkdirSync(CERT_DIR, { recursive: true });
+      }
+
+      // 检查OpenSSL
+      try {
+        execSync('openssl version', { stdio: 'ignore' });
+      } catch {
+        throw new Error('OpenSSL未安装');
+      }
+
+      // 生成私钥
+      execSync(`openssl genrsa -out "${KEY_PATH}" 2048`, { stdio: 'inherit' });
+
+      // 生成证书签名请求
+      execSync(`openssl req -new -key "${KEY_PATH}" -out "${CERT_DIR}/server.csr" -subj "/C=US/ST=State/L=City/O=Aegis/CN=localhost"`, { stdio: 'inherit' });
+
+      // 创建配置文件
+      const configContent = `[req]
+distinguished_name = req_distinguished_name
+req_extensions = v3_req
+
+[v3_req]
+subjectAltName = @alt_names
+
+[alt_names]
+DNS.1 = localhost
+DNS.2 = *.localhost
+IP.1 = 127.0.0.1
+IP.2 = ::1
+`;
+      fs.writeFileSync(path.join(CERT_DIR, 'cert.conf'), configContent);
+
+      // 生成自签名证书
+      execSync(`openssl x509 -req -days 3650 -in "${CERT_DIR}/server.csr" -signkey "${KEY_PATH}" -out "${CERT_PATH}" -extensions v3_req -extfile "${CERT_DIR}/cert.conf"`, { stdio: 'inherit' });
+
+      // 清理临时文件
+      try {
+        fs.unlinkSync(path.join(CERT_DIR, 'server.csr'));
+        fs.unlinkSync(path.join(CERT_DIR, 'cert.conf'));
+      } catch (e) {}
+
+      console.log('✅ SSL证书已自动生成！');
+    } catch (error) {
+      console.error('❌ 自动生成证书失败:', error.message);
+      console.error('');
+      console.error('请手动运行以下命令生成证书：');
+      console.error('  Windows: generate-cert.bat');
+      console.error('  Linux/Mac: chmod +x generate-cert.sh && ./generate-cert.sh');
+      console.error('');
+      console.error('⚠️  系统要求使用HTTPS，无法启动HTTP服务器！');
+      process.exit(1);
+    }
+  }
+}
+
+// 检查证书是否存在（在确保证书后）
+const certExists = fs.existsSync(KEY_PATH) && fs.existsSync(CERT_PATH);
+
+if (!certExists) {
+  ensureCertificates().then(() => {
+    // 证书生成后，重新检查
+    if (!fs.existsSync(KEY_PATH) || !fs.existsSync(CERT_PATH)) {
+      console.error('❌ 证书生成失败，无法启动服务器！');
+      process.exit(1);
+    }
+    startHttpsServer();
+  }).catch((error) => {
+    console.error('❌ 证书生成过程出错:', error);
+    process.exit(1);
+  });
+} else {
+  startHttpsServer();
+}
+
+function startHttpsServer() {
+
+  // 读取SSL证书
+  const options = {
+    key: fs.readFileSync(KEY_PATH),
+    cert: fs.readFileSync(CERT_PATH)
+  };
+
+  // 启动HTTPS服务器（强制要求）
+  https.createServer(options, app).listen(PORT, () => {
+    console.log('===============================');
+    console.log(`🔒 HTTPS Server running at https://localhost:${PORT}`);
+    console.log(`CORS enabled for https://localhost:5173`);
+    console.log(`Data directory: ${DATA_DIR}`);
+    console.log(`Certificate: ${CERT_PATH}`);
+    console.log('Server started successfully (HTTPS)');
+    console.log('===============================');
+
+    // 打印初始用户数据
+    console.log('Initial users data:', readUsers());
+  });
+}

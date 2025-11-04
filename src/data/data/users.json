@@ -1,0 +1,112 @@
+{
+  "test": {
+    "password": "123",
+    "wallets": [
+      {
+        "name": "Main Wallet",
+        "address": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+        "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      {
+        "name": "0123456789abcdef",
+        "address": "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c",
+        "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      {
+        "name": "T8",
+        "address": "0x1981e8E7B2e517349c7e7FA271189EBaEec5f035",
+        "privateKey": "0xbeda67dea645089bdd2c1e3a2c3607a997b32afb52043cdafe82b8b8e9f290f9"
+      },
+      {
+        "name": "t567",
+        "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf",
+        "privateKey": "0xe54d427768206b1c53caeab797e5a0e0f08d51428a1d5180dbe06e9414f4db97"
+      },
+      {
+        "name": "T562",
+        "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C",
+        "privateKey": "0x00c1369a36df409686536049af9f170e112a4cd0ef93a27c5c38509885ddc8fd"
+      },
+      {
+        "name": "T566",
+        "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8",
+        "privateKey": "0x309bb7a7d34762b32dbfb7caa25b625585a9668f5efec9f4f0c9f3c4bbe81abf"
+      },
+      {
+        "name": "T568",
+        "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e",
+        "privateKey": "0xee5b7738ee018475ea47dbbedbacd3d4fecb91a8005d3661663ed3f9e6c0e4b0"
+      },
+      {
+        "name": "T9",
+        "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247",
+        "privateKey": "0x01234abcd5ef0123456789abcdef012345cba9a9876bcdef01234edf89a321ef"
+      },
+      {
+        "name": "btc002_ETHEREUM",
+        "address": "0xdCC7bA44d21a03bE064B67d2216AAbe408Ce4D26",
+        "privateKey": "0xe476be75d251d9035ddd1aa115356b51019e3e449c9edcfe8e208799dcfed970"
+      },
+      {
+        "name": "btc002_BITCOIN",
+        "address": "bc1q46371bb43b1b72645c5cd91c39cc8d72569170",
+        "privateKey": "46371bb43b1b72645c5cd91c39cc8d72569170ea0b345b7a6ebd7914fcb0e8d9"
+      },
+      {
+        "name": "sol003_SOLANA",
+        "address": "2LxuJVbvHfkoq8ChsDnUBG4m1C6TGdcWYpojUqUREQSo",
+        "privateKey": "9276bfc769de0c4735fc50880c294efbcde9356c08658a8429cf68e427c40bdb13f8ee3c8710d93b14004f4c5ca1c1bd318d436f840c86f0f57c4d237d156afc"
+      },
+      {
+        "name": "sui001_SUI",
+        "address": "0x04017eb2",
+        "privateKey": "6f479b64baa08e676d041fb79f87d87c64fb6a68d856ab9e286add55b8cabc05"
+      },
+      {
+        "name": "sol001_SOLANA",
+        "address": "262BQdidY9u7EzmEAXX8MgxfNePkiZqC22W7cKyBdJAJ",
+        "privateKey": "1c6aaa37fe5c013072d157e609cb3f2901d4ac1fdc159ffddde58dd7c69d7cc51024ecb078cb706658416c025c516400984fbc36029b735677fada11d9da20bf"
+      },
+      {
+        "name": "sol002_SOLANA",
+        "address": "9vTLjdjqMAH3XwadQVmy9428D2rjcM4zYx5yMi23yUSp",
+        "privateKey": "333ba0e2041dc238f8e2245c7058ec7a7fd28bc95dd6f7fc1b2f715e02b6c958848f0fb28eae018dd3de76ff62bf2856804a29478f87b74b186883c8fe914765"
+      }
+    ]
+  },
+  "test001": {
+    "password": "1234567",
+    "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+    "wallets": [
+      {
+        "name": "ETHEREUM_1",
+        "address": "0x695fdcc7a10beb16873ad411c146779ca7108776",
+        "privateKey": "0xfd8020c15b78259b19e3e127f0a77cd8cf174c0959bead620b9614c3ce6cae95",
+        "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+        "derivationPath": "m/44'/60'/0'/0/0",
+        "networkType": "ETHEREUM"
+      },
+      {
+        "name": "BITCOIN_2",
+        "address": "bc1q0fd7fbd16310b68cee78b7132c2f083f9400",
+        "privateKey": "0xb3e6c6324b15b2ab8053ae694e793acbd84e06c1ac82bcaced6b0d0bc1043c17",
+        "derivationPath": "m/44'/0'/0'/0/1",
+        "networkType": "BITCOIN"
+      },
+      {
+        "name": "SOLANA_3",
+        "address": "fe0dadc6bbd89a48ca7ce90e823da2ebd5b989bb0542",
+        "privateKey": "0xb67fe9fb184141d158799a953159b9bf8116395159d59bb6997f4569689f6e34",
+        "derivationPath": "m/44'/501'/0'/0'/2",
+        "networkType": "SOLANA"
+      },
+      {
+        "name": "SUI_4",
+        "address": "0xca4500eed9f1fe80f9ff5b760c1df78111c5e82b",
+        "privateKey": "0xc6142435725f5c8a1cbd21e5f0e30d59a305d4fef95b914a37aa9f9eb5d4f41c",
+        "derivationPath": "m/44'/784'/0'/0'/3",
+        "networkType": "SUI"
+      }
+    ]
+  }
+}

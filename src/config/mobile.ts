@@ -9,7 +9,7 @@ export const MOBILE_CONFIG = {
   getLocalIP: () => {
     // 这里需要用户手动设置他们的电脑IP地址
     // 用户需要运行 ipconfig (Windows) 或 ifconfig (Mac/Linux) 来获取IP
-    return '192.168.1.100'; // 请用户替换为实际IP
+    return 'localhost'; // 请用户替换为实际IP
   },
 
   // 获取API地址

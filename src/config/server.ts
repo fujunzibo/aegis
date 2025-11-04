@@ -1,55 +1,51 @@
 // 服务器配置管理
 export const SERVER_CONFIG = {
-  // 根据环境自动选择服务器地址
+  // 根据环境自动选择服务器地址（优先使用HTTPS）
   getApiBaseUrl: () => {
-    // 在开发环境中使用localhost
-    if (import.meta.env.DEV) {
-      return 'http://localhost:3003';
+    // 在生产环境中，优先使用HTTPS
+    const protocol = window.location.protocol;
+    const isHttps = protocol === 'https:' || window.location.hostname === 'localhost';
+    
+    // 在开发环境中使用localhost (HTTPS)
+    if (import.meta.env.DEV || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      return 'https://localhost:3003';
     }
     
     // 在生产环境中，尝试多种方式获取服务器地址
     // 1. 首先尝试从localStorage获取用户配置的IP
     const savedIP = localStorage.getItem('serverIP');
     if (savedIP) {
-      return `http://${savedIP}:3003`;
+      return `https://${savedIP}:3003`;
     }
     
     // 2. 尝试使用当前域名
-    const protocol = window.location.protocol;
     const hostname = window.location.hostname;
     
-    // 如果是localhost或127.0.0.1，说明是开发环境
-    if (hostname === 'localhost' || hostname === '127.0.0.1') {
-      return 'http://localhost:3003';
-    }
-    
-    // 3. 使用当前域名
+    // 3. 使用当前域名（保持协议一致）
     return `${protocol}//${hostname}:3003`;
   },
 
   getProxyBaseUrl: () => {
-    // 在开发环境中使用localhost
-    if (import.meta.env.DEV) {
-      return 'http://localhost:3001';
+    // 在生产环境中，优先使用HTTPS
+    const protocol = window.location.protocol;
+    const isHttps = protocol === 'https:' || window.location.hostname === 'localhost';
+    
+    // 在开发环境中使用localhost (HTTPS)
+    if (import.meta.env.DEV || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      return 'https://localhost:3001';
     }
     
     // 在生产环境中，尝试多种方式获取服务器地址
     // 1. 首先尝试从localStorage获取用户配置的IP
     const savedIP = localStorage.getItem('serverIP');
     if (savedIP) {
-      return `http://${savedIP}:3001`;
+      return `https://${savedIP}:3001`;
     }
     
     // 2. 尝试使用当前域名
-    const protocol = window.location.protocol;
     const hostname = window.location.hostname;
     
-    // 如果是localhost或127.0.0.1，说明是开发环境
-    if (hostname === 'localhost' || hostname === '127.0.0.1') {
-      return 'http://localhost:3001';
-    }
-    
-    // 3. 使用当前域名
+    // 3. 使用当前域名（保持协议一致）
     return `${protocol}//${hostname}:3001`;
   },
 
