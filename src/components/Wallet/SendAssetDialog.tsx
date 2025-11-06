@@ -151,8 +151,8 @@ const SendAssetDialog: React.FC<SendAssetDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="w-[520px]">
-        <div className="px-6 pt-6 pb-6">
+      <DialogContent className="w-full sm:w-[520px] max-w-full sm:max-w-lg">
+        <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4 sm:pb-6">
           <div className="text-lg font-semibold mb-4">
             {t('wallet.sendAsset')} - {selectedWallet?.name || '钱包'}
           </div>

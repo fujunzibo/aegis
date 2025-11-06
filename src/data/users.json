@@ -108,5 +108,40 @@
         "networkType": "SUI"
       }
     ]
+  },
+  "test019": {
+    "password": "123456",
+    "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+    "wallets": [
+      {
+        "name": "ETHEREUM_1",
+        "address": "0x53a08b0404c1e9247c74341437e15412d076204b",
+        "privateKey": "0x7642376af27f58b90290d196a7c883bf3b4b80428f7a8aebf47b22fe81effcb5",
+        "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+        "derivationPath": "m/44'/60'/0'/0/0",
+        "networkType": "ETHEREUM"
+      },
+      {
+        "name": "BITCOIN_2",
+        "address": "bc1qce6d3b6daf6b32118d2d38256de5f304d487",
+        "privateKey": "0xdd84870744de984bdc5e37bd730370083cbe4fa2707b5b795ecaf8d5a1b53f01",
+        "derivationPath": "m/44'/0'/0'/0/1",
+        "networkType": "BITCOIN"
+      },
+      {
+        "name": "SOLANA_3",
+        "address": "325cfb5a3eed869c455ab6f7e3c4c5144aa499041af4",
+        "privateKey": "0xd17633ba2e0f135bd525e1519e864370f97ff1e305a161681d4efc8b0f0e916d",
+        "derivationPath": "m/44'/501'/0'/0'/2",
+        "networkType": "SOLANA"
+      },
+      {
+        "name": "SUI_4",
+        "address": "0x857cd96d6ce07dd294e3a2c857f3ba1b89d76844",
+        "privateKey": "0xec1e3eab19fd5c034713e6d8586f3adb7737ff86ad16689c168f6272821f2405",
+        "derivationPath": "m/44'/784'/0'/0'/3",
+        "networkType": "SUI"
+      }
+    ]
   }
 }

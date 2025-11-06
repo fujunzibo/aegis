@@ -250,30 +250,32 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
       console.warn(`获取 ${networkConfig.symbol} 价格失败:`, error);
     }
 
-    // 更新Redux中的原生代币余额
-    console.log(`🔍 更新资产: ${networkConfig.symbol} (网络: ${upperNetworkId})`);
-    console.log(`🔍 资产数据:`, {
-      symbol: networkConfig.symbol,
-      name: networkConfig.name,
-      balance: nativeBalance,
-      price: nativePrice,
-      network: upperNetworkId,
-      contractAddress: 'native',
-      decimals: 18
-    });
-    console.log(`🔍 网络字段检查: upperNetworkId = ${upperNetworkId}, 是否为BSC: ${upperNetworkId === 'BSC'}`);
-    console.log(`🔍 网络字段检查: upperNetworkId = ${upperNetworkId}, 是否为ARBITRUM: ${upperNetworkId === 'ARBITRUM'}`);
-    console.log(`🔍 网络字段检查: 最终网络字段 = ${upperNetworkId}`);
-    store.dispatch(updateAsset({
-      symbol: networkConfig.symbol,
-      name: networkConfig.name,
-      balance: nativeBalance,
-      price: nativePrice,
-      network: upperNetworkId,
-      contractAddress: 'native',
-      decimals: 18,
-      walletAddress: selectedWallet.address
-    }));
+    // 更新Redux中的原生代币余额（只更新余额大于0的资产）
+    const nativeBalanceNum = parseFloat(nativeBalance || '0');
+    if (nativeBalanceNum > 0) {
+      console.log(`🔍 更新资产: ${networkConfig.symbol} (网络: ${upperNetworkId}), 余额: ${nativeBalance}`);
+      console.log(`🔍 资产数据:`, {
+        symbol: networkConfig.symbol,
+        name: networkConfig.name,
+        balance: nativeBalance,
+        price: nativePrice,
+        network: upperNetworkId,
+        contractAddress: 'native',
+        decimals: 18
+      });
+      store.dispatch(updateAsset({
+        symbol: networkConfig.symbol,
+        name: networkConfig.name,
+        balance: nativeBalance,
+        price: nativePrice,
+        network: upperNetworkId,
+        contractAddress: 'native',
+        decimals: 18,
+        walletAddress: selectedWallet.address
+      }));
+    } else {
+      console.log(`⏭️ 跳过余额为0的资产: ${networkConfig.symbol} (网络: ${upperNetworkId}), 余额: ${nativeBalance}`);
+    }
   } catch (error) {
     console.error(`获取原生代币余额失败: ${upperNetworkId}`, error);
     
@@ -309,31 +311,33 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
         console.warn(`获取 ${token.symbol} 价格失败:`, error);
       }
       
-      console.log(`🔍 更新ERC20资产: ${token.symbol} (网络: ${upperNetworkId})`);
-      console.log(`🔍 ERC20资产数据:`, {
-        symbol: token.symbol,
-        name: token.name,
-        balance: balance,
-        price: price,
-        contractAddress: token.address,
-        decimals: token.decimals,
-        network: upperNetworkId
-      });
-      console.log(`🔍 ERC20网络字段检查: upperNetworkId = ${upperNetworkId}, 是否为BSC: ${upperNetworkId === 'BSC'}`);
-      console.log(`🔍 ERC20网络字段检查: upperNetworkId = ${upperNetworkId}, 是否为ARBITRUM: ${upperNetworkId === 'ARBITRUM'}`);
-      console.log(`🔍 ERC20网络字段检查: 最终网络字段 = ${upperNetworkId}`);
-      store.dispatch(updateAsset({
-        symbol: token.symbol,
-        name: token.name,
-        balance: balance,
-        price: price,
-        contractAddress: token.address,
-        decimals: token.decimals,
-        network: upperNetworkId,
-        walletAddress: selectedWallet.address
-        // lastUpdate: Date.now() // 添加更新时间戳（暂时注释掉，因为Asset接口中没有这个属性）
-      }));
-      console.log(`${token.symbol} 余额更新成功:`, balance, `价格: $${price}`);
+      // 只更新余额大于0的ERC20代币
+      const balanceNum = parseFloat(balance || '0');
+      if (balanceNum > 0) {
+        console.log(`🔍 更新ERC20资产: ${token.symbol} (网络: ${upperNetworkId}), 余额: ${balance}`);
+        console.log(`🔍 ERC20资产数据:`, {
+          symbol: token.symbol,
+          name: token.name,
+          balance: balance,
+          price: price,
+          contractAddress: token.address,
+          decimals: token.decimals,
+          network: upperNetworkId
+        });
+        store.dispatch(updateAsset({
+          symbol: token.symbol,
+          name: token.name,
+          balance: balance,
+          price: price,
+          contractAddress: token.address,
+          decimals: token.decimals,
+          network: upperNetworkId,
+          walletAddress: selectedWallet.address
+        }));
+        console.log(`${token.symbol} 余额更新成功:`, balance, `价格: $${price}`);
+      } else {
+        console.log(`⏭️ 跳过余额为0的ERC20资产: ${token.symbol} (网络: ${upperNetworkId}), 余额: ${balance}`);
+      }
     });
   } catch (error) {
     console.error(`批量获取代币余额失败: ${upperNetworkId}`, error);

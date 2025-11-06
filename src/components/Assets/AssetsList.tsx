@@ -391,8 +391,8 @@ const ExchangeDialog = memo(({
 
   return (
     <Dialog open={open}  onOpenChange={onOpenChange} >
-      <DialogContent className="max-h-[100vh] overflow-hidden flex flex-col pointer-events-auto relative">
-        <div className="flex-1 overflow-y-auto px-6 pt-6">
+      <DialogContent className="w-full sm:w-auto max-w-full sm:max-w-2xl lg:max-w-3xl overflow-hidden flex flex-col pointer-events-auto relative">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-4 sm:pt-6">
           <div className="text-lg font-semibold mb-4">
             {t('exchange.title')} - {selectedAsset?.symbol}
           </div>
@@ -403,7 +403,7 @@ const ExchangeDialog = memo(({
             />
           )}
         </div>
-        <div className="px-6 py-4 border-t border-gray-200 mt-auto">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-gray-200 mt-auto flex-shrink-0">
           <button
             onClick={() => onOpenChange(false)}
             className="w-full px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"

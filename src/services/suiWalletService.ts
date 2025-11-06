@@ -235,18 +235,22 @@ class SuiWalletService {
         console.warn(`获取 SUI 价格失败:`, error);
       }
       
-      // 更新Redux中的SUI余额
-      store.dispatch(updateAsset({
-        symbol: 'SUI',
-        name: 'Sui',
-        balance: suiBalance,
-        price: suiPrice,
-        network: 'SUI',
-        contractAddress: 'native',
-        decimals: 9
-      }));
-
-      console.log('SUI余额:', suiBalance);
+      // 更新Redux中的SUI余额（只更新余额大于0的资产）
+      const suiBalanceNum = parseFloat(suiBalance || '0');
+      if (suiBalanceNum > 0) {
+        store.dispatch(updateAsset({
+          symbol: 'SUI',
+          name: 'Sui',
+          balance: suiBalance,
+          price: suiPrice,
+          network: 'SUI',
+          contractAddress: 'native',
+          decimals: 9
+        }));
+        console.log('SUI余额:', suiBalance);
+      } else {
+        console.log(`⏭️ 跳过余额为0的SUI资产，余额: ${suiBalance}`);
+      }
 
       // 获取Sui代币列表
       const suiTokens = Object.values(TOKENS).filter(token => 
@@ -284,19 +288,23 @@ class SuiWalletService {
             console.warn(`获取 ${symbol} 价格失败:`, error);
           }
           
-          // 更新Redux中的代币余额
-          store.dispatch(updateAsset({
-            symbol,
-            name: symbol,
-            balance: tokenBalance,
-            price: tokenPrice,
-            network: 'SUI',
-            contractAddress: address,
-            decimals,
-            walletAddress: selectedWallet.address
-          }));
-          
-          console.log(`${symbol}余额:`, tokenBalance);
+          // 更新Redux中的代币余额（只更新余额大于0的资产）
+          const tokenBalanceNum = parseFloat(tokenBalance || '0');
+          if (tokenBalanceNum > 0) {
+            store.dispatch(updateAsset({
+              symbol,
+              name: symbol,
+              balance: tokenBalance,
+              price: tokenPrice,
+              network: 'SUI',
+              contractAddress: address,
+              decimals,
+              walletAddress: selectedWallet.address
+            }));
+            console.log(`${symbol}余额:`, tokenBalance);
+          } else {
+            console.log(`⏭️ 跳过余额为0的Sui代币: ${symbol}, 余额: ${tokenBalance}`);
+          }
         }
       }
 

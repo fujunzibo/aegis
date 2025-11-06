@@ -1048,13 +1048,13 @@ ${error instanceof Error ? error.message : '未知错误'}
   const toToken = tokens.find(t => getTokenKey(t) === toTokenKey);
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white rounded-lg shadow-sm p-6">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="bg-white rounded-lg shadow-sm p-4 sm:p-6">
         {/* <h2 className="text-xl font-bold text-gray-900 mb-6">
           {t('exchange.title')}
         </h2> */}
         {transactionStatus.status !== 'idle' && (
-          <div className={`mb-4 p-4 rounded-md ${
+          <div className={`mb-3 sm:mb-4 p-3 sm:p-4 rounded-md ${
             transactionStatus.status === 'pending' ? 'bg-blue-50 text-blue-700' :
             transactionStatus.status === 'success' ? 'bg-green-50 text-green-700' :
             'bg-red-50 text-red-700'
@@ -1089,7 +1089,7 @@ ${error instanceof Error ? error.message : '未知错误'}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
           <div className="space-y-2">
             {/* <label className="block text-sm font-medium text-gray-700">
               {t('exchange.selectWallet')}
@@ -1114,7 +1114,7 @@ ${error instanceof Error ? error.message : '未知错误'}
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-6">
+          <div className="grid grid-cols-1 gap-4 sm:gap-6">
             <div className="space-y-2">
               <label className="block text-sm font-medium text-gray-700">
                 {t('exchange.from')}
@@ -1198,7 +1198,7 @@ ${error instanceof Error ? error.message : '未知错误'}
             </div>
             {/* 兑换信息 */}
             {exchangeInfo && toToken && (
-              <div className="bg-gray-50 p-4 rounded-md space-y-3">
+              <div className="bg-gray-50 p-3 sm:p-4 rounded-md space-y-2 sm:space-y-3">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">交易所:</span>
                   <span className="text-gray-900">{exchangeInfo.dexInfo.name}</span>

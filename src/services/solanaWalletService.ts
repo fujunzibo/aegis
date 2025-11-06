@@ -128,19 +128,23 @@ export const fetchSolanaWalletBalances = async () => {
       console.warn(`获取 SOL 价格失败:`, error);
     }
     
-    // 更新Redux中的SOL余额
-    store.dispatch(updateAsset({
-      symbol: 'SOL',
-      name: 'Solana',
-      balance: solBalance,
-      price: solPrice,
-      network: 'SOLANA',
-      contractAddress: 'native',
-      decimals: 9,
-      walletAddress: selectedWallet.address
-    }));
-
-    console.log('SOL余额:', solBalance);
+    // 更新Redux中的SOL余额（只更新余额大于0的资产）
+    const solBalanceNum = parseFloat(solBalance || '0');
+    if (solBalanceNum > 0) {
+      store.dispatch(updateAsset({
+        symbol: 'SOL',
+        name: 'Solana',
+        balance: solBalance,
+        price: solPrice,
+        network: 'SOLANA',
+        contractAddress: 'native',
+        decimals: 9,
+        walletAddress: selectedWallet.address
+      }));
+      console.log('SOL余额:', solBalance);
+    } else {
+      console.log(`⏭️ 跳过余额为0的SOL资产，余额: ${solBalance}`);
+    }
 
     // 获取Solana代币列表
     const solanaTokens = Object.values(TOKENS).filter(token => 
@@ -178,19 +182,23 @@ export const fetchSolanaWalletBalances = async () => {
           console.warn(`获取 ${symbol} 价格失败:`, error);
         }
         
-        // 更新Redux中的代币余额
-        store.dispatch(updateAsset({
-          symbol,
-          name: symbol, // 使用symbol作为名称，避免token.name可能不存在的问题
-          balance: tokenBalance,
-          price: tokenPrice,
-          network: 'SOLANA',
-          contractAddress: address,
-          decimals,
-          walletAddress: selectedWallet.address
-        }));
-        
-        console.log(`${symbol}余额:`, tokenBalance);
+        // 更新Redux中的代币余额（只更新余额大于0的资产）
+        const tokenBalanceNum = parseFloat(tokenBalance || '0');
+        if (tokenBalanceNum > 0) {
+          store.dispatch(updateAsset({
+            symbol,
+            name: symbol, // 使用symbol作为名称，避免token.name可能不存在的问题
+            balance: tokenBalance,
+            price: tokenPrice,
+            network: 'SOLANA',
+            contractAddress: address,
+            decimals,
+            walletAddress: selectedWallet.address
+          }));
+          console.log(`${symbol}余额:`, tokenBalance);
+        } else {
+          console.log(`⏭️ 跳过余额为0的SPL代币: ${symbol}, 余额: ${tokenBalance}`);
+        }
       }
     }
 
