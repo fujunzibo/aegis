@@ -266,34 +266,59 @@ const LoginPage: React.FC = () => {
   const handleMnemonicConfirm = async () => {
     try {
       setIsLoading(true);
+      console.log('✅ [登录页面] 用户确认已保存助记词，开始自动登录...');
       
-      // 使用助记词恢复钱包
-      const { recoverWallets } = await import('../api/auth');
-      const recoverResult = await recoverWallets(formData.username, generatedMnemonic);
+      // 注册时钱包已经生成并保存，直接登录即可
+      // 不需要再次恢复钱包，因为注册时已经生成了
+      console.log('🔐 [登录页面] 尝试登录用户:', formData.username);
+      const success = await login(formData.username, formData.password);
       
-      if (recoverResult.success) {
-        console.log('Wallets recovered successfully:', recoverResult.walletCount);
-        
-        // 登录用户
-        await login(formData.username, formData.password);
+      if (success) {
+        console.log('✅ [登录页面] 登录成功，设置用户状态...');
         dispatch(setUser({ username: formData.username }));
         
-        // 设置恢复的钱包
-        if (recoverResult.wallets) {
-          dispatch(setWallets(recoverResult.wallets));
-        } else {
+        // 获取钱包列表
+        console.log('📂 [登录页面] 获取钱包列表...');
+        try {
           const wallets = await getWallets(formData.username);
+          console.log('✅ [登录页面] 钱包列表获取成功，数量:', wallets.length);
           dispatch(setWallets(wallets));
+          
+          // 恢复上次选择的钱包
+          const savedWallet = loadCurrentWallet(formData.username);
+          if (savedWallet) {
+            const walletExists = wallets.find(w => w.address === savedWallet.address);
+            if (walletExists) {
+              dispatch(setCurrentWallet(savedWallet));
+            }
+          }
+        } catch (walletError) {
+          console.error('❌ [登录页面] 获取钱包列表失败:', walletError);
+          // 即使获取钱包失败，也继续登录流程
         }
         
         setShowMnemonic(false);
+        console.log('✅ [登录页面] 导航到主应用...');
         navigate('/app');
       } else {
-        throw new Error('钱包恢复失败');
+        console.error('❌ [登录页面] 登录失败: success flag is false');
+        throw new Error('登录失败');
       }
-    } catch (error) {
-      console.error('Auto-login after mnemonic confirmation failed:', error);
-      dispatch(setError('登录失败，请重试'));
+    } catch (error: any) {
+      console.error('❌ [登录页面] 助记词确认后自动登录失败:', error);
+      let errorMessage = '登录失败，请重试';
+      
+      if (error instanceof Error) {
+        if (error.message.includes('Invalid credentials')) {
+          errorMessage = '用户名或密码不正确';
+        } else if (error.message.includes('无法连接到服务器')) {
+          errorMessage = '无法连接到服务器，请检查网络连接';
+        } else {
+          errorMessage = error.message || '登录失败，请重试';
+        }
+      }
+      
+      dispatch(setError(errorMessage));
     } finally {
       setIsLoading(false);
     }

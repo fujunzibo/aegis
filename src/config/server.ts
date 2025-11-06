@@ -1,7 +1,14 @@
+import { Capacitor } from '@capacitor/core';
+
 // 服务器配置管理
 export const SERVER_CONFIG = {
   // 根据环境自动选择服务器地址（优先使用HTTPS）
   getApiBaseUrl: () => {
+    // 在移动端（Android/iOS）使用本地服务器
+    if (Capacitor.isNativePlatform()) {
+      return 'http://localhost:3003';
+    }
+    
     // 在生产环境中，优先使用HTTPS
     const protocol = window.location.protocol;
     const isHttps = protocol === 'https:' || window.location.hostname === 'localhost';

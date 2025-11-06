@@ -4,6 +4,7 @@ import { RootState } from '../../store';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { changePassword } from '../../api/auth';
+import { exportUsersJson } from '../../services/exportService';
 
 type Props = {
   isOpen: boolean;
@@ -18,6 +19,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   //const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
   const username = useSelector((state: RootState) => state.user.username);
 
@@ -55,6 +57,25 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
     }
   };
 
+  const handleExport = async () => {
+    setIsExporting(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      await exportUsersJson();
+      setSuccess('用户数据导出成功！');
+      setTimeout(() => {
+        setSuccess('');
+        setMode('menu');
+      }, 2000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '导出失败，请稍后重试');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const renderMenu = () => (
     <div>
       <DialogHeader>
@@ -76,6 +97,16 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
         >
           显示当前钱包私钥
         </Button>
+        <Button
+          onClick={handleExport}
+          className="w-full justify-start"
+          variant="outline"
+          disabled={isExporting}
+        >
+          {isExporting ? '导出中...' : '导出用户数据'}
+        </Button>
+        {error && <div className="text-red-500 text-sm">{error}</div>}
+        {success && <div className="text-green-500 text-sm">{success}</div>}
       </div>
     </div>
   );
