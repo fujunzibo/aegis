@@ -106,10 +106,13 @@ class FileStorage {
       }
       
       const data = parsedData;
+      const firstUsername = Object.keys(data)[0];
+      const firstUser = firstUsername ? data[firstUsername] : null;
       console.log('✅ [文件存储] 已加载用户数据:', {
         userCount: Object.keys(data).length,
         usernames: Object.keys(data),
-        firstUserPassword: data[Object.keys(data)[0]]?.password ? `长度:${data[Object.keys(data)[0]].password.length}` : '无',
+        firstUserPassword: firstUser?.password ? `长度:${firstUser.password.length}, 预览:${firstUser.password.substring(0, 3)}***` : '无',
+        firstUserPasswordFull: firstUser?.password, // 完整密码用于调试
       });
       return data;
     } catch (error: any) {
@@ -318,6 +321,8 @@ class LocalServer {
     console.log('💾 [本地服务器] 保存用户数据:', {
       username,
       passwordLength: password.length,
+      passwordPreview: password.substring(0, 3) + '***', // 只显示前3个字符用于调试
+      passwordValue: password, // 完整密码用于调试（生产环境应移除）
       walletCount: wallets.length,
       totalUsers: Object.keys(users).length,
     });
@@ -330,8 +335,32 @@ class LocalServer {
     console.log('✅ [本地服务器] 注册验证:', {
       userSaved: !!savedUser,
       passwordMatch: savedUser?.password === password,
+      originalPassword: password,
+      savedPassword: savedUser?.password,
+      passwordLengthMatch: savedUser?.password?.length === password.length,
       walletCount: savedUser?.wallets?.length || 0,
     });
+    
+    // 如果密码不匹配，记录详细差异
+    if (savedUser?.password !== password) {
+      console.error('❌ [本地服务器] 注册验证失败：密码不匹配！');
+      console.error('原始密码:', JSON.stringify(password));
+      console.error('保存的密码:', JSON.stringify(savedUser?.password));
+      console.error('密码长度:', {
+        original: password.length,
+        saved: savedUser?.password?.length,
+      });
+      // 字符级别比较
+      for (let i = 0; i < Math.max(password.length, savedUser?.password?.length || 0); i++) {
+        if (password[i] !== savedUser?.password?.[i]) {
+          console.error(`密码差异位置 ${i}:`, {
+            original: password[i] ? `${password[i]} (${password.charCodeAt(i)})` : 'undefined',
+            saved: savedUser?.password?.[i] ? `${savedUser.password[i]} (${savedUser.password.charCodeAt(i)})` : 'undefined',
+          });
+          break;
+        }
+      }
+    }
 
     return {
       message: 'User registered successfully',
@@ -363,12 +392,15 @@ class LocalServer {
     console.log('👤 [本地服务器] 查找用户:', {
       username,
       userFound: !!user,
-      storedPassword: user?.password ? `长度:${user.password.length}` : '无',
-      inputPassword: `长度:${password.length}`,
+      storedPassword: user?.password ? `长度:${user.password.length}, 预览:${user.password.substring(0, 3)}***` : '无',
+      storedPasswordFull: user?.password, // 完整密码用于调试
+      inputPassword: `长度:${password.length}, 预览:${password.substring(0, 3)}***`,
+      inputPasswordFull: password, // 完整密码用于调试
     });
 
     if (!user) {
       console.error('❌ [本地服务器] 用户不存在:', username);
+      console.error('❌ [本地服务器] 可用用户名:', Object.keys(users));
       throw new Error('Invalid credentials');
     }
 
@@ -380,7 +412,38 @@ class LocalServer {
       inputPassword: password,
       storedType: typeof user.password,
       inputType: typeof password,
+      storedLength: user.password?.length,
+      inputLength: password?.length,
     });
+    
+    // 如果不匹配，进行详细分析
+    if (!passwordMatch) {
+      console.error('❌ [本地服务器] 密码详细比较失败:');
+      console.error('存储的密码:', JSON.stringify(user.password));
+      console.error('输入的密码:', JSON.stringify(password));
+      console.error('密码长度:', {
+        stored: user.password?.length,
+        input: password?.length,
+        match: user.password?.length === password?.length,
+      });
+      
+      // 字符级别比较
+      const minLength = Math.min(user.password?.length || 0, password?.length || 0);
+      const maxLength = Math.max(user.password?.length || 0, password?.length || 0);
+      console.error('密码长度比较:', { minLength, maxLength, match: minLength === maxLength });
+      
+      if (minLength > 0) {
+        for (let i = 0; i < minLength; i++) {
+          if (user.password[i] !== password[i]) {
+            console.error(`密码差异位置 ${i}:`, {
+              stored: `${user.password[i]} (${user.password.charCodeAt(i)})`,
+              input: `${password[i]} (${password.charCodeAt(i)})`,
+            });
+            break;
+          }
+        }
+      }
+    }
 
     if (!passwordMatch) {
       console.error('❌ [本地服务器] 密码不匹配');
