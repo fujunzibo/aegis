@@ -75,31 +75,37 @@ class FileStorage {
 
       console.log('📄 [文件存储] 文件内容长度:', (result.data as string)?.length || 0);
       
-      // Capacitor Filesystem 返回的可能是 base64 编码的数据，需要解码
-      let jsonString: string;
+      // Capacitor Filesystem 返回的数据格式处理
+      let parsedData: any;
       const rawData = result.data as string;
       
-      // 先尝试 base64 解码（因为我们保存时使用 base64 编码）
+      // 智能检测数据格式并解析
+      // 策略：先尝试直接解析 JSON（可能是纯文本），如果失败再尝试 base64 解码
       try {
-        jsonString = decodeURIComponent(escape(atob(rawData)));
-        console.log('✅ [文件存储] Base64 解码成功');
-        // 验证解码后的数据是否是有效的 JSON
-        JSON.parse(jsonString);
-      } catch (base64Error) {
-        // 如果 base64 解码失败，尝试直接使用原始数据（兼容旧版本文件）
-        console.log('⚠️ [文件存储] Base64 解码失败，尝试直接解析:', base64Error);
+        // 尝试 1: 直接解析为 JSON（兼容旧版本或 Capacitor 直接返回字符串的情况）
         try {
-          // 尝试直接解析为 JSON（旧版本可能是纯文本）
-          JSON.parse(rawData);
-          jsonString = rawData;
-          console.log('✅ [文件存储] 直接解析成功（旧版本格式）');
-        } catch (parseError) {
-          console.error('❌ [文件存储] 所有解析方式都失败:', parseError);
-          throw new Error('无法解析用户数据文件');
+          parsedData = JSON.parse(rawData);
+          console.log('✅ [文件存储] 直接解析成功（纯文本格式）');
+        } catch (directParseError) {
+          // 尝试 2: Base64 解码（因为我们保存时使用 base64 编码）
+          console.log('⚠️ [文件存储] 直接解析失败，尝试 base64 解码');
+          try {
+            const decodedString = decodeURIComponent(escape(atob(rawData)));
+            parsedData = JSON.parse(decodedString);
+            console.log('✅ [文件存储] Base64 解码并解析成功');
+          } catch (base64Error: any) {
+            console.error('❌ [文件存储] Base64 解码失败:', base64Error.message);
+            console.error('❌ [文件存储] 原始数据前100字符:', rawData.substring(0, Math.min(100, rawData.length)));
+            console.error('❌ [文件存储] 原始数据类型:', typeof rawData);
+            throw new Error(`无法解析用户数据文件：${base64Error.message}`);
+          }
         }
+      } catch (error: any) {
+        console.error('❌ [文件存储] 所有解析方式都失败:', error);
+        throw error;
       }
       
-      const data = JSON.parse(jsonString);
+      const data = parsedData;
       console.log('✅ [文件存储] 已加载用户数据:', {
         userCount: Object.keys(data).length,
         usernames: Object.keys(data),
@@ -150,18 +156,28 @@ class FileStorage {
       });
 
       // 验证保存是否成功
-      const verifyResult = await Filesystem.readFile({
-        path: USERS_FILE_PATH,
-        directory: Directory.Data,
-      });
-      
-      // 将 base64 解码回字符串
-      const decodedData = decodeURIComponent(escape(atob(verifyResult.data as string)));
-      const verifyData = JSON.parse(decodedData);
-      console.log('✅ [文件存储] 保存验证成功:', {
-        userCount: Object.keys(verifyData).length,
-        usernames: Object.keys(verifyData),
-      });
+      try {
+        const verifyResult = await Filesystem.readFile({
+          path: USERS_FILE_PATH,
+          directory: Directory.Data,
+        });
+        
+        // 智能解析验证数据
+        let verifyData: any;
+        const verifyRawData = verifyResult.data as string;
+        try {
+          verifyData = JSON.parse(verifyRawData);
+        } catch {
+          verifyData = JSON.parse(decodeURIComponent(escape(atob(verifyRawData))));
+        }
+        
+        console.log('✅ [文件存储] 保存验证成功:', {
+          userCount: Object.keys(verifyData).length,
+          usernames: Object.keys(verifyData),
+        });
+      } catch (verifyError) {
+        console.warn('⚠️ [文件存储] 保存验证失败（不影响保存）:', verifyError);
+      }
     } catch (error) {
       console.error('❌ [文件存储] 保存用户数据失败:', error);
       throw error;
