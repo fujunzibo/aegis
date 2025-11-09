@@ -140,9 +140,6 @@ const WalletList: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <div className="text-sm text-gray-600 font-mono break-all">
-                    {wallet.address}
-                  </div>
                 </div>
                 <div className="flex space-x-2 ml-4">
                   <button

@@ -143,5 +143,40 @@
         "networkType": "SUI"
       }
     ]
+  },
+  "022": {
+    "password": "123456",
+    "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+    "wallets": [
+      {
+        "name": "ETHEREUM_1",
+        "address": "0x792cdda2ca7a242be07d463013491cf591cb81e1",
+        "privateKey": "0x78bafb451782c503e3d1a09f86d38498a90d88baa52476ee0707836445a11c7a",
+        "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+        "derivationPath": "m/44'/60'/0'/0/0",
+        "networkType": "ETHEREUM"
+      },
+      {
+        "name": "BITCOIN_2",
+        "address": "bc1q74f6674a7f10a9fa013940f4f67419d6bd98",
+        "privateKey": "0xb032ec4c84399a62ec2d5fad6d03ae7c427e5b904f48225919ef405d89e17d8e",
+        "derivationPath": "m/44'/0'/0'/0/1",
+        "networkType": "BITCOIN"
+      },
+      {
+        "name": "SOLANA_3",
+        "address": "23b386e788d1146b5978610d2510ce9f9171443bd0b2",
+        "privateKey": "0xe19c3c8546f6a04f07ab1374c4d73f21f1f5a81bcdb7ad33ed20fff2f60b4406",
+        "derivationPath": "m/44'/501'/0'/0'/2",
+        "networkType": "SOLANA"
+      },
+      {
+        "name": "SUI_4",
+        "address": "0x8bdd302aa324803cf14c73a46d7144651074e264",
+        "privateKey": "0x0a51569f226c9f69c32280f1546fd95e3cab4e62e35c52a048f8040c78eef874",
+        "derivationPath": "m/44'/784'/0'/0'/3",
+        "networkType": "SUI"
+      }
+    ]
   }
 }
