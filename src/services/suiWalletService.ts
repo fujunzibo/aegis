@@ -213,6 +213,7 @@ class SuiWalletService {
   async fetchWalletBalances(): Promise<void> {
     try {
       const selectedWallet = store.getState().user.selectedWallet;
+      const userState = store.getState().user;
 
       if (!selectedWallet) {
         console.error('未选择钱包');
@@ -221,8 +222,42 @@ class SuiWalletService {
 
       console.log('开始获取Sui网络资产余额');
 
+      // 获取正确的 SUI 地址
+      let suiAddress = selectedWallet.address;
+      
+      // 检查当前地址是否是有效的 Sui 地址
+      if (!this.isValidAddress(suiAddress)) {
+        console.log('当前地址不是有效的 Sui 地址，尝试从多链钱包中获取 SUI 地址...');
+        
+        // 尝试从多链钱包中获取 SUI 地址
+        try {
+          const { getAllWallets } = await import('./multiChainWalletService');
+          const username = userState.username;
+          
+          if (username) {
+            const allWallets = await getAllWallets(username);
+            // 查找包含 SUI 网络的钱包
+            for (const wallet of allWallets) {
+              if (wallet.networks.SUI && this.isValidAddress(wallet.networks.SUI.address)) {
+                suiAddress = wallet.networks.SUI.address;
+                console.log('✅ 找到有效的 SUI 地址:', suiAddress);
+                break;
+              }
+            }
+          }
+        } catch (error) {
+          console.warn('从多链钱包获取 SUI 地址失败:', error);
+        }
+        
+        // 如果仍然不是有效的 Sui 地址，跳过查询
+        if (!this.isValidAddress(suiAddress)) {
+          console.warn('未找到有效的 Sui 地址，跳过 SUI 余额查询。当前地址:', suiAddress);
+          return;
+        }
+      }
+
       // 获取SUI余额
-      const suiBalance = await this.getSuiBalance(selectedWallet.address);
+      const suiBalance = await this.getSuiBalance(suiAddress);
       
       // 获取SUI价格
       let suiPrice = '0';
@@ -272,7 +307,7 @@ class SuiWalletService {
           };
           
           const tokenBalance = await this.getTokenBalance(
-            selectedWallet.address,
+            suiAddress,
             address,
             decimals
           );
@@ -299,7 +334,7 @@ class SuiWalletService {
               network: 'SUI',
               contractAddress: address,
               decimals,
-              walletAddress: selectedWallet.address
+              walletAddress: suiAddress
             }));
             console.log(`${symbol}余额:`, tokenBalance);
           } else {
