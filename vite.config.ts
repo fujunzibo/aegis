@@ -71,11 +71,22 @@ export default defineConfig({
       process.exit(1);
     })(),
     proxy: {
-      '/api': {
+      '^/api/.*': { // 使用正则表达式匹配所有 /api 路径
         target: 'https://localhost:3003',
         changeOrigin: true,
         secure: false, // 允许自签名证书
-        rewrite: (path) => path, // 保持路径不变
+        ws: true, // 支持 WebSockets
+        configure: (proxy, _options) => {
+          proxy.on('error', (err, _req, _res) => {
+            console.log('❌ Proxy error:', err);
+          });
+          proxy.on('proxyReq', (proxyReq, req, _res) => {
+            console.log('🔄 [Vite Proxy]', req.method, req.url, '-> https://localhost:3003' + req.url);
+          });
+          proxy.on('proxyRes', (proxyRes, req, _res) => {
+            console.log('✅ [Vite Proxy]', proxyRes.statusCode, req.url);
+          });
+        },
       }
     },
     open: true,

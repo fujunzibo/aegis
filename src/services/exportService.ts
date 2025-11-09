@@ -46,8 +46,10 @@ export async function exportUsersJson(): Promise<void> {
       // Web: 从 API 读取（优先），降级到 localStorage
       console.log('🌐 尝试从 API 获取用户数据: /api/data/users.json');
       
+      let apiSuccess = false;
+      
       try {
-        const response = await fetch('/api/data/users.json', {
+        let response = await fetch('/api/data/users.json', {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
@@ -56,54 +58,107 @@ export async function exportUsersJson(): Promise<void> {
         
         console.log('📡 API 响应状态:', response.status, response.statusText);
         
-        if (response.ok) {
-          const data = await response.json();
-          // 验证数据是否有效
-          if (data && typeof data === 'object' && Object.keys(data).length > 0) {
-            fileContent = JSON.stringify(data);
-            console.log('✅ 从 API 成功获取用户数据，用户数量:', Object.keys(data).length);
-          } else {
-            throw new Error('API 返回的数据为空或无效');
-          }
-        } else {
-          const errorText = await response.text();
-          console.error('❌ API 请求失败:', response.status, errorText);
-          throw new Error(`API 请求失败 (${response.status}): ${errorText || response.statusText}`);
-        }
-      } catch (apiError: any) {
-        console.warn('⚠️ 从 API 获取数据失败，尝试从 localStorage 读取:', apiError);
+        // 先读取响应文本，检查是否是 HTML（代理可能未生效）
+        const responseText = await response.text();
+        const trimmedText = responseText.trim();
         
-        // 降级到 localStorage（向后兼容）
-        const usersData = localStorage.getItem('web3wallet_users');
-        if (usersData) {
+        // 检查是否是 HTML 响应（代理未生效的典型症状）
+        if (trimmedText.startsWith('<!DOCTYPE') || trimmedText.startsWith('<!doctype') || trimmedText.startsWith('<html')) {
+          console.warn('⚠️ 相对路径返回了 HTML，代理可能未生效，尝试直接访问后端服务器...');
+          
+          // 尝试直接访问后端服务器
           try {
-            // 验证 localStorage 中的数据是否有效
-            const parsedData = JSON.parse(usersData);
-            if (parsedData && typeof parsedData === 'object' && Object.keys(parsedData).length > 0) {
-              fileContent = usersData;
-              console.log('✅ 从 localStorage 读取用户数据，用户数量:', Object.keys(parsedData).length);
+            response = await fetch('https://localhost:3003/api/data/users.json', {
+              method: 'GET',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+            });
+            
+            if (response.ok) {
+              const directResponseText = await response.text();
+              const directTrimmedText = directResponseText.trim();
+              
+              // 再次检查是否是 HTML
+              if (directTrimmedText.startsWith('<!DOCTYPE') || directTrimmedText.startsWith('<!doctype') || directTrimmedText.startsWith('<html')) {
+                throw new Error('后端服务器也返回了 HTML，可能是路由配置问题');
+              }
+              
+              // 尝试解析 JSON
+              try {
+                const data = JSON.parse(directResponseText);
+                if (data && typeof data === 'object' && Object.keys(data).length > 0) {
+                  fileContent = JSON.stringify(data);
+                  console.log('✅ 从后端服务器直接获取用户数据成功，用户数量:', Object.keys(data).length);
+                  apiSuccess = true;
+                } else {
+                  throw new Error('后端服务器返回的数据为空或无效');
+                }
+              } catch (parseError) {
+                throw new Error(`后端服务器返回的数据不是有效的 JSON: ${parseError instanceof Error ? parseError.message : '未知错误'}`);
+              }
             } else {
-              throw new Error('localStorage 中的数据为空或无效');
+              throw new Error(`直接访问后端服务器失败 (${response.status}): ${response.statusText}`);
+            }
+          } catch (directError: any) {
+            console.error('❌ 直接访问后端服务器也失败:', directError);
+            throw new Error(`无法连接到后端服务器。请确保后端服务器正在运行在 https://localhost:3003\n错误: ${directError?.message || '未知错误'}`);
+          }
+        } else if (response.ok) {
+          // 响应是 JSON，尝试解析
+          try {
+            const data = JSON.parse(responseText);
+            if (data && typeof data === 'object' && Object.keys(data).length > 0) {
+              fileContent = JSON.stringify(data);
+              console.log('✅ 从 API 成功获取用户数据，用户数量:', Object.keys(data).length);
+              apiSuccess = true;
+            } else {
+              throw new Error('API 返回的数据为空或无效');
             }
           } catch (parseError) {
-            console.error('❌ localStorage 数据解析失败:', parseError);
-            throw new Error('localStorage 中的数据格式无效。请重新登录。');
+            throw new Error(`API 返回的数据不是有效的 JSON: ${parseError instanceof Error ? parseError.message : '未知错误'}`);
           }
         } else {
-          // 提供更详细的错误信息
-          const errorMessage = apiError?.message || '未知错误';
-          console.error('❌ 所有数据源都失败:', {
-            apiError: errorMessage,
-            hasLocalStorage: !!usersData,
-          });
-          throw new Error(
-            `未找到用户数据。\n` +
-            `API 错误: ${errorMessage}\n` +
-            `请确保：\n` +
-            `1. 您已登录\n` +
-            `2. 后端服务器正在运行\n` +
-            `3. 数据已保存`
-          );
+          throw new Error(`API 请求失败 (${response.status}): ${responseText.substring(0, 200) || response.statusText}`);
+        }
+      } catch (apiError: any) {
+        // 如果 API 调用成功，不需要降级
+        if (!apiSuccess) {
+          console.warn('⚠️ 从 API 获取数据失败，尝试从 localStorage 读取:', apiError);
+          
+          // 降级到 localStorage（向后兼容）
+          const usersData = localStorage.getItem('web3wallet_users');
+          if (usersData) {
+            try {
+              // 验证 localStorage 中的数据是否有效
+              const parsedData = JSON.parse(usersData);
+              if (parsedData && typeof parsedData === 'object' && Object.keys(parsedData).length > 0) {
+                fileContent = usersData;
+                console.log('✅ 从 localStorage 读取用户数据，用户数量:', Object.keys(parsedData).length);
+              } else {
+                throw new Error('localStorage 中的数据为空或无效');
+              }
+            } catch (parseError) {
+              console.error('❌ localStorage 数据解析失败:', parseError);
+              throw new Error('localStorage 中的数据格式无效。请重新登录。');
+            }
+          } else {
+            // 提供更详细的错误信息
+            const errorMessage = apiError?.message || '未知错误';
+            console.error('❌ 所有数据源都失败:', {
+              apiError: errorMessage,
+              hasLocalStorage: !!usersData,
+            });
+            throw new Error(
+              `未找到用户数据。\n` +
+              `API 错误: ${errorMessage}\n` +
+              `请确保：\n` +
+              `1. 您已登录\n` +
+              `2. 后端服务器正在运行 (https://localhost:3003)\n` +
+              `3. 数据已保存\n` +
+              `4. Vite 代理配置正确（检查 vite.config.ts）`
+            );
+          }
         }
       }
     }
