@@ -17,19 +17,95 @@ export async function exportUsersJson(): Promise<void> {
           path: 'data/users.json',
           directory: Directory.Data,
         });
-        fileContent = result.data as string;
-        console.log('✅ 从本地文件系统读取 users.json');
+        
+        const rawData = result.data as string;
+        
+        // 智能检测数据格式并解析（可能直接是 JSON 字符串，也可能是 base64 编码）
+        try {
+          // 尝试 1: 直接解析为 JSON（纯文本格式）
+          JSON.parse(rawData);
+          fileContent = rawData;
+          console.log('✅ 从本地文件系统读取 users.json（纯文本格式）');
+        } catch {
+          // 尝试 2: Base64 解码（因为保存时可能使用 base64 编码）
+          try {
+            const decodedString = decodeURIComponent(escape(atob(rawData)));
+            JSON.parse(decodedString); // 验证解码后的数据是有效的 JSON
+            fileContent = decodedString;
+            console.log('✅ 从本地文件系统读取 users.json（Base64 格式）');
+          } catch (base64Error) {
+            console.error('Base64 解码失败:', base64Error);
+            throw new Error('无法解析用户数据文件格式');
+          }
+        }
       } catch (error) {
         console.error('读取文件失败:', error);
         throw new Error('无法读取用户数据文件，请确保您已登录');
       }
     } else {
-      // Web: 从 localStorage 或 API 读取
-      const usersData = localStorage.getItem('web3wallet_users');
-      if (!usersData) {
-        throw new Error('未找到用户数据');
+      // Web: 从 API 读取（优先），降级到 localStorage
+      console.log('🌐 尝试从 API 获取用户数据: /api/data/users.json');
+      
+      try {
+        const response = await fetch('/api/data/users.json', {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+        
+        console.log('📡 API 响应状态:', response.status, response.statusText);
+        
+        if (response.ok) {
+          const data = await response.json();
+          // 验证数据是否有效
+          if (data && typeof data === 'object' && Object.keys(data).length > 0) {
+            fileContent = JSON.stringify(data);
+            console.log('✅ 从 API 成功获取用户数据，用户数量:', Object.keys(data).length);
+          } else {
+            throw new Error('API 返回的数据为空或无效');
+          }
+        } else {
+          const errorText = await response.text();
+          console.error('❌ API 请求失败:', response.status, errorText);
+          throw new Error(`API 请求失败 (${response.status}): ${errorText || response.statusText}`);
+        }
+      } catch (apiError: any) {
+        console.warn('⚠️ 从 API 获取数据失败，尝试从 localStorage 读取:', apiError);
+        
+        // 降级到 localStorage（向后兼容）
+        const usersData = localStorage.getItem('web3wallet_users');
+        if (usersData) {
+          try {
+            // 验证 localStorage 中的数据是否有效
+            const parsedData = JSON.parse(usersData);
+            if (parsedData && typeof parsedData === 'object' && Object.keys(parsedData).length > 0) {
+              fileContent = usersData;
+              console.log('✅ 从 localStorage 读取用户数据，用户数量:', Object.keys(parsedData).length);
+            } else {
+              throw new Error('localStorage 中的数据为空或无效');
+            }
+          } catch (parseError) {
+            console.error('❌ localStorage 数据解析失败:', parseError);
+            throw new Error('localStorage 中的数据格式无效。请重新登录。');
+          }
+        } else {
+          // 提供更详细的错误信息
+          const errorMessage = apiError?.message || '未知错误';
+          console.error('❌ 所有数据源都失败:', {
+            apiError: errorMessage,
+            hasLocalStorage: !!usersData,
+          });
+          throw new Error(
+            `未找到用户数据。\n` +
+            `API 错误: ${errorMessage}\n` +
+            `请确保：\n` +
+            `1. 您已登录\n` +
+            `2. 后端服务器正在运行\n` +
+            `3. 数据已保存`
+          );
+        }
       }
-      fileContent = usersData;
     }
 
     // 格式化 JSON（美化输出）

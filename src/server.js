@@ -315,6 +315,30 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// 读取 users.json 文件（Web 平台使用）
+app.get('/api/data/users.json', (req, res) => {
+  try {
+    const users = readUsers();
+    res.setHeader('Content-Type', 'application/json');
+    res.json(users);
+  } catch (error) {
+    console.error('Error reading users.json:', error);
+    res.status(500).json({ error: 'Failed to read users.json' });
+  }
+});
+
+// 写入 users.json 文件（Web 平台使用）
+app.put('/api/data/users.json', (req, res) => {
+  try {
+    const users = req.body;
+    writeUsers(users);
+    res.json({ message: 'Users data saved successfully' });
+  } catch (error) {
+    console.error('Error writing users.json:', error);
+    res.status(500).json({ error: 'Failed to write users.json' });
+  }
+});
+
 // 更新连接状态
 app.post('/api/connections/:appId/update', (req, res) => {
   try {

@@ -70,6 +70,14 @@ export default defineConfig({
       console.error('⚠️  系统要求使用HTTPS，无法启动HTTP服务器！\n');
       process.exit(1);
     })(),
+    proxy: {
+      '/api': {
+        target: 'https://localhost:3003',
+        changeOrigin: true,
+        secure: false, // 允许自签名证书
+        rewrite: (path) => path, // 保持路径不变
+      }
+    },
     open: true,
     host: 'localhost'
   }
