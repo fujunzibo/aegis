@@ -1,8 +1,9 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
+import store from '../store';
 
 /**
- * 导出用户数据 (users.json)
+ * 导出当前用户数据（只导出当前登录用户的数据）
  * 支持 Android、iOS 和 Web 平台
  */
 export async function exportUsersJson(): Promise<void> {
@@ -163,8 +164,32 @@ export async function exportUsersJson(): Promise<void> {
       }
     }
 
+    // 解析所有用户数据
+    const allUsersData = JSON.parse(fileContent);
+    
+    // 获取当前登录用户名
+    const currentUsername = store.getState().user.username;
+    
+    if (!currentUsername) {
+      throw new Error('未找到当前登录用户，请先登录');
+    }
+    
+    // 检查当前用户数据是否存在
+    if (!allUsersData[currentUsername]) {
+      throw new Error(`未找到用户 "${currentUsername}" 的数据`);
+    }
+    
+    // 只提取当前用户的数据
+    const currentUserData = {
+      [currentUsername]: allUsersData[currentUsername]
+    };
+    
     // 格式化 JSON（美化输出）
-    const formattedContent = JSON.stringify(JSON.parse(fileContent), null, 2);
+    const formattedContent = JSON.stringify(currentUserData, null, 2);
+    
+    // 生成文件名（包含用户名和时间戳）
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').split('T')[0];
+    const fileName = `${currentUsername}_user_data_${timestamp}.json`;
 
     // 根据平台选择导出方式
     if (Capacitor.isNativePlatform()) {
@@ -172,7 +197,7 @@ export async function exportUsersJson(): Promise<void> {
       await exportViaShare(formattedContent);
     } else {
       // Web: 下载文件
-      downloadFile(formattedContent, 'users.json', 'application/json');
+      downloadFile(formattedContent, fileName, 'application/json');
     }
   } catch (error) {
     console.error('导出失败:', error);
