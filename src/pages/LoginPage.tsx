@@ -7,6 +7,7 @@ import { setUser, setError, setWallets } from '../store/slices/userSlice';
 import { setCurrentWallet } from '../store/slices/walletSlice';
 import { loadCurrentWallet } from '../utils/storage';
 import { SERVER_CONFIG } from '../config/server';
+import LanguageSwitcher from '../components/common/LanguageSwitcher';
 import store from '../store';
 
 const LoginPage: React.FC = () => {
@@ -325,7 +326,12 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-900 flex items-center justify-center py-4 px-4 sm:px-6 lg:px-8 overflow-y-auto">
+    <div className="min-h-screen bg-gray-900 flex items-center justify-center py-4 px-4 sm:px-6 lg:px-8 overflow-y-auto relative">
+      {/* 语言切换器 - 右上角 */}
+      <div className="absolute top-4 right-4 z-10">
+        <LanguageSwitcher />
+      </div>
+      
       <div 
         ref={containerRef}
         className={`max-w-md w-full space-y-6 transition-all duration-300 ${

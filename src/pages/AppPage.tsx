@@ -17,6 +17,7 @@ import MarketList from '../components/Market/MarketList';
 import FiatExchange from '../components/Fiat/FiatExchange';
 import WalletAuthModal from '../components/Wallet/WalletAuthModal';
 import UserOptionsDialog from '../components/Auth/UserOptionsDialog';
+import LanguageSwitcher from '../components/common/LanguageSwitcher';
 import { RootState } from '../store';
 
 const AppPage: React.FC = () => {
@@ -142,6 +143,7 @@ const AppPage: React.FC = () => {
             {/* 桌面端右侧按钮 */}
             <div className="hidden sm:ml-6 sm:flex sm:items-center space-x-4">
               <div className="flex items-center space-x-4">
+                <LanguageSwitcher />
                 <button
                   onClick={() => navigate('/multichain')}
                   className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 text-sm"
@@ -208,6 +210,9 @@ const AppPage: React.FC = () => {
               
               {/* 功能按钮 */}
               <div className="pt-4 pb-3 border-t border-gray-200 space-y-2 px-4">
+                <div className="px-2">
+                  <LanguageSwitcher />
+                </div>
                 <button
                   onClick={() => {
                     navigate('/multichain');

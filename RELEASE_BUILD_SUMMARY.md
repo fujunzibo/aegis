@@ -139,3 +139,4 @@ adb shell pm list packages | findstr aegisW
 5. 导出 IPA 并上传到 App Store Connect
 
 
+
