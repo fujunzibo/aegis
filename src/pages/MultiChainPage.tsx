@@ -37,7 +37,7 @@ const MultiChainPage: React.FC = () => {
 
   const loadWallets = async () => {
     if (!user.username) {
-      setError('请先登录');
+      setError(t('errors.pleaseLoginFirst') || 'Please login first');
       return;
     }
     
@@ -56,7 +56,7 @@ const MultiChainPage: React.FC = () => {
       
     } catch (error) {
       console.error('加载钱包失败:', error);
-      setError('加载钱包失败');
+      setError(t('errors.loadWalletsFailed') || 'Failed to load wallets');
     } finally {
       setLoading(false);
     }
@@ -64,12 +64,12 @@ const MultiChainPage: React.FC = () => {
 
   const handleCreateWallet = async () => {
     if (!walletName.trim()) {
-      setError('请输入钱包名称');
+      setError(t('wallet.nameAndNetworksRequired') || 'Please enter wallet name');
       return;
     }
 
     if (selectedNetworks.length === 0) {
-      setError('请至少选择一个网络');
+      setError(t('wallet.nameAndNetworksRequired') || 'Please select at least one network');
       return;
     }
 
@@ -93,7 +93,7 @@ const MultiChainPage: React.FC = () => {
       
     } catch (error) {
       console.error('创建钱包失败:', error);
-      setError('创建钱包失败');
+      setError(t('wallet.createFailed') || 'Failed to create wallet');
     } finally {
       setLoading(false);
     }
@@ -101,12 +101,12 @@ const MultiChainPage: React.FC = () => {
 
   const handleImportWallet = async () => {
     if (!importPrivateKey.trim()) {
-      setError('请输入私钥');
+      setError(t('wallet.nameAndPrivateKeyRequired') || 'Please enter private key');
       return;
     }
 
     if (!importNetwork) {
-      setError('请选择网络');
+      setError(t('common.selectNetwork') || 'Please select network');
       return;
     }
 
@@ -131,7 +131,7 @@ const MultiChainPage: React.FC = () => {
       
     } catch (error) {
       console.error('导入钱包失败:', error);
-      setError('导入钱包失败');
+      setError(t('wallet.importFailed') || 'Failed to import wallet');
     } finally {
       setLoading(false);
     }
@@ -139,14 +139,14 @@ const MultiChainPage: React.FC = () => {
 
   const handleImportFromMnemonic = async () => {
     if (!importMnemonic.trim()) {
-      setError('请输入助记词');
+      setError(t('errors.pleaseEnterMnemonic') || 'Please enter mnemonic');
       return;
     }
 
     // 验证助记词格式（12个单词）
     const words = importMnemonic.trim().split(' ');
     if (words.length !== 12) {
-      setError('助记词必须是12个单词');
+      setError(t('errors.mnemonicMustBe12Words') || 'Mnemonic must be 12 words');
       return;
     }
 
@@ -170,7 +170,7 @@ const MultiChainPage: React.FC = () => {
       
     } catch (error) {
       console.error('从助记词导入钱包失败:', error);
-      setError('从助记词导入钱包失败');
+      setError(t('errors.importMnemonicFailed') || 'Failed to import wallet from mnemonic');
     } finally {
       setLoading(false);
     }
@@ -189,26 +189,33 @@ const MultiChainPage: React.FC = () => {
   };
 
   const getNetworkDisplayName = (networkId: string): string => {
-    const networkNames: { [key: string]: string } = {
-      'ETHEREUM': '以太坊',
-      'POLYGON': 'Polygon',
-      'ARBITRUM': 'Arbitrum',
-      'OPTIMISM': 'Optimism',
-      'BASE': 'Base',
-      'BNB': 'BNB Chain',
-      'AVALANCHE': 'Avalanche',
-      'CELO': 'Celo',
-      'ZKSYNC': 'zkSync Era',
-      'WORLD': 'World Chain',
-      'ZORA': 'Zora',
-      'BLAST': 'Blast',
-      'MANTA': 'Manta',
-      'ALIENX': 'AlienX',
-      'BITCOIN': 'Bitcoin',
-      'SOLANA': 'Solana',
-      'SUI': 'Sui'
+    const networkKey = networkId.toLowerCase();
+    const translatedName = t(`networks.${networkKey}`);
+    // 如果翻译存在且不是键本身，返回翻译
+    if (translatedName && translatedName !== `networks.${networkKey}`) {
+      return translatedName;
+    }
+    // 否则返回默认名称
+    const defaultNames: { [key: string]: string } = {
+      'ethereum': 'Ethereum',
+      'polygon': 'Polygon',
+      'arbitrum': 'Arbitrum',
+      'optimism': 'Optimism',
+      'base': 'Base',
+      'bsc': 'BNB Chain',
+      'avalanche': 'Avalanche',
+      'celo': 'Celo',
+      'zksync': 'zkSync Era',
+      'world': 'World Chain',
+      'zora': 'Zora',
+      'blast': 'Blast',
+      'manta': 'Manta',
+      'alienx': 'AlienX',
+      'bitcoin': 'Bitcoin',
+      'solana': 'Solana',
+      'sui': 'Sui'
     };
-    return networkNames[networkId] || networkId;
+    return defaultNames[networkKey.toLowerCase()] || networkId;
   };
 
   return (
@@ -225,9 +232,9 @@ const MultiChainPage: React.FC = () => {
                 <svg className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                 </svg>
-                返回
+                {t('common.back')}
               </button>
-              <h1 className="text-xl font-bold text-gray-900">多链钱包管理器</h1>
+              <h1 className="text-xl font-bold text-gray-900">{t('common.multiChainWalletManager')}</h1>
             </div>
           </div>
         </div>
@@ -243,7 +250,7 @@ const MultiChainPage: React.FC = () => {
                 {t('wallet.multiChainManager')}
               </h2>
               <p className="text-gray-600">
-                管理您的多链钱包，支持以太坊、比特币、Solana、Sui等多个区块链网络
+                {t('common.manageMultiChainWallets')}
               </p>
             </div>
 
@@ -265,7 +272,7 @@ const MultiChainPage: React.FC = () => {
                 onClick={() => setShowMnemonicImportForm(true)}
                 className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors"
               >
-                导入助记词钱包
+                {t('common.importMnemonicWallet')}
               </button>
             </div>
 
@@ -278,24 +285,24 @@ const MultiChainPage: React.FC = () => {
             {/* 创建钱包表单 */}
             {showCreateForm && (
               <div className="bg-gray-50 p-4 rounded-lg mb-6">
-                <h3 className="text-lg font-semibold mb-4">创建多链钱包</h3>
+                <h3 className="text-lg font-semibold mb-4">{t('common.createMultiChainWallet')}</h3>
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      钱包名称
+                      {t('wallet.name')}
                     </label>
                     <input
                       type="text"
                       value={walletName}
                       onChange={(e) => setWalletName(e.target.value)}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      placeholder="输入钱包名称"
+                      placeholder={t('common.enterWalletName')}
                     />
                   </div>
                   
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      选择网络
+                      {t('common.selectNetworks')}
                     </label>
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
                       {supportedNetworks.map(network => (
@@ -324,13 +331,13 @@ const MultiChainPage: React.FC = () => {
                       disabled={loading}
                       className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 disabled:opacity-50"
                     >
-                      {loading ? '创建中...' : '创建钱包'}
+                      {loading ? t('common.creating') : t('wallet.createWallet')}
                     </button>
                     <button
                       onClick={() => setShowCreateForm(false)}
                       className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600"
                     >
-                      取消
+                      {t('common.cancel')}
                     </button>
                   </div>
                 </div>
@@ -340,24 +347,24 @@ const MultiChainPage: React.FC = () => {
             {/* 导入钱包表单 */}
             {showImportForm && (
               <div className="bg-gray-50 p-4 rounded-lg mb-6">
-                <h3 className="text-lg font-semibold mb-4">导入钱包</h3>
+                <h3 className="text-lg font-semibold mb-4">{t('wallet.importWallet')}</h3>
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      私钥
+                      {t('wallet.privateKey')}
                     </label>
                     <input
                       type="password"
                       value={importPrivateKey}
                       onChange={(e) => setImportPrivateKey(e.target.value)}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      placeholder="输入私钥"
+                      placeholder={t('wallet.enterPrivateKey')}
                     />
                   </div>
                   
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      网络
+                      {t('common.selectNetwork')}
                     </label>
                     <select
                       value={importNetwork}
@@ -378,13 +385,13 @@ const MultiChainPage: React.FC = () => {
                       disabled={loading}
                       className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50"
                     >
-                      {loading ? '导入中...' : '导入钱包'}
+                      {loading ? t('common.importing') : t('wallet.importWallet')}
                     </button>
                     <button
                       onClick={() => setShowImportForm(false)}
                       className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600"
                     >
-                      取消
+                      {t('common.cancel')}
                     </button>
                   </div>
                 </div>
@@ -394,34 +401,34 @@ const MultiChainPage: React.FC = () => {
             {/* 助记词导入表单 */}
             {showMnemonicImportForm && (
               <div className="bg-gray-50 p-4 rounded-lg mb-6">
-                <h3 className="text-lg font-semibold mb-4">从助记词导入钱包</h3>
+                <h3 className="text-lg font-semibold mb-4">{t('common.importMnemonicWalletTitle')}</h3>
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      钱包名称
+                      {t('wallet.name')}
                     </label>
                     <input
                       type="text"
                       value={walletName}
                       onChange={(e) => setWalletName(e.target.value)}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                      placeholder="输入钱包名称（可选）"
+                      placeholder={t('common.enterWalletNameOptional')}
                     />
                   </div>
                   
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      助记词
+                      {t('common.mnemonic')}
                     </label>
                     <textarea
                       value={importMnemonic}
                       onChange={(e) => setImportMnemonic(e.target.value)}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                      placeholder="输入12个单词的助记词，用空格分隔"
+                      placeholder={t('common.enterMnemonic')}
                       rows={3}
                     />
                     <p className="text-sm text-gray-500 mt-1">
-                      将自动创建ETH、BTC、Solana、Sui四种类型的钱包
+                      {t('common.autoCreateWallets')}
                     </p>
                   </div>
                   
@@ -431,13 +438,13 @@ const MultiChainPage: React.FC = () => {
                       disabled={loading}
                       className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 disabled:opacity-50"
                     >
-                      {loading ? '导入中...' : '导入助记词钱包'}
+                      {loading ? t('common.importing') : t('common.importMnemonicWallet')}
                     </button>
                     <button
                       onClick={() => setShowMnemonicImportForm(false)}
                       className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600"
                     >
-                      取消
+                      {t('common.cancel')}
                     </button>
                   </div>
                 </div>
@@ -446,14 +453,14 @@ const MultiChainPage: React.FC = () => {
 
             {/* 钱包列表 */}
             <div>
-              <h3 className="text-lg font-semibold mb-4">我的钱包</h3>
+              <h3 className="text-lg font-semibold mb-4">{t('common.myWallets')}</h3>
               {loading ? (
                 <div className="flex justify-center items-center py-8">
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
                 </div>
               ) : wallets.length === 0 ? (
                 <div className="text-center py-8 text-gray-500">
-                  暂无钱包，请创建或导入钱包
+                  {t('common.noWalletsCreateImport')}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -465,7 +472,7 @@ const MultiChainPage: React.FC = () => {
                           onClick={() => handleSelectWallet(wallet)}
                           className="px-3 py-1 bg-blue-500 text-white text-sm rounded hover:bg-blue-600"
                         >
-                          选择
+                          {t('common.select')}
                         </button>
                       </div>
                       <div className="space-y-1">
@@ -477,7 +484,7 @@ const MultiChainPage: React.FC = () => {
                         ))}
                       </div>
                       <div className="text-xs text-gray-400 mt-2">
-                        创建时间: {new Date(wallet.createdAt).toLocaleDateString()}
+                        {t('common.createTime')}: {new Date(wallet.createdAt).toLocaleDateString()}
                       </div>
                     </div>
                   ))}

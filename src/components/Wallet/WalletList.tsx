@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { RootState } from '../../store';
 import { getWallets } from '../../api/auth';
 import { saveCurrentWallet } from '../../utils/storage';
@@ -22,6 +23,7 @@ interface Wallet {
 // }
 
 const WalletList: React.FC = () => {
+  const { t } = useTranslation();
   const { user } = useSelector((state: RootState) => state);
   const selectedWallet = user.selectedWallet;
   const dispatch = useDispatch();
@@ -50,7 +52,7 @@ const WalletList: React.FC = () => {
       }
     } catch (error) {
       console.error('加载钱包失败:', error);
-      setError('加载钱包失败');
+      setError(t('errors.loadWalletsFailed') || 'Failed to load wallets');
     } finally {
       setIsLoading(false);
     }
@@ -83,7 +85,7 @@ const WalletList: React.FC = () => {
       <div className="flex justify-center items-center h-64">
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
-          <p className="mt-2 text-gray-600">加载钱包中...</p>
+          <p className="mt-2 text-gray-600">{t('common.loadingWallets')}</p>
         </div>
       </div>
     );
@@ -97,7 +99,7 @@ const WalletList: React.FC = () => {
           onClick={loadWallets}
           className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
         >
-          重试
+          {t('common.retry')}
         </button>
       </div>
     );
@@ -106,7 +108,7 @@ const WalletList: React.FC = () => {
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <h2 className="text-xl font-semibold text-gray-800">我的钱包</h2>
+        <h2 className="text-xl font-semibold text-gray-800">{t('common.myWallets')}</h2>
         {/* <div className="text-sm text-gray-500">
           钱包信息从 users.json 文件加载
         </div> */}
@@ -114,8 +116,8 @@ const WalletList: React.FC = () => {
 
       {wallets.length === 0 ? (
         <div className="text-center py-8 text-gray-500">
-          <p>暂无钱包</p>
-          <p className="text-sm mt-2">钱包信息将从 users.json 文件中加载</p>
+          <p>{t('common.noWallets')}</p>
+          <p className="text-sm mt-2">{t('common.walletsWillLoad')}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -136,7 +138,7 @@ const WalletList: React.FC = () => {
                     </h3>
                     {selectedWallet?.address === wallet.address && (
                       <span className="px-2 py-1 text-xs bg-blue-100 text-blue-800 rounded">
-                        已选择
+                        {t('common.selected')}
                       </span>
                     )}
                   </div>
@@ -151,19 +153,19 @@ const WalletList: React.FC = () => {
                     }`}
                     disabled={selectedWallet?.address === wallet.address}
                   >
-                    {selectedWallet?.address === wallet.address ? '已选择' : '选择'}
+                    {selectedWallet?.address === wallet.address ? t('common.selected') : t('common.select')}
                   </button>
                   <button
                     onClick={() => copyAddress(wallet.address)}
                     className="px-3 py-1 text-sm bg-gray-500 text-white rounded hover:bg-gray-600"
                   >
-                    复制地址
+                    {t('common.copyAddress')}
                   </button>
                   <button
                     onClick={() => sendAssets(wallet)}
                     className="px-3 py-1 text-sm bg-green-500 text-white rounded hover:bg-green-600"
                   >
-                    发送资产
+                    {t('common.sendAsset')}
                   </button>
                 </div>
               </div>

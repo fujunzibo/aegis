@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { RootState } from '../../store';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
@@ -12,6 +13,7 @@ type Props = {
 };
 
 function UserOptionsDialog({ isOpen, onClose }: Props) {
+  const { t } = useTranslation();
   const [mode, setMode] = useState('menu');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -33,7 +35,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
   const handlePasswordChange = async () => {
     if (!username) return;
     if (newPassword !== confirmPassword) {
-      setError('新密码与确认密码不匹配');
+      setError(t('userOptions.passwordMismatch') || 'New password and confirm password do not match');
       return;
     }
     setError('');
@@ -42,7 +44,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
 
     try {
       await changePassword(username, currentPassword, newPassword);
-      setSuccess('密码修改成功');
+      setSuccess(t('userOptions.passwordChangeSuccess') || 'Password changed successfully');
       setNewPassword('');
       setConfirmPassword('');
       setCurrentPassword('');
@@ -51,7 +53,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
         setSuccess('');
       }, 2000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '修改密码失败');
+      setError(err instanceof Error ? err.message : (t('userOptions.passwordChangeFailed') || 'Failed to change password'));
     } finally {
       setIsLoading(false);
     }
@@ -64,13 +66,13 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
 
     try {
       await exportUsersJson();
-      setSuccess('用户数据导出成功！');
+      setSuccess(t('userOptions.exportSuccess') || 'User data exported successfully!');
       setTimeout(() => {
         setSuccess('');
         setMode('menu');
       }, 2000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '导出失败，请稍后重试');
+      setError(err instanceof Error ? err.message : (t('userOptions.exportFailed') || 'Export failed, please try again later'));
     } finally {
       setIsExporting(false);
     }
@@ -79,7 +81,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
   const renderMenu = () => (
     <div>
       <DialogHeader>
-        <DialogTitle>用户选项</DialogTitle>
+        <DialogTitle>{t('userOptions.title') || 'User Options'}</DialogTitle>
       </DialogHeader>
       <div className="space-y-4 p-4">
         <Button
@@ -87,7 +89,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
           className="w-full justify-start"
           variant="outline"
         >
-          修改密码
+          {t('userOptions.changePassword') || 'Change Password'}
         </Button>
         <Button
           onClick={() => setMode('privateKey')}
@@ -95,7 +97,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
           variant="outline"
           disabled={!selectedWallet}
         >
-          显示当前钱包私钥
+          {t('userOptions.showPrivateKey') || 'Show Current Wallet Private Key'}
         </Button>
         <Button
           onClick={handleExport}
@@ -103,7 +105,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
           variant="outline"
           disabled={isExporting}
         >
-          {isExporting ? '导出中...' : '导出用户数据'}
+          {isExporting ? (t('userOptions.exporting') || 'Exporting...') : (t('userOptions.exportUserData') || 'Export User Data')}
         </Button>
         {error && <div className="text-red-500 text-sm">{error}</div>}
         {success && <div className="text-green-500 text-sm">{success}</div>}
@@ -114,43 +116,43 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
   const renderPasswordChange = () => (
     <div>
       <DialogHeader>
-        <DialogTitle>修改密码</DialogTitle>
+        <DialogTitle>{t('userOptions.changePassword') || 'Change Password'}</DialogTitle>
       </DialogHeader>
       <div className="space-y-4 p-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            当前密码
+            {t('userOptions.currentPassword') || 'Current Password'}
           </label>
           <input
             type="password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md"
-            placeholder="输入当前密码"
+            placeholder={t('userOptions.enterCurrentPassword') || 'Enter current password'}
           />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            新密码
+            {t('userOptions.newPassword') || 'New Password'}
           </label>
           <input
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md"
-            placeholder="输入新密码"
+            placeholder={t('userOptions.enterNewPassword') || 'Enter new password'}
           />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            确认新密码
+            {t('userOptions.confirmNewPassword') || 'Confirm New Password'}
           </label>
           <input
             type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md"
-            placeholder="再次输入新密码"
+            placeholder={t('userOptions.enterNewPasswordAgain') || 'Enter new password again'}
           />
         </div>
         {error && <div className="text-red-500 text-sm">{error}</div>}
@@ -168,14 +170,14 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
             variant="outline"
             className="flex-1"
           >
-            返回
+            {t('common.back') || 'Back'}
           </Button>
           <Button
             onClick={handlePasswordChange}
             className="flex-1"
             disabled={isLoading || !currentPassword || !newPassword || !confirmPassword}
           >
-            {isLoading ? '提交中...' : '确认修改'}
+            {isLoading ? (t('userOptions.submitting') || 'Submitting...') : (t('userOptions.confirmChange') || 'Confirm Change')}
           </Button>
         </div>
       </div>
@@ -185,20 +187,20 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
   const renderPrivateKey = () => (
     <div>
       <DialogHeader>
-        <DialogTitle>钱包私钥</DialogTitle>
+        <DialogTitle>{t('userOptions.walletPrivateKey') || 'Wallet Private Key'}</DialogTitle>
       </DialogHeader>
       <div className="space-y-4 p-4">
         {mode === 'privateKey' ? (
           <>
             <div className="text-sm text-red-500 mb-4">
-              警告：请勿将私钥分享给任何人，私钥代表着对钱包的完全控制权。
+              {t('userOptions.privateKeyWarning') || 'Warning: Do not share your private key with anyone. The private key represents full control over the wallet.'}
             </div>
             <Button
               onClick={() => setMode('privateKeyDisplay')}
               className="w-full"
               variant="outline"
             >
-              显示私钥
+              {t('userOptions.showPrivateKey') || 'Show Private Key'}
             </Button>
           </>
         ) : (
@@ -207,7 +209,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
               {selectedWallet?.privateKey}
             </div>
             <div className="text-sm text-red-500">
-              警告：请勿将私钥分享给任何人，私钥代表着对钱包的完全控制权。
+              {t('userOptions.privateKeyWarning') || 'Warning: Do not share your private key with anyone. The private key represents full control over the wallet.'}
             </div>
           </>
         )}

@@ -351,7 +351,7 @@ const LoginPage: React.FC = () => {
           <div className="text-center mb-8">
             <h1 className="text-3xl font-bold text-white mb-2">Aegis</h1>
             <p className="text-gray-300">
-              {authMode === 'login' ? '登录您的账户' : '创建新账户'}
+              {authMode === 'login' ? t('common.loginYourAccount') : t('common.createNewAccount')}
             </p>
           </div>
 
@@ -401,7 +401,7 @@ const LoginPage: React.FC = () => {
                 value={formData.username}
                 onChange={handleChange}
                 className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder={authMode === 'login' ? '请输入用户名' : '请输入新用户名'}
+                placeholder={authMode === 'login' ? t('common.enterUsername') : t('common.enterNewUsername')}
                 style={{ fontSize: '16px' }} // 防止iOS缩放
               />
             </div>
@@ -419,7 +419,7 @@ const LoginPage: React.FC = () => {
                 value={formData.password}
                 onChange={handleChange}
                 className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder={authMode === 'login' ? '请输入密码' : '请设置密码'}
+                placeholder={authMode === 'login' ? t('common.enterPassword') : t('common.setPassword')}
                 style={{ fontSize: '16px' }} // 防止iOS缩放
               />
             </div>
@@ -427,7 +427,7 @@ const LoginPage: React.FC = () => {
             {authMode === 'register' && (
               <div>
                 <label htmlFor="confirmPassword" className="block text-sm font-medium text-white mb-2">
-                  确认密码
+                  {t('common.confirmPassword')}
                 </label>
                 <input
                   id="confirmPassword"
@@ -438,7 +438,7 @@ const LoginPage: React.FC = () => {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="请再次输入密码"
+                  placeholder={t('common.enterPasswordAgain')}
                   style={{ fontSize: '16px' }} // 防止iOS缩放
                 />
               </div>
@@ -452,7 +452,7 @@ const LoginPage: React.FC = () => {
               {isLoading ? (
                 <div className="flex items-center justify-center">
                   <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                  处理中...
+                  {t('common.processing')}
                 </div>
               ) : (
                 authMode === 'login' ? t('common.login') : t('common.register')
@@ -463,7 +463,7 @@ const LoginPage: React.FC = () => {
           {/* 注册链接 */}
           <div className="mt-6 text-center">
             <p className="text-gray-300">
-              {authMode === 'login' ? '还没有账户？' : '已有账户？'}
+              {authMode === 'login' ? t('common.noAccountYet') : t('common.alreadyHaveAccount')}
               <button
                 onClick={() => {
                   setAuthMode(authMode === 'login' ? 'register' : 'login');
@@ -471,7 +471,7 @@ const LoginPage: React.FC = () => {
                 }}
                 className="text-blue-400 font-semibold hover:text-blue-300 transition-colors ml-1"
               >
-                {authMode === 'login' ? '立即注册' : '立即登录'}
+                {authMode === 'login' ? t('common.registerNow') : t('common.loginNow')}
               </button>
             </p>
           </div>
@@ -493,9 +493,9 @@ const LoginPage: React.FC = () => {
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <div className="bg-gray-800 rounded-2xl p-6 max-w-md w-full">
               <div className="text-center mb-6">
-                <h2 className="text-2xl font-bold text-white mb-2">重要！请保存您的助记词</h2>
+                <h2 className="text-2xl font-bold text-white mb-2">{t('common.important')}</h2>
                 <p className="text-gray-300 text-sm">
-                  助记词是恢复钱包的唯一方式，请务必妥善保管
+                  {t('common.mnemonicDescription')}
                 </p>
               </div>
               
@@ -516,8 +516,8 @@ const LoginPage: React.FC = () => {
                   </div>
                   <div className="ml-3">
                     <p className="text-sm">
-                      <strong>安全提示：</strong>
-                      请将助记词抄写在纸上，不要截图或保存在联网设备上
+                      <strong>{t('common.securityTip')}</strong>
+                      {t('common.mnemonicSecurity')}
                     </p>
                   </div>
                 </div>
@@ -527,18 +527,18 @@ const LoginPage: React.FC = () => {
                 <button
                   onClick={() => {
                     navigator.clipboard.writeText(generatedMnemonic);
-                    alert('助记词已复制到剪贴板');
+                    alert(t('common.mnemonicCopied'));
                   }}
                   className="flex-1 py-2 px-4 bg-gray-600 text-white rounded-lg hover:bg-gray-500 transition-colors"
                 >
-                  复制助记词
+                  {t('common.copyMnemonic')}
                 </button>
                 <button
                   onClick={handleMnemonicConfirm}
                   disabled={isLoading}
                   className="flex-1 py-2 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
                 >
-                  {isLoading ? '处理中...' : '我已保存，继续'}
+                  {isLoading ? t('common.processing') : t('common.savedContinue')}
                 </button>
               </div>
             </div>
@@ -548,7 +548,7 @@ const LoginPage: React.FC = () => {
         {/* 版权信息 */}
         <div className="text-center">
           <p className="text-gray-400 text-sm">
-            © 2024 Web3钱包.安全、便捷的数字资产管理平台
+            {t('common.copyright')}
           </p>
         </div>
       </div>

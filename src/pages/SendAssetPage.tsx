@@ -77,17 +77,17 @@ const SendAssetPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAsset || !recipientAddress || !amount || !selectedWallet) {
-      setError('请填写所有必填字段');
+      setError(t('errors.fillAllRequiredFields') || 'Please fill all required fields');
       return;
     }
 
     if (parseFloat(amount) <= 0) {
-      setError('发送数量必须大于0');
+      setError(t('errors.amountMustBeGreaterThanZero') || 'Amount must be greater than 0');
       return;
     }
 
     if (parseFloat(amount) > parseFloat(selectedAsset.balance)) {
-      setError('发送数量不能超过可用余额');
+      setError(t('errors.amountExceedsBalance') || 'Amount exceeds available balance');
       return;
     }
 
@@ -114,7 +114,12 @@ const SendAssetPage: React.FC = () => {
         }));
 
         // 显示成功消息
-        alert(`资产发送成功！\n交易哈希: ${result.txHash}\n发送: ${amount} ${selectedAsset.symbol}\n到: ${recipientAddress}`);
+        alert(t('sendAsset.successMessage', { 
+          txHash: result.txHash, 
+          amount, 
+          symbol: selectedAsset.symbol, 
+          address: recipientAddress 
+        }) || `Asset sent successfully!\nTransaction Hash: ${result.txHash}\nSent: ${amount} ${selectedAsset.symbol}\nTo: ${recipientAddress}`);
         
         // 重置表单
         setSelectedAsset(null);
@@ -123,11 +128,11 @@ const SendAssetPage: React.FC = () => {
         setMemo('');
         setGasFee('0');
       } else {
-        setError(result.error || '发送失败');
+        setError(result.error || t('errors.sendFailed') || 'Send failed');
       }
       
     } catch (err) {
-      setError(err instanceof Error ? err.message : '发送失败');
+      setError(err instanceof Error ? err.message : (t('errors.sendFailed') || 'Send failed'));
     } finally {
       setIsLoading(false);
     }
@@ -147,9 +152,9 @@ const SendAssetPage: React.FC = () => {
                 <svg className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                 </svg>
-                返回
+                {t('common.back')}
               </button>
-              <h1 className="text-xl font-bold text-gray-900">发送资产</h1>
+              <h1 className="text-xl font-bold text-gray-900">{t('sendAsset.title') || t('common.sendAsset')}</h1>
             </div>
           </div>
         </div>
@@ -161,9 +166,9 @@ const SendAssetPage: React.FC = () => {
           <div className="bg-white rounded-lg shadow-lg p-6">
             {/* 页面标题 */}
             <div className="mb-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">发送数字资产</h2>
+              <h2 className="text-2xl font-bold text-gray-900 mb-2">{t('sendAsset.title') || t('common.sendAsset')}</h2>
               <p className="text-gray-600">
-                安全、快速地将您的数字资产发送到任何地址
+                {t('sendAsset.description') || 'Securely and quickly send your digital assets to any address'}
               </p>
             </div>
 
@@ -172,45 +177,45 @@ const SendAssetPage: React.FC = () => {
               {/* 选择资产 */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  选择资产
+                  {t('sendAsset.selectAsset') || t('wallet.selectAsset')}
                 </label>
                 {availableAssets.length === 0 ? (
                   <div className="text-center py-8 text-gray-500">
-                    <p>暂无可用资产</p>
-                    <p className="text-sm mt-2">您的钱包中没有任何资产可以发送</p>
+                    <p>{t('sendAsset.noAssetsAvailable') || 'No assets available'}</p>
+                    <p className="text-sm mt-2">{t('sendAsset.noAssetsToSend') || "You don't have any assets in your wallet to send"}</p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3">
                     {availableAssets.map((asset) => (
-                    <div
-                      key={`${asset.symbol}-${asset.network}`}
-                      onClick={() => handleAssetSelect(asset)}
-                      className={`p-4 border rounded-lg cursor-pointer transition-colors ${
-                        selectedAsset?.symbol === asset.symbol && selectedAsset?.network === asset.network
-                          ? 'border-blue-500 bg-blue-50'
-                          : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-3">
-                          <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">
-                            <span className="text-sm font-semibold text-gray-600">
-                              {asset.symbol.charAt(0)}
-                            </span>
+                      <div
+                        key={`${asset.symbol}-${asset.network}`}
+                        onClick={() => handleAssetSelect(asset)}
+                        className={`p-4 border rounded-lg cursor-pointer transition-colors ${
+                          selectedAsset?.symbol === asset.symbol && selectedAsset?.network === asset.network
+                            ? 'border-blue-500 bg-blue-50'
+                            : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-3">
+                            <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">
+                              <span className="text-sm font-semibold text-gray-600">
+                                {asset.symbol.charAt(0)}
+                              </span>
+                            </div>
+                            <div>
+                              <div className="font-semibold text-gray-900">{asset.symbol}</div>
+                              <div className="text-sm text-gray-500">{asset.name}</div>
+                              <div className="text-xs text-gray-400">{asset.network}</div>
+                            </div>
                           </div>
-                          <div>
-                            <div className="font-semibold text-gray-900">{asset.symbol}</div>
-                            <div className="text-sm text-gray-500">{asset.name}</div>
-                            <div className="text-xs text-gray-400">{asset.network}</div>
+                          <div className="text-right">
+                            <div className="font-semibold text-gray-900">{asset.balance}</div>
+                            <div className="text-sm text-gray-500">{t('sendAsset.availableBalance') || t('wallet.availableBalance')}</div>
                           </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="font-semibold text-gray-900">{asset.balance}</div>
-                          <div className="text-sm text-gray-500">可用余额</div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
                   </div>
                 )}
               </div>
@@ -218,7 +223,7 @@ const SendAssetPage: React.FC = () => {
               {/* 接收地址 */}
               <div>
                 <label htmlFor="recipientAddress" className="block text-sm font-medium text-gray-700 mb-2">
-                  接收地址
+                  {t('sendAsset.recipientAddress') || t('wallet.recipientAddress')}
                 </label>
                 <input
                   type="text"
@@ -226,7 +231,7 @@ const SendAssetPage: React.FC = () => {
                   value={recipientAddress}
                   onChange={(e) => setRecipientAddress(e.target.value)}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="输入接收方地址"
+                  placeholder={t('sendAsset.recipientAddressPlaceholder') || t('wallet.recipientAddressPlaceholder')}
                   required
                 />
               </div>
@@ -234,7 +239,7 @@ const SendAssetPage: React.FC = () => {
               {/* 发送数量 */}
               <div>
                 <label htmlFor="amount" className="block text-sm font-medium text-gray-700 mb-2">
-                  发送数量
+                  {t('sendAsset.amount') || t('wallet.amount')}
                 </label>
                 <div className="flex space-x-2">
                   <input
@@ -245,7 +250,7 @@ const SendAssetPage: React.FC = () => {
                     step="0.000001"
                     min="0"
                     className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="输入发送数量"
+                    placeholder={t('sendAsset.amountPlaceholder') || 'Enter amount'}
                     required
                   />
                   <button
@@ -253,12 +258,12 @@ const SendAssetPage: React.FC = () => {
                     onClick={handleMaxAmount}
                     className="px-4 py-3 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"
                   >
-                    最大
+                    {t('sendAsset.max') || t('wallet.max')}
                   </button>
                 </div>
                 {selectedAsset && (
                   <div className="mt-2 text-sm text-gray-500">
-                    可用余额: {selectedAsset.balance} {selectedAsset.symbol}
+                    {t('sendAsset.availableBalance') || t('wallet.availableBalance')}: {selectedAsset.balance} {selectedAsset.symbol}
                   </div>
                 )}
               </div>
@@ -266,7 +271,7 @@ const SendAssetPage: React.FC = () => {
               {/* 备注（可选） */}
               <div>
                 <label htmlFor="memo" className="block text-sm font-medium text-gray-700 mb-2">
-                  备注（可选）
+                  {t('sendAsset.memo') || t('wallet.memo')}
                 </label>
                 <input
                   type="text"
@@ -274,7 +279,7 @@ const SendAssetPage: React.FC = () => {
                   value={memo}
                   onChange={(e) => setMemo(e.target.value)}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="添加备注信息"
+                  placeholder={t('sendAsset.memoPlaceholder') || t('wallet.memoPlaceholder')}
                 />
               </div>
 
@@ -282,11 +287,11 @@ const SendAssetPage: React.FC = () => {
               {selectedAsset && amount && parseFloat(amount) > 0 && (
                 <div className="bg-gray-50 p-4 rounded-lg">
                   <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm text-gray-600">网络费用</span>
+                    <span className="text-sm text-gray-600">{t('sendAsset.gasFee') || t('wallet.gasFee')}</span>
                     <span className="text-sm font-semibold text-gray-900">{gasFee} {selectedAsset.network === 'ETHEREUM' ? 'ETH' : selectedAsset.symbol}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-gray-600">总计</span>
+                    <span className="text-sm text-gray-600">{t('sendAsset.total') || t('exchange.total')}</span>
                     <span className="text-sm font-semibold text-gray-900">
                       {parseFloat(amount) + parseFloat(gasFee)} {selectedAsset.symbol}
                     </span>
@@ -310,10 +315,10 @@ const SendAssetPage: React.FC = () => {
                 {isLoading ? (
                   <div className="flex items-center justify-center">
                     <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                    发送中...
+                    {t('sendAsset.sending') || t('wallet.sending')}
                   </div>
                 ) : (
-                  '发送资产'
+                  t('sendAsset.send') || t('common.sendAsset')
                 )}
               </button>
             </form>
