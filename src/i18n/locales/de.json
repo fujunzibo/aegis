@@ -23,7 +23,8 @@
     "assets": "Vermögen",
     "exchange": "Tausch",
     "market": "Markt",
-    "fiat": "Fiat"
+    "fiat": "Fiat",
+    "nfts": "NFTs"
   },
   "networks": {
     "ethereum": "Ethereum Mainnet",
@@ -173,6 +174,28 @@
     "nameAndPrivateKeyRequired": "Wallet-Name und privater Schlüssel sind erforderlich",
     "createFailed": "Wallet konnte nicht erstellt werden",
     "importFailed": "Wallet konnte nicht importiert werden"
+  },
+  "nft": {
+    "noNFTs": "Keine NFTs",
+    "noNFTsFound": "Keine NFTs gefunden",
+    "noNFTsDescription": "Sie haben noch keine NFT-Vermögenswerte in Ihrem Wallet",
+    "totalNFTs": "NFT-Gesamtanzahl",
+    "networks": "Netzwerke",
+    "fetchError": "NFTs konnten nicht abgerufen werden, bitte versuchen Sie es später erneut",
+    "description": "Beschreibung",
+    "attributes": "Attribute",
+    "details": "Details",
+    "tokenId": "Token-ID",
+    "contractAddress": "Vertragsadresse",
+    "network": "Netzwerk",
+    "standard": "Standard",
+    "viewOnExplorer": "Im Explorer anzeigen",
+    "retry": "Wiederholen"
+  },
+  "common": {
+    "close": "Schließen",
+    "copy": "Kopieren",
+    "retry": "Wiederholen"
   }
 }
 

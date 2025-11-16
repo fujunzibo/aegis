@@ -23,7 +23,8 @@
     "assets": "الأصول",
     "exchange": "التبادل",
     "market": "السوق",
-    "fiat": "العملة النقدية"
+    "fiat": "العملة النقدية",
+    "nfts": "NFT"
   },
   "networks": {
     "ethereum": "شبكة Ethereum الرئيسية",
@@ -173,6 +174,28 @@
     "nameAndPrivateKeyRequired": "اسم المحفظة والمفتاح الخاص مطلوبان",
     "createFailed": "فشل إنشاء المحفظة",
     "importFailed": "فشل استيراد المحفظة"
+  },
+  "nft": {
+    "noNFTs": "لا توجد NFT",
+    "noNFTsFound": "لم يتم العثور على NFT",
+    "noNFTsDescription": "ليس لديك أي أصول NFT في محفظتك بعد",
+    "totalNFTs": "إجمالي NFT",
+    "networks": "شبكات",
+    "fetchError": "فشل جلب NFT، يرجى المحاولة مرة أخرى لاحقاً",
+    "description": "الوصف",
+    "attributes": "السمات",
+    "details": "التفاصيل",
+    "tokenId": "معرف الرمز المميز",
+    "contractAddress": "عنوان العقد",
+    "network": "الشبكة",
+    "standard": "المعيار",
+    "viewOnExplorer": "عرض في المستكشف",
+    "retry": "إعادة المحاولة"
+  },
+  "common": {
+    "close": "إغلاق",
+    "copy": "نسخ",
+    "retry": "إعادة المحاولة"
   }
 }
 

@@ -9,13 +9,17 @@
     "confirm": "確認",
     "cancel": "キャンセル",
     "loading": "読み込み中...",
-    "select": "選択"
+    "select": "選択",
+    "close": "閉じる",
+    "copy": "コピー",
+    "retry": "再試行"
   },
   "navigation": {
     "assets": "資産",
     "exchange": "取引",
     "market": "マーケット",
-    "fiat": "法定通貨"
+    "fiat": "法定通貨",
+    "nfts": "NFT"
   },
   "assets": {
     "totalValue": "総資産",
@@ -71,5 +75,22 @@
     "walletNameTaken": "このウォレット名は既に使用されています",
     "invalidCredentials": "ユーザー名またはパスワードが無効です",
     "networkError": "ネットワークエラーが発生しました"
+  },
+  "nft": {
+    "noNFTs": "NFTなし",
+    "noNFTsFound": "NFTが見つかりません",
+    "noNFTsDescription": "ウォレットにNFT資産がまだありません",
+    "totalNFTs": "NFT総数",
+    "networks": "ネットワーク",
+    "fetchError": "NFTの取得に失敗しました。後でもう一度お試しください",
+    "description": "説明",
+    "attributes": "属性",
+    "details": "詳細情報",
+    "tokenId": "トークンID",
+    "contractAddress": "コントラクトアドレス",
+    "network": "ネットワーク",
+    "standard": "標準",
+    "viewOnExplorer": "エクスプローラーで表示",
+    "retry": "再試行"
   }
 }

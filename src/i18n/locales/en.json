@@ -11,13 +11,17 @@
     "loading": "Loading...",
     "select": "Select",
     "creating": "Creating...",
-    "importing": "Importing..."
+    "importing": "Importing...",
+    "close": "Close",
+    "copy": "Copy",
+    "retry": "Retry"
   },
   "navigation": {
     "assets": "Assets",
     "exchange": "Exchange",
     "market": "Market",
-    "fiat": "Fiat"
+    "fiat": "Fiat",
+    "nfts": "NFTs"
   },
   "assets": {
     "totalValue": "Total Value",
@@ -95,5 +99,22 @@
     "nameAndPrivateKeyRequired": "Wallet name and private key are required",
     "createFailed": "Failed to create wallet",
     "importFailed": "Failed to import wallet"
+  },
+  "nft": {
+    "noNFTs": "No NFTs",
+    "noNFTsFound": "No NFTs found",
+    "noNFTsDescription": "You don't have any NFT assets in your wallet yet",
+    "totalNFTs": "Total NFTs",
+    "networks": "networks",
+    "fetchError": "Failed to fetch NFTs, please try again later",
+    "description": "Description",
+    "attributes": "Attributes",
+    "details": "Details",
+    "tokenId": "Token ID",
+    "contractAddress": "Contract Address",
+    "network": "Network",
+    "standard": "Standard",
+    "viewOnExplorer": "View on Explorer",
+    "retry": "Retry"
   }
 }

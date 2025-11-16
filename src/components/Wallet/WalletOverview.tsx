@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import WalletList from './WalletList';
 import AssetsList from '../Assets/AssetsList';
+import NFTList from '../NFT/NFTList';
 import { getCryptoList } from '../../api/market';
 import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets } from '../../services/walletService';
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
@@ -42,6 +43,7 @@ const WalletOverview: React.FC = () => {
   const [assets, setAssets] = useState<CryptoAsset[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedNetwork, setSelectedNetwork] = useState<string>(ALL_NETWORKS_ID);
+  const [activeTab, setActiveTab] = useState<'assets' | 'nfts'>('assets');
   const userAssets = useSelector((state: RootState) => state.user.assets);
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
   // const [priceCache, setPriceCache] = useState<Map<string, PriceCacheEntry>>(new Map());
@@ -307,45 +309,78 @@ const WalletOverview: React.FC = () => {
         selectedNetwork={selectedNetwork}
         onNetworkChange={handleNetworkChange}
       />
-      <div className="space-y-6">
-        <div className="bg-white rounded-lg shadow-sm p-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-lg font-semibold text-gray-900">
-              {t('assets.totalValue')}: ${totalValue.toFixed(2)}
-            </h2>
-            {selectedNetworkInfo ? (
-              <div className="flex items-center text-sm text-gray-500">
-                <img
-                  src={selectedNetworkInfo.icon}
-                  alt={selectedNetworkInfo.name}
-                  className="w-5 h-5 mr-2"
-                />
-                {selectedNetworkInfo.name}
+      
+      {/* 标签页切换 */}
+      <div className="bg-white rounded-lg shadow-sm">
+        <div className="border-b border-gray-200">
+          <nav className="flex -mb-px">
+            <button
+              onClick={() => setActiveTab('assets')}
+              className={`py-4 px-6 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'assets'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+              }`}
+            >
+              {t('navigation.assets')}
+            </button>
+            <button
+              onClick={() => setActiveTab('nfts')}
+              className={`py-4 px-6 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'nfts'
+                  ? 'border-blue-500 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+              }`}
+            >
+              {t('navigation.nfts') || 'NFT'}
+            </button>
+          </nav>
+        </div>
+
+        <div className="p-6">
+          {activeTab === 'assets' ? (
+            <div className="space-y-6">
+              <div className="flex justify-between items-center">
+                <h2 className="text-lg font-semibold text-gray-900">
+                  {t('assets.totalValue')}: ${totalValue.toFixed(2)}
+                </h2>
+                {selectedNetworkInfo ? (
+                  <div className="flex items-center text-sm text-gray-500">
+                    <img
+                      src={selectedNetworkInfo.icon}
+                      alt={selectedNetworkInfo.name}
+                      className="w-5 h-5 mr-2"
+                    />
+                    {selectedNetworkInfo.name}
+                  </div>
+                ) : (
+                  <div className="flex items-center text-sm text-gray-500">
+                    <svg 
+                      viewBox="0 0 24 24" 
+                      fill="none" 
+                      className="w-5 h-5 mr-2"
+                      stroke="currentColor" 
+                      strokeWidth="2"
+                    >
+                      <path 
+                        strokeLinecap="round" 
+                        strokeLinejoin="round" 
+                        d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                      />
+                    </svg>
+                    全部网络
+                  </div>
+                )}
               </div>
-            ) : (
-              <div className="flex items-center text-sm text-gray-500">
-                <svg 
-                  viewBox="0 0 24 24" 
-                  fill="none" 
-                  className="w-5 h-5 mr-2"
-                  stroke="currentColor" 
-                  strokeWidth="2"
-                >
-                  <path 
-                    strokeLinecap="round" 
-                    strokeLinejoin="round" 
-                    d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                全部网络
-              </div>
-            )}
-          </div>
-          <AssetsList 
-            assets={assets as any}
-            showNetworkColumn={selectedNetwork === ALL_NETWORKS_ID}
-            isLoading={isLoading}
-          />
+              <AssetsList 
+                assets={assets as any}
+                showNetworkColumn={selectedNetwork === ALL_NETWORKS_ID}
+                isLoading={isLoading}
+              />
+            </div>
+          ) : (
+            <NFTList selectedNetwork={selectedNetwork} />
+          )}
         </div>
       </div>
     </div>

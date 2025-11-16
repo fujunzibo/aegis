@@ -24,7 +24,8 @@
     "assets": "资产",
     "exchange": "兑换",
     "market": "市场",
-    "fiat": "法币"
+    "fiat": "法币",
+    "nfts": "NFT"
   },
   "networks": {
     "ethereum": "以太坊主网",
@@ -175,5 +176,22 @@
     "nameAndPrivateKeyRequired": "钱包名称和私钥是必需的",
     "createFailed": "创建钱包失败",
     "importFailed": "导入钱包失败"
+  },
+  "nft": {
+    "noNFTs": "暂无NFT",
+    "noNFTsFound": "未找到NFT",
+    "noNFTsDescription": "您的钱包中还没有NFT资产",
+    "totalNFTs": "NFT总数",
+    "networks": "个网络",
+    "fetchError": "获取NFT失败，请稍后重试",
+    "description": "描述",
+    "attributes": "属性",
+    "details": "详细信息",
+    "tokenId": "Token ID",
+    "contractAddress": "合约地址",
+    "network": "网络",
+    "standard": "标准",
+    "viewOnExplorer": "在浏览器中查看",
+    "retry": "重试"
   }
 }
