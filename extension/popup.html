@@ -16,6 +16,11 @@
         const app = document.getElementById('app');
         const target = decodeURIComponent(location.hash.slice(1) || '');
         app.src = target || 'http://localhost:5173/';
+
+        window.addEventListener('message', function (e) {
+          if (!e.data || (e.data.type !== 'WALLET51_SET_ACCOUNTS' && e.data.type !== 'WALLET51_SET_CHAIN_ID')) return;
+          chrome.runtime.sendMessage({ type: e.data.type, accounts: e.data.accounts, chainId: e.data.chainId });
+        });
       })();
     </script>
   </body>

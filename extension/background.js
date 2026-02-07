@@ -1,7 +1,10 @@
 // Simple origin authorization store using chrome.storage.local
 const AUTH_KEY = 'authorized_origins';
+const ACCOUNTS_KEY = 'wallet51_accounts';
+const CHAIN_ID_KEY = 'wallet51_chainId';
 const APP_URL = 'http://localhost:5173/';
 const POPUP_HTML = chrome.runtime.getURL('popup.html');
+const DEFAULT_CHAIN_ID = '0x1';
 
 async function getAuthorizedOrigins() {
   const { [AUTH_KEY]: stored } = await chrome.storage.local.get(AUTH_KEY);
@@ -12,6 +15,24 @@ async function setAuthorized(origin, allowed) {
   const data = await getAuthorizedOrigins();
   data[origin] = { allowed, updatedAt: Date.now() };
   await chrome.storage.local.set({ [AUTH_KEY]: data });
+}
+
+async function getStoredAccounts() {
+  const { [ACCOUNTS_KEY]: stored } = await chrome.storage.local.get(ACCOUNTS_KEY);
+  return Array.isArray(stored) ? stored : [];
+}
+
+async function setStoredAccounts(accounts) {
+  await chrome.storage.local.set({ [ACCOUNTS_KEY]: Array.isArray(accounts) ? accounts : [] });
+}
+
+async function getStoredChainId() {
+  const { [CHAIN_ID_KEY]: stored } = await chrome.storage.local.get(CHAIN_ID_KEY);
+  return typeof stored === 'string' ? stored : DEFAULT_CHAIN_ID;
+}
+
+async function setStoredChainId(chainId) {
+  await chrome.storage.local.set({ [CHAIN_ID_KEY]: chainId || DEFAULT_CHAIN_ID });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -25,7 +46,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     if (message?.type === 'WALLET51_REQUEST_AUTH') {
       const origin = message.origin;
-      // Open a minimal approval tab
       const url = chrome.runtime.getURL(`permission.html#${encodeURIComponent(origin)}`);
       await chrome.tabs.create({ url, active: true });
       sendResponse({ ok: true });
@@ -36,8 +56,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: true });
       return;
     }
+    if (message?.type === 'WALLET51_GET_ACCOUNTS') {
+      const accounts = await getStoredAccounts();
+      sendResponse({ accounts });
+      return;
+    }
+    if (message?.type === 'WALLET51_SET_ACCOUNTS') {
+      await setStoredAccounts(message.accounts);
+      sendResponse({ ok: true });
+      return;
+    }
+    if (message?.type === 'WALLET51_GET_CHAIN_ID') {
+      const chainId = await getStoredChainId();
+      sendResponse({ chainId });
+      return;
+    }
+    if (message?.type === 'WALLET51_SET_CHAIN_ID') {
+      await setStoredChainId(message.chainId);
+      sendResponse({ ok: true });
+      return;
+    }
   })();
-  return true; // keep channel open for async
+  return true;
 });
 
 // Open the app when clicking the extension icon

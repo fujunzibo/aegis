@@ -47,6 +47,11 @@ A comprehensive Web3 wallet application with support for multiple cryptocurrenci
 - i18next for internationalization
 - Chart.js for market data visualization
 
+## 构建形态
+
+- **独立 Android App**：`npm run build` → `npx cap sync android` → 用 Android Studio 或 `./gradlew assembleRelease` 打包。详见 [docs/BUILD_ANDROID_AND_EXTENSION.md](docs/BUILD_ANDROID_AND_EXTENSION.md)。
+- **浏览器扩展（类似 MetaMask）**：在 Chrome 中加载项目下的 `extension` 文件夹即可；扩展向页面注入 `window.ethereum` / `window.wallet51`，供其他 Web3 项目做身份验证与连接钱包。详见 [docs/BUILD_ANDROID_AND_EXTENSION.md](docs/BUILD_ANDROID_AND_EXTENSION.md)。
+
 ## Getting Started
 
 1. Install dependencies:

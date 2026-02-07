@@ -1,3 +1,7 @@
+/**
+ * EIP-1193 provider for Wallet51 extension.
+ * Exposes window.ethereum and window.wallet51 for dApp connection (e.g. identity auth).
+ */
 (() => {
   const ORIGIN = location.origin;
   let authorized = false;
@@ -25,38 +29,84 @@
       return true;
     }
     await callBackground({ type: 'WALLET51_REQUEST_AUTH', origin: ORIGIN });
-    // The permission page will call SET_AUTH; dapps should call again after user acts
     return false;
+  }
+
+  const listeners = { accountsChanged: [], chainChanged: [], connect: [] };
+  function emit(event, ...args) {
+    (listeners[event] || []).forEach((cb) => { try { cb(...args); } catch (_) {} });
   }
 
   const provider = {
     isWallet51: true,
     selectedAddress: null,
     chainId: null,
-    // Minimal EIP-1193 request
-    request: async ({ method, params }) => {
+
+    on(event, callback) {
+      if (listeners[event]) listeners[event].push(callback);
+      return () => {
+        if (listeners[event]) listeners[event] = listeners[event].filter((c) => c !== callback);
+      };
+    },
+    removeListener(event, callback) {
+      if (listeners[event]) listeners[event] = listeners[event].filter((c) => c !== callback);
+    },
+
+    request: async ({ method, params = [] }) => {
       if (method === 'eth_requestAccounts') {
         const ok = await ensureAuthorized();
         if (!ok) throw new Error('User approval required');
-        // Delegate to the site app via postMessage or expose selection later
-        const accounts = window.wallet51?.getAccounts?.();
+        const { accounts } = await callBackground({ type: 'WALLET51_GET_ACCOUNTS' });
         if (accounts && accounts.length) {
           provider.selectedAddress = accounts[0];
           return accounts;
         }
-        throw new Error('No accounts available');
+        throw new Error('No accounts available. Open the wallet extension and select an account.');
+      }
+      if (method === 'eth_accounts') {
+        const { accounts } = await callBackground({ type: 'WALLET51_GET_ACCOUNTS' });
+        provider.selectedAddress = accounts && accounts[0] ? accounts[0] : null;
+        return accounts || [];
+      }
+      if (method === 'eth_chainId') {
+        const { chainId } = await callBackground({ type: 'WALLET51_GET_CHAIN_ID' });
+        provider.chainId = chainId;
+        return chainId || '0x1';
+      }
+      if (method === 'net_version') {
+        const { chainId } = await callBackground({ type: 'WALLET51_GET_CHAIN_ID' });
+        const hex = chainId || '0x1';
+        return String(parseInt(hex, 16));
+      }
+      if (method === 'wallet_switchEthereumChain') {
+        const chainId = params[0]?.chainId;
+        if (!chainId) throw new Error('Missing chainId');
+        await callBackground({ type: 'WALLET51_SET_CHAIN_ID', chainId });
+        provider.chainId = chainId;
+        emit('chainChanged', chainId);
+        return null;
+      }
+      if (method === 'personal_sign') {
+        emit('personal_sign_request', { method, params });
+        throw new Error('Sign in wallet app: open the extension and confirm the request.');
+      }
+      if (method === 'eth_sendTransaction') {
+        emit('eth_sendTransaction_request', { method, params });
+        throw new Error('Send in wallet app: open the extension and confirm the transaction.');
       }
       throw new Error(`Unsupported method: ${method}`);
-    }
+    },
   };
 
-  // Expose provider
-  Object.defineProperty(window, 'wallet51', {
-    value: provider,
-    configurable: false,
-    enumerable: false,
-    writable: false
+  // Initialize chainId
+  callBackground({ type: 'WALLET51_GET_CHAIN_ID' }).then(({ chainId }) => {
+    provider.chainId = chainId || '0x1';
   });
+  callBackground({ type: 'WALLET51_GET_ACCOUNTS' }).then(({ accounts }) => {
+    provider.selectedAddress = accounts && accounts[0] ? accounts[0] : null;
+  });
+
+  const desc = { configurable: false, enumerable: false, writable: false };
+  Object.defineProperty(window, 'wallet51', { value: provider, ...desc });
+  Object.defineProperty(window, 'ethereum', { value: provider, ...desc });
 })();
-
-

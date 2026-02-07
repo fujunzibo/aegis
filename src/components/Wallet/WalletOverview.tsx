@@ -107,6 +107,22 @@ const WalletOverview: React.FC = () => {
   //   }
   // }, [updatePriceCache, getPriceFromCache]);
 
+  // When embedded in extension iframe: push accounts and chainId to parent for EIP-1193 provider
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.parent === window) return;
+    const accounts = selectedWallet ? [selectedWallet.address] : [];
+    window.parent.postMessage({ type: 'WALLET51_SET_ACCOUNTS', accounts }, '*');
+  }, [selectedWallet]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.parent === window) return;
+    const net = selectedNetwork === ALL_NETWORKS_ID
+      ? null
+      : SUPPORTED_NETWORKS.find((n) => n.id === selectedNetwork);
+    const chainId = net && net.chainId ? '0x' + net.chainId.toString(16) : '0x1';
+    window.parent.postMessage({ type: 'WALLET51_SET_CHAIN_ID', chainId }, '*');
+  }, [selectedNetwork]);
+
   // 处理网络切换
   const handleNetworkChange = useCallback(async (networkId: string) => {
     console.log('切换到网络:', networkId);

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Wallet51 Connector",
   "version": "0.1.0",
-  "description": "Injects an EIP-1193-like provider and requires user authorization per origin.",
+  "description": "Web3 wallet extension. Provides EIP-1193 provider (window.ethereum) for dApp connection and identity auth.",
   "permissions": [
     "storage",
     "scripting",
