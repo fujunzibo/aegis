@@ -108,6 +108,14 @@ function AppRoutes() {
 }
 
 function App() {
+  // 在 Android 上为 body 添加 class，便于 CSS 单独调整（如 assets 页字段宽度/间距）
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+      document.body.classList.add('platform-android');
+    }
+    return () => document.body.classList.remove('platform-android');
+  }, []);
+
   return (
     <Router>
       <AppRoutes />

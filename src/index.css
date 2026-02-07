@@ -6,6 +6,20 @@
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
+
+  /* Assets 页面表格：字段宽度与间距（可在此或 .platform-android 下覆盖） */
+  --assets-cell-px: 0.5rem;    /* 单元格左右内边距，默认 1.5rem (px-6) */
+  --assets-cell-py: 1rem;      /* 单元格上下内边距，默认 1rem (py-4) */
+  --assets-header-py: 0.75rem; /* 表头上下内边距，默认 0.75rem (py-3) */
+  --assets-actions-width: 4rem; /* 操作列宽度，默认 11rem (w-44) */
+}
+
+/* 仅 Android 时生效：缩小间距以适配小屏 */
+.platform-android {
+  --assets-cell-px: 0.75rem;
+  --assets-cell-py: 0.5rem;
+  --assets-header-py: 0.5rem;
+  --assets-actions-width: 8rem;
 }
 
 body {
@@ -13,6 +27,25 @@ body {
   min-width: 320px;
   min-height: 100vh;
   @apply bg-gray-50;
+}
+
+/* Assets 表格使用上面变量，便于按页面或 Android 单独调整 */
+.assets-table-layout th,
+.assets-table-layout td {
+  padding-left: var(--assets-cell-px);
+  padding-right: var(--assets-cell-px);
+}
+.assets-table-layout th {
+  padding-top: var(--assets-header-py);
+  padding-bottom: var(--assets-header-py);
+}
+.assets-table-layout td {
+  padding-top: var(--assets-cell-py);
+  padding-bottom: var(--assets-cell-py);
+}
+.assets-table-layout .col-actions {
+  width: var(--assets-actions-width);
+  min-width: var(--assets-actions-width);
 }
 
 @layer components {

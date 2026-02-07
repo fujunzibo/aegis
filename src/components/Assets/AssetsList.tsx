@@ -119,24 +119,24 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
   
   return (
     <tr className="hover:bg-gray-50">
-      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+      <td className="whitespace-nowrap text-sm font-medium text-gray-900">
         <AssetInfo asset={asset} />
       </td>
       {showNetwork && (
-        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+        <td className="whitespace-nowrap text-sm text-gray-500">
           {asset.network}
         </td>
       )}
-      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 text-right">
+      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
         {formattedBalance}
       </td>
-      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 text-right">
+      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
         ${formattedPrice}
       </td>
-      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 text-right">
+      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
         ${formattedValue}
       </td>
-      <td className="px-6 py-4 whitespace-nowrap text-center">
+      <td className="col-actions whitespace-nowrap text-center">
         <button
           onClick={handleAssetExchangeClick}
           className="inline-flex items-center justify-center w-28 px-4 py-2 border border-transparent text-sm font-medium rounded-md text-green-500 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 shadow-md hover:shadow-lg transition-all duration-200 ease-in-out hover:scale-105"
@@ -162,24 +162,24 @@ const TableHeader = memo(({ showNetworkColumn }: { showNetworkColumn: boolean })
   return (
     <thead className="bg-gray-50">
       <tr>
-        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th scope="col" className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
           {t('assets.cryptocurrency')}
         </th>
         {showNetworkColumn && (
-          <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+          <th scope="col" className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
             {t('assets.network')}
           </th>
         )}
-        <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th scope="col" className="text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
           {t('assets.amount')}
         </th>
-        <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th scope="col" className="text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
           {t('assets.price')} (USD)
         </th>
-        <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th scope="col" className="text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
           {t('assets.marketValue')}
         </th>
-        <th scope="col" className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-44">
+        <th scope="col" className="col-actions text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
           {t('assets.actions')}
         </th>
       </tr>
@@ -363,7 +363,7 @@ const Table = memo(({ assets, showNetworkColumn, onExchange }: {
   onExchange: (asset: CryptoAsset) => void;
 }) => (
   <div className="overflow-x-auto">
-    <table className="min-w-full divide-y divide-gray-200">
+    <table className="assets-table-layout min-w-full divide-y divide-gray-200">
       <TableHeader showNetworkColumn={showNetworkColumn} />
       <TableBody 
         assets={assets} 

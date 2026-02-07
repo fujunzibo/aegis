@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { SUPPORTED_NETWORKS } from '../NetworkSelector/networkConstants';
 
 interface NetworkSelectorProps {
@@ -10,6 +11,7 @@ const NetworkSelector: React.FC<NetworkSelectorProps> = ({
   onNetworkChange, 
   selectedNetwork = 'ETHEREUM' 
 }) => {
+  const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(false);
 
   const handleNetworkChange = useCallback((network: string) => {
@@ -59,7 +61,7 @@ const NetworkSelector: React.FC<NetworkSelectorProps> = ({
         ))}
       </select>
       {isLoading && (
-        <div className="text-sm text-gray-500 mt-1">切换网络中...</div>
+        <div className="text-sm text-gray-500 mt-1">{t('common.switchingNetwork')}</div>
       )}
     </div>
   );

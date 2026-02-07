@@ -1,5 +1,6 @@
 import React from 'react';
-import { SUPPORTED_NETWORKS } from '../NetworkSelector/networkConstants';
+import { useTranslation } from 'react-i18next';
+import { SUPPORTED_NETWORKS } from './networkConstants';
 
 export interface Network {
   id: string;
@@ -19,7 +20,7 @@ interface NetworkSelectorProps {
 }
 
 const NetworkSelector: React.FC<NetworkSelectorProps> = ({ selectedNetwork, onNetworkChange }) => {
-  // 确保selectedNetwork是大写形式
+  const { t } = useTranslation();
   const normalizedSelectedNetwork = selectedNetwork.toUpperCase();
 
   // 获取网络显示名称
@@ -50,7 +51,7 @@ const NetworkSelector: React.FC<NetworkSelectorProps> = ({ selectedNetwork, onNe
           className="block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md"
         >
           <option value={ALL_NETWORKS_ID}>
-            全部网络 (All Networks)
+            {t('common.allNetworks')}
           </option>
           {SUPPORTED_NETWORKS.map((network) => (
             <option key={network.id} value={network.id}>

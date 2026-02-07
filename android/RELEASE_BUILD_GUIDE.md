@@ -1,5 +1,41 @@
 # Android & iOS 发布版本构建指南
 
+## 修改显示方式 / 界面后如何打 Release APK
+
+**是的，需要重新编译。** 改过以下任意一项后，都要先构建前端、同步到 Android，再打 Release APK：
+
+- 显示方式（CSS 变量、状态栏、横竖屏、assets 页字段宽度/间距等）
+- 任意前端代码（React 组件、样式、路由等）
+- Capacitor 配置或插件
+
+**推荐步骤（在项目根目录执行）：**
+
+```bash
+# 1. 构建前端（生成 dist）
+npm run build
+
+# 2. 同步到 Android（把 dist 拷到 android 的 assets）
+npx cap sync android
+
+# 3. 进入 android 目录并打 Release APK
+cd android
+.\gradlew assembleRelease
+```
+
+或使用已有脚本（脚本内部会执行构建 + 同步，需在项目根目录先执行 `npm run build` 和 `npx cap sync android`，再进 android 执行）：
+
+```bash
+npm run build
+npx cap sync android
+cd android
+.\build-release.bat
+```
+
+**Release APK 输出路径：**  
+`android/app/build/outputs/apk/release/app-release.apk`
+
+---
+
 ## Android Release 版本
 
 ### 方法 1: 使用自动化脚本（推荐）

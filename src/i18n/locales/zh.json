@@ -67,7 +67,8 @@
     "autoCreateWallets": "将自动创建ETH、BTC、Solana、Sui四种类型的钱包",
     "noWalletsCreateImport": "暂无钱包，请创建或导入钱包",
     "createTime": "创建时间",
-    "allNetworks": "全部网络"
+    "allNetworks": "全部网络",
+    "switchingNetwork": "切换网络中..."
   },
   "userOptions": {
     "title": "用户选项",

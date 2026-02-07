@@ -7,6 +7,7 @@ import jaTranslation from './locales/ja.json';
 import koTranslation from './locales/ko.json';
 import deTranslation from './locales/de.json';
 import arTranslation from './locales/ar.json';
+import frTranslation from './locales/fr.json';
 
 i18n
   .use(initReactI18next)
@@ -29,6 +30,9 @@ i18n
       },
       ar: {
         translation: arTranslation
+      },
+      fr: {
+        translation: frTranslation
       }
     },
     lng: localStorage.getItem('i18nextLng') || 'zh', // 默认语言，从localStorage读取

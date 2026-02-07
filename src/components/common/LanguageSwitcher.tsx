@@ -11,6 +11,7 @@ interface Language {
 const languages: Language[] = [
   { code: 'zh', name: 'Chinese', nativeName: '中文' },
   { code: 'en', name: 'English', nativeName: 'English' },
+  { code: 'fr', name: 'French', nativeName: 'Français' },
   { code: 'ja', name: 'Japanese', nativeName: '日本語' },
   { code: 'ko', name: 'Korean', nativeName: '한국어' },
   { code: 'de', name: 'German', nativeName: 'Deutsch' },

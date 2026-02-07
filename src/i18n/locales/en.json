@@ -60,7 +60,8 @@
     "autoCreateWallets": "Will automatically create ETH, BTC, Solana, Sui wallets",
     "noWalletsCreateImport": "No wallets, please create or import a wallet",
     "createTime": "Created",
-    "allNetworks": "All Networks"
+    "allNetworks": "All Networks",
+    "switchingNetwork": "Switching network..."
   },
   "userOptions": {
     "title": "User Options",

@@ -1,4 +1,5 @@
 import { IDexService, SwapParams, SwapQuote, QuoteParams } from './IDexService';
+import type { Keypair } from '@solana/web3.js';
 
 export class SolanaDexService implements IDexService {
   private static instance: SolanaDexService;
@@ -277,7 +278,7 @@ export class SolanaDexService implements IDexService {
    * 解析私钥为Keypair - 支持多种格式
    */
   private parsePrivateKeyToKeypair(privateKey: string | number[]): Keypair {
-    const { Keypair } = require('@solana/web3.js');
+    const { Keypair: KeypairCtor } = require('@solana/web3.js');
     
     let privateKeyArray: Uint8Array;
     
@@ -317,7 +318,7 @@ export class SolanaDexService implements IDexService {
       throw new Error(`私钥长度无效: 期望64字节，实际${privateKeyArray.length}字节`);
     }
     
-    return Keypair.fromSecretKey(privateKeyArray);
+    return KeypairCtor.fromSecretKey(privateKeyArray);
   }
 
   /**
