@@ -1,4 +1,6 @@
 // API Base URLs
+import { SERVER_CONFIG } from './server';
+
 export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:3003';
 
 // External API endpoints
@@ -13,12 +15,14 @@ export const EXTERNAL_APIS = {
 };
 
 // Network RPC URLs
+
 export const RPC_URLS = {
   ETHEREUM: 'https://eth.llamarpc.com',
   OPTIMISM: 'https://optimism.llamarpc.com',
   ARBITRUM: 'https://arbitrum.llamarpc.com',
   BLAST: 'https://rpc.blast.io',
-  MANTA: 'https://pacific-rpc.manta.network/http'
+  // 通过代理访问，避免 CORS 错误
+  MANTA: SERVER_CONFIG.getProxyEndpoint('/api/rpc/manta')
 };
 
 // DEX API endpoints

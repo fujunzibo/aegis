@@ -1,4 +1,6 @@
 // Network configurations and constants
+import { SERVER_CONFIG } from '../config/server';
+
 export const NETWORKS = {
   ETHEREUM: {
     name: 'Ethereum',
@@ -106,18 +108,20 @@ export const NETWORKS = {
   MANTA: {
     name: 'Manta',
     chainId: 169,
-    rpcUrl: 'https://pacific-rpc.manta.network',
+    // 通过代理访问，避免 CORS 错误
+    rpcUrl: SERVER_CONFIG.getProxyEndpoint('/api/rpc/manta'),
     explorer: 'https://pacific-explorer.manta.network',
     symbol: 'MANTA',
     alternativeRpcUrls: [
-      'https://pacific-rpc.manta.network',
-      'https://manta-pacific.drpc.org'
+      SERVER_CONFIG.getProxyEndpoint('/api/rpc/manta'),
+      'https://manta-pacific.drpc.org' // 备用直接访问（可能仍有 CORS）
     ]
   },
   ALIENX: {
     name: 'AlienX',
     chainId: Number(import.meta.env.VITE_ALIENX_CHAIN_ID),
-    rpcUrl: import.meta.env.VITE_ALIENX_NETWORK,
+    // 通过代理访问，避免 CORS 错误
+    rpcUrl: SERVER_CONFIG.getProxyEndpoint('/api/rpc/alienx'),
     explorer: import.meta.env.VITE_ALIENX_EXPLORER,
     symbol: 'AIX'
   },

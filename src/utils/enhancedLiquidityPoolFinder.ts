@@ -52,7 +52,9 @@ export class EnhancedLiquidityPoolFinder {
     try {
       console.log(`🔍 增强流动性池查找: ${tokenA} <-> ${tokenB} (网络: ${network})`);
       
-      const web3 = createWeb3Instance(network);
+      // createWeb3Instance 期望使用小写网络ID，这里统一转换
+      const networkKey = network.toLowerCase();
+      const web3 = createWeb3Instance(networkKey);
       const config = DEX_CONFIGS[network as keyof typeof DEX_CONFIGS];
       
       if (!config || !('factory' in config) || !config.factory || config.factory === '') {

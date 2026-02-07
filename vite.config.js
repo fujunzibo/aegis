@@ -25,10 +25,24 @@ export default defineConfig({
     },
     optimizeDeps: {
         include: ['buffer'],
+        esbuildOptions: {
+            // 避免修改函数 name 属性导致的错误
+            keepNames: true,
+        },
+    },
+    esbuild: {
+        // 保持函数名称，避免只读属性错误
+        keepNames: true,
     },
     server: {
         port: 5173,
         strictPort: true,
+        // 禁用 HTTP 缓存，确保每次刷新都获取最新代码
+        headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        },
         https: (function () {
             // 尝试使用SSL证书
             var certDir = path.resolve(__dirname, 'certs');
@@ -64,6 +78,25 @@ export default defineConfig({
             console.error('⚠️  系统要求使用HTTPS，无法启动HTTP服务器！\n');
             process.exit(1);
         })(),
+        proxy: {
+            '^/api/.*': {
+                target: 'https://localhost:3003',
+                changeOrigin: true,
+                secure: false, // 允许自签名证书
+                ws: true, // 支持 WebSockets
+                configure: function (proxy, _options) {
+                    proxy.on('error', function (err, _req, _res) {
+                        console.log('❌ Proxy error:', err);
+                    });
+                    proxy.on('proxyReq', function (proxyReq, req, _res) {
+                        console.log('🔄 [Vite Proxy]', req.method, req.url, '-> https://localhost:3003' + req.url);
+                    });
+                    proxy.on('proxyRes', function (proxyRes, req, _res) {
+                        console.log('✅ [Vite Proxy]', proxyRes.statusCode, req.url);
+                    });
+                },
+            }
+        },
         open: true,
         host: 'localhost'
     }

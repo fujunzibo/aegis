@@ -140,3 +140,5 @@ adb shell pm list packages | findstr aegisW
 
 
 
+
+

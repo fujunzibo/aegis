@@ -125,6 +125,15 @@ app.use(express.urlencoded({ extended: true }));
 app.use((req, res, next) => {
   console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
   console.log('Body:', req.body);
+  
+  // 设置超时，确保响应不会挂起
+  res.setTimeout(30000, () => {
+    if (!res.headersSent) {
+      console.error(`⏱️ 请求超时: ${req.method} ${req.url}`);
+      res.status(504).json({ error: 'Request timeout' });
+    }
+  });
+  
   next();
 });
 
@@ -537,11 +546,17 @@ app.get('/api/wallets/:username', (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    console.log('Found wallets for user:', { username, count: user.wallets.length });
-    res.json(user.wallets);
+    console.log('Found wallets for user:', { username, count: user.wallets?.length || 0 });
+    
+    // 确保总是返回响应
+    if (!res.headersSent) {
+      res.json(user.wallets || []);
+    }
   } catch (error) {
     console.error('Get wallets error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Internal server error', details: error.message });
+    }
   }
 });
 
@@ -650,10 +665,25 @@ app.post('/api/wallets/:username/import', (req, res) => {
   }
 });
 
-// 404处理
+// 全局错误处理中间件（必须在所有路由之后）
+app.use((err, req, res, next) => {
+  console.error('❌ 全局错误处理:', err);
+  if (!res.headersSent) {
+    res.status(500).json({ 
+      error: 'Internal server error', 
+      message: err.message || 'Unknown error',
+      path: req.path
+    });
+  }
+});
+
+// 处理未匹配的路由（必须在所有路由之后）
 app.use((req, res) => {
-  console.log('404 - Not found:', req.url);
-  res.status(404).json({ error: 'Not found' });
+  console.warn(`⚠️ 未匹配的路由: ${req.method} ${req.path}`);
+  res.status(404).json({ 
+    error: 'Not Found', 
+    message: `Route ${req.method} ${req.path} not found`
+  });
 });
 
 const PORT = 3003;

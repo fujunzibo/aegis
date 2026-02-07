@@ -31,7 +31,9 @@ export class GasOptimizer {
     try {
       console.log(`🔧 优化Gas价格 (网络: ${network})`);
       
-      const web3 = createWeb3Instance(network);
+      // createWeb3Instance 期望使用小写的网络ID，这里统一转换
+      const networkKey = network.toLowerCase();
+      const web3 = createWeb3Instance(networkKey);
       
       // 获取当前Gas价格
       const currentGasPrice = await web3.eth.getGasPrice();
@@ -91,8 +93,9 @@ export class GasOptimizer {
     } catch (error) {
       console.error('Gas价格优化失败:', error);
       
-      // 返回默认的Gas价格
-      const web3 = createWeb3Instance(network);
+      // 返回默认的Gas价格（同样使用小写网络ID）
+      const networkKey = network.toLowerCase();
+      const web3 = createWeb3Instance(networkKey);
       const defaultGasPrice = web3.utils.toWei('1.1', 'gwei'); // 1.1 Gwei
       
       return {
@@ -127,7 +130,9 @@ export class GasOptimizer {
     try {
       console.log('🔧 估算Gas限制...');
       
-      const web3 = createWeb3Instance(network);
+      // createWeb3Instance 期望使用小写的网络ID
+      const networkKey = network.toLowerCase();
+      const web3 = createWeb3Instance(networkKey);
       
       // 根据交易类型估算Gas限制
       let estimatedGasLimit: number;

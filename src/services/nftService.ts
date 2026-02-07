@@ -133,8 +133,8 @@ export const getERC721NFT = async (
     
     // 验证所有者
     try {
-      const owner = await contract.methods.ownerOf(tokenId).call();
-      if (owner.toLowerCase() !== ownerAddress.toLowerCase()) {
+      const owner = await contract.methods.ownerOf(tokenId).call() as string;
+      if (owner && typeof owner === 'string' && owner.toLowerCase() !== ownerAddress.toLowerCase()) {
         return null;
       }
     } catch (error) {
@@ -146,8 +146,8 @@ export const getERC721NFT = async (
     let name = '';
     let symbol = '';
     try {
-      name = await contract.methods.name().call();
-      symbol = await contract.methods.symbol().call();
+      name = (await contract.methods.name().call() as string) || '';
+      symbol = (await contract.methods.symbol().call() as string) || '';
     } catch (error) {
       console.warn('获取合约名称失败:', error);
     }
@@ -288,8 +288,8 @@ export const getNFTCollection = async (
     const web3 = await getWeb3Instance(networkId);
     const contract = new web3.eth.Contract(ERC721_ABI as any, contractAddress);
     
-    const name = await contract.methods.name().call();
-    const symbol = await contract.methods.symbol().call();
+    const name = (await contract.methods.name().call() as string) || '';
+    const symbol = (await contract.methods.symbol().call() as string) || '';
     
     return {
       name,

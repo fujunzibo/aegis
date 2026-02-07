@@ -28,6 +28,10 @@ app.use(cors({
   credentials: true
 }));
 
+// 解析 JSON 请求体（RPC 请求需要）
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
 // 根路径 - 显示服务器状态和可用端点
 app.get('/', (req, res) => {
   res.json({
@@ -42,7 +46,9 @@ app.get('/', (req, res) => {
       cryptocompare: '/api/cryptocompare',
       worldChainRPC: '/api/rpc/world-chain',
       ankrWorldRPC: '/api/rpc/ankr-world',
-      publicnodeWorldRPC: '/api/rpc/publicnode-world'
+      publicnodeWorldRPC: '/api/rpc/publicnode-world',
+      mantaRPC: '/api/rpc/manta',
+      alienxRPC: '/api/rpc/alienx'
     },
     examples: {
       coingecko: 'https://localhost:3001/api/coingecko/simple/price?ids=bitcoin&vs_currencies=usd',
@@ -218,6 +224,115 @@ app.use('/api/rpc/publicnode-world', createProxyMiddleware({
   }
 }));
 
+// 代理 Manta 网络 RPC
+app.use('/api/rpc/manta', createProxyMiddleware({
+  target: 'https://pacific-rpc.manta.network',
+  changeOrigin: true,
+  timeout: 15000,
+  proxyTimeout: 15000,
+  pathRewrite: {
+    '^/api/rpc/manta': ''
+  },
+  onError: (err, req, res) => {
+    console.error('❌ Manta RPC proxy error:', err.message || err);
+    
+    // 如果是连接错误，尝试备用端点
+    if (err.code === 'ECONNRESET' || err.code === 'ENOTFOUND' || err.code === 'ETIMEDOUT') {
+      console.log('⚠️ Manta RPC 主端点失败，尝试备用端点...');
+      // 这里可以添加重试逻辑，但为了简化，先返回错误
+    }
+    
+    if (!res.headersSent) {
+      // 返回 JSON-RPC 格式的错误响应
+      res.status(200).json({
+        jsonrpc: '2.0',
+        id: req.body?.id || null,
+        error: {
+          code: -32000,
+          message: `Manta RPC proxy error: ${err.message || 'Unknown error'}`,
+          data: err.code || null
+        }
+      });
+    }
+  },
+  onProxyReq: (proxyReq, req, res) => {
+    console.log(`🔄 Proxying Manta RPC request to https://pacific-rpc.manta.network`);
+    proxyReq.setHeader('Content-Type', 'application/json');
+  },
+  onProxyRes: (proxyRes, req, res) => {
+    console.log(`✅ Manta RPC response: ${proxyRes.statusCode}`);
+  }
+}));
+
+// 代理 AlienX 网络 RPC
+app.use('/api/rpc/alienx', createProxyMiddleware({
+  target: 'https://rpc.alienxchain.io',
+  changeOrigin: true,
+  timeout: 15000,
+  proxyTimeout: 15000,
+  pathRewrite: {
+    '^/api/rpc/alienx': ''
+  },
+  onError: (err, req, res) => {
+    console.error('❌ AlienX RPC proxy error:', err.message || err);
+    
+    // 如果是连接错误，尝试备用端点
+    if (err.code === 'ECONNRESET' || err.code === 'ENOTFOUND' || err.code === 'ETIMEDOUT') {
+      console.log('⚠️ AlienX RPC 主端点失败，尝试备用端点...');
+      // 这里可以添加重试逻辑，但为了简化，先返回错误
+    }
+    
+    if (!res.headersSent) {
+      // 返回 JSON-RPC 格式的错误响应
+      res.status(200).json({
+        jsonrpc: '2.0',
+        id: req.body?.id || null,
+        error: {
+          code: -32000,
+          message: `AlienX RPC proxy error: ${err.message || 'Unknown error'}`,
+          data: err.code || null
+        }
+      });
+    }
+  },
+  onProxyReq: (proxyReq, req, res) => {
+    console.log(`🔄 Proxying AlienX RPC request to https://rpc.alienxchain.io`);
+    proxyReq.setHeader('Content-Type', 'application/json');
+  },
+  onProxyRes: (proxyRes, req, res) => {
+    console.log(`✅ AlienX RPC response: ${proxyRes.statusCode}`);
+  }
+}));
+
+// 处理未匹配的路由（必须在所有路由之后）
+app.use((req, res) => {
+  console.warn(`⚠️ 未匹配的路由: ${req.method} ${req.path}`);
+  res.status(404).json({ 
+    error: 'Not Found', 
+    message: `Route ${req.method} ${req.path} not found`,
+    availableEndpoints: [
+      '/api/coingecko',
+      '/api/coincap',
+      '/api/cryptocompare',
+      '/api/rpc/world-chain',
+      '/api/rpc/manta',
+      '/api/rpc/alienx'
+    ]
+  });
+});
+
+// 全局错误处理中间件（必须在所有路由之后）
+app.use((err, req, res, next) => {
+  console.error('❌ 全局错误处理:', err);
+  if (!res.headersSent) {
+    res.status(500).json({ 
+      error: 'Internal server error', 
+      message: err.message || 'Unknown error',
+      path: req.path
+    });
+  }
+});
+
 // SSL证书路径
 const CERT_DIR = path.join(__dirname, 'certs');
 const KEY_PATH = path.join(CERT_DIR, 'server.key');
@@ -327,6 +442,8 @@ function startHttpsProxyServer() {
     console.log('- https://localhost:3001/api/rpc/world-chain (World Chain RPC)');
     console.log('- https://localhost:3001/api/rpc/ankr-world (Ankr World Chain RPC)');
     console.log('- https://localhost:3001/api/rpc/publicnode-world (PublicNode World Chain RPC)');
+    console.log('- https://localhost:3001/api/rpc/manta (Manta RPC)');
+    console.log('- https://localhost:3001/api/rpc/alienx (AlienX RPC)');
   });
 }
 

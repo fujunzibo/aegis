@@ -1,0 +1,1540 @@
+Windows PowerShell
+版权所有（C） Microsoft Corporation。保留所有权利。
+
+安装最新的 PowerShell，了解新功能和改进！https://aka.ms/PSWindows
+
+PS C:\Users\DELL> d:
+PS D:\> cd wallet51.2
+PS D:\wallet51.2> ls
+
+
+    目录: D:\wallet51.2
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+d-----        2025/10/21      8:16                .github
+d-----        2025/10/21      8:16                .vscode
+d-----        2025/11/17      0:12                android
+d-----         2025/11/4     11:16                certs
+d-----        2025/11/17      0:12                dist
+d-----        2025/10/21      8:16                docs
+d-----        2025/11/10     22:39                extension
+d-----        2025/11/10     22:39                ios
+d-----        2025/10/21      8:16                mobile-apps
+d-----         2025/11/4     19:47                nodejs-assets
+d-----         2025/11/6      5:56                node_modules
+d-----         2025/11/9     21:12                public
+d-----        2025/10/21      8:16                resources
+da----        2025/10/21      8:16                src
+d-----        2025/10/21      8:16                tests
+d-----        2025/10/25     13:13                utils
+d-----         2025/11/4     21:23                www
+-a----        2025/10/21      8:16             79 .browserslistrc
+-a----        2025/10/20     17:56           2667 .env
+-a----        2025/10/21      8:16            283 .eslintignore
+-a----        2025/10/21      8:16            503 .eslintrc.cjs
+-a----        2025/10/23     20:25            148 .gitattributes
+-a----         2025/11/4     14:36            319 .gitignore
+-a----        2025/10/21      8:16           4358 ADDRESS_USAGE_ANALYSIS.md
+-a----        2025/10/26      8:07        3945791 app-release-final-v2.apk
+-a----        2025/10/26      8:52        3945791 app-release-final-v3.apk
+-a----        2025/10/30     20:46        3996131 app-release-latest.apk
+-a----        2025/10/30     21:21        3974716 app-release-signed-latest.apk
+-a----        2025/10/21      8:16           6097 ARBITRUM_DEBUG_ENHANCEMENT.md
+-a----        2025/11/23      3:40           4753 ARBITRUM_ERROR_ANALYSIS.md
+-a----        2025/10/21      8:16           4599 ARBITRUM_LIQUIDITY_POOL_FIX.md
+-a----        2025/11/23      3:40           6127 ARBITRUM_NETWORK_DEBUG.md
+-a----         2025/11/4     14:36           2841 auto-generate-cert.js
+-a----        2025/10/21      8:16           5064 BNB_DUPLICATE_FIX.md
+-a----        2025/10/21      8:16           5877 BSC_DEBUG_ANALYSIS.md
+-a----        2025/10/21      8:16           5815 BSC_DEX_SWITCHING_DEBUG.md
+-a----        2025/11/23      3:40           5758 BSC_NETWORK_DEBUG_FINAL.md
+-a----        2025/10/21      8:16           6870 BSC_PANCAKESWAP_FIX.md
+-a----        2025/11/23      3:40           1452 build-apk.bat
+-a----        2025/11/23      3:40           1487 build-apk.sh
+-a----        2025/10/21      8:16           5246 BUILD_ERROR_HANDLING.md
+-a----        2025/10/26     11:43            177 capacitor.config.ts
+-a----         2025/11/4     14:36           2000 check-servers.ps1
+-a----        2025/10/21      8:16           1540 check-token-config.js
+-a----        2025/10/21      8:16           3621 china-price-proxy.js
+-a----        2025/10/21      8:16           5933 COMPREHENSIVE_WETH_FIX_SUMMARY.md
+-a----        2025/10/21      8:16           3705 cors-proxy-server.js
+-a----        2025/10/21      8:16           3860 CORS_AND_TRANSACTION_FIX.md
+-a----        2025/10/21      8:16            498 cypress.config.ts
+-a----        2025/10/21      8:16           3932 ERROR_FIXES_SUMMARY.md
+-a----         2025/1/29      7:48            734 eslint.config.js
+-a----        2025/10/21      8:16           2347 ETH_USDT_TRADE_FIX.md
+-a----         2025/11/9     21:09          12639 exchange.html
+-a----        2025/10/21      8:16           3239 EXECUTION_REVERTED_FIX.md
+-a----         2025/11/4     14:50           2988 FIX_NODE22_ISSUE.md
+-a----         2025/11/4     14:36           2455 generate-cert.bat
+-a----         2025/11/4     14:36            989 generate-cert.sh
+-a----         2025/11/4     14:36           3675 HTTPS_SETUP.md
+-a----        2025/10/20     17:56          85132 http___localhost_5173-1742345093990.jpeg
+-a----        2025/10/20     17:56          85132 http___localhost_5173-1742345331583.jpeg
+-a----        2025/10/20     17:56          12726 http___localhost_5173-1742392805356.jpeg
+-a----        2025/10/21      7:16            361 index.html
+-a----        2025/10/21      8:16           3688 INFINITE_LOOP_FIX.md
+-a----         2025/11/4     18:55           1130 install-cert-to-system.bat
+-a----        2025/11/23      3:40            110 ionic.config.json
+-a----        2025/10/21      8:16           4789 LIQUIDITY_POOL_ENHANCED_FIX.md
+-a----        2025/10/21      8:16           3443 LIQUIDITY_POOL_FIX.md
+-a----         2025/11/9     21:09           7520 login.html
+-a----         2025/11/4     14:36           2899 MANUAL_CERT_GENERATION.md
+-a----         2025/11/9     21:09          22561 multichain.html
+-a----        2025/10/21      8:16           4184 MULTI_CHAIN_IMPLEMENTATION_SUMMARY.md
+-a----        2025/10/21      8:16           3394 MULTI_CHAIN_WALLET.md
+-a----        2025/10/21      8:16           4608 NETWORK_DEX_SWITCHING_FIX.md
+-a----         2025/11/4     14:36           1884 NODE22_VITE_FIX.md
+-a----        2025/10/23     20:02      186216309 openjdk-17.zip
+-a----         2025/11/6      5:56         568204 package-lock.json
+-a----         2025/11/9     21:09           3073 package.json
+-a----        2025/10/21      8:16           6063 PANCAKESWAP_INTEGRATION.md
+-a----        2025/10/21      8:16           3466 POOL_QUERY_FIX.md
+-a----         2024/11/3      9:48             79 postcss.config.js
+-a----        2025/10/21      8:16           5869 price-proxy.js
+-a----        2025/10/21      8:16           1475 proxy-config.js
+-a----         2025/11/4     14:53          10603 proxy-server.js
+-a----         2025/11/4     14:36           2770 QUICK_FIX_NODE22.md
+-a----        2024/10/30      9:54           2500 README.md
+-a----        2025/11/23      3:40           3515 RELEASE_BUILD_SUMMARY.md
+-a----        2025/10/21      8:16           4276 reliable-price-proxy.js
+-a----         2025/11/9     21:09          15674 send.html
+-a----         2024/12/3      5:24          11659 serverA.js
+-a----         2025/11/4     14:36           1468 setup-mkcert.bat
+-a----        2025/10/21      8:16           5130 simple-cors-proxy.js
+-a----        2025/10/21      8:16           6634 simple-price-proxy.js
+-a----        2025/10/21      8:16           1962 simple-proxy-server.js
+-a----         2025/11/4     14:36           1130 start-all-servers.bat
+-a----        2025/10/21      8:16            789 start-dev.bat
+-a----        2025/10/21      8:16           2310 start-dev.js
+-a----        2025/10/21      8:16           1913 start-dev.ps1
+-a----         2025/11/4     14:43            881 start-frontend.bat
+-a----        2025/10/21      8:16           2586 START_GUIDE.md
+-a----         2025/11/4     14:43           2081 START_SERVER.md
+-a----        2025/10/21      8:16           4746 SUI_WALLET_ADDRESS_FIX.md
+-a----         2025/11/4     14:36           1642 switch-to-node20.md
+-a----        2025/10/21      8:16           3241 SYSTEM_FREEZE_FIX.md
+-a----         2025/11/9     21:09            192 tailwind.config.js
+-a----        2025/10/21      8:16           1351 test-batch-service.js
+-a----        2025/10/21      8:16           1750 test-expanded-tokens.js
+-a----        2025/10/21      8:16           6346 TOTAL_ASSETS_CALCULATION_GUIDE.md
+-a----        2025/10/21      8:16           6376 TOTAL_ASSETS_ZERO_FIX.md
+-a----        2025/10/21      8:16           4600 TRANSACTION_ISSUES_FIXED.md
+-a----        2025/10/21      8:16           2990 TRANSACTION_REVERT_FIX.md
+-a----         2025/11/4     14:36           2686 TRUST_CERTIFICATE.md
+-a----        2025/11/23      3:40            903 tsconfig.json
+-a----        2025/10/21      7:16            233 tsconfig.node.json
+-a----        2025/11/10     22:39          45378 tsconfig.node.tsbuildinfo
+-a----        2025/11/17      0:11           4163 tsconfig.tsbuildinfo
+-a----        2025/10/21      8:16           4379 UNISWAP_ADDRESSES_GUIDE.md
+-a----        2025/10/21      8:16           3760 UNISWAP_FEE_STRUCTURE.md
+-a----        2025/10/21      8:16           1781 UNISWAP_SIMPLE_GUIDE.md
+-a----        2025/10/21      8:16           4883 UNISWAP_V3_QUOTE_ERROR_FIX.md
+-a----        2025/10/21      8:16           3562 USDT_LOSS_ANALYSIS.md
+-a----         2025/11/4     14:36           3328 USE_MKCERT.md
+-a----        2025/11/10     22:39           2689 vite.config.js
+-a----         2025/11/9     22:27           2979 vite.config.ts
+-a----        2025/10/21      8:16           4339 WALLET_PERSISTENCE_GUIDE.md
+-a----        2025/10/21      8:16           4669 WALLET_STORAGE_CHANGES.md
+-a----        2025/10/21      8:16           5818 WALLET_VALIDATION_FIX.md
+-a----        2025/10/21      8:16           4306 WEBSOCKET_PRICE_SERVICE_MIGRATION.md
+-a----        2025/10/21      8:16           5085 WETH_ADDRESS_CRITICAL_FIX.md
+-a----        2025/10/21      8:16           5555 WETH_ADDRESS_FIX.md
+-a----        2025/10/21      8:16           3522 WORLD_CHAIN_RPC_FIX.md
+
+
+PS D:\wallet51.2> npm run dev
+
+> web3wallet6@0.0.0 dev
+> concurrently "npm run dev:frontend" "npm run dev:backend" "npm run dev:proxy"
+
+(node:27172) [DEP0060] DeprecationWarning: The `util._extend` API is deprecated. Please use Object.assign() instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[2]
+[2] > web3wallet6@0.0.0 dev:proxy
+[2] > node proxy-server.js
+[2]
+[1]
+[1] > web3wallet6@0.0.0 dev:backend
+[1] > node --experimental-modules src/server.js
+[1]
+[0]
+[0] > web3wallet6@0.0.0 dev:frontend
+[0] > vite --port 5173
+[0]
+[1] ===============================
+[1] 🔒 HTTPS Server running at https://localhost:3003
+[1] CORS enabled for https://localhost:5173
+[1] Data directory: D:\wallet51.2\src\data
+[1] Certificate: D:\wallet51.2\certs\server.crt
+[1] Server started successfully (HTTPS)
+[1] ===============================
+[1] Read users data: {
+[1]   "test": {
+[1]     "password": "456",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "Main Wallet",
+[1]         "address": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "0123456789abcdef",
+[1]         "address": "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "T8",
+[1]         "address": "0x1981e8E7B2e517349c7e7FA271189EBaEec5f035",
+[1]         "privateKey": "0xbeda67dea645089bdd2c1e3a2c3607a997b32afb52043cdafe82b8b8e9f290f9"
+[1]       },
+[1]       {
+[1]         "name": "t567",
+[1]         "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf",
+[1]         "privateKey": "0xe54d427768206b1c53caeab797e5a0e0f08d51428a1d5180dbe06e9414f4db97"
+[1]       },
+[1]       {
+[1]         "name": "T562",
+[1]         "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C",
+[1]         "privateKey": "0x00c1369a36df409686536049af9f170e112a4cd0ef93a27c5c38509885ddc8fd"
+[1]       },
+[1]       {
+[1]         "name": "T566",
+[1]         "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8",
+[1]         "privateKey": "0x309bb7a7d34762b32dbfb7caa25b625585a9668f5efec9f4f0c9f3c4bbe81abf"
+[1]       },
+[1]       {
+[1]         "name": "T568",
+[1]         "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e",
+[1]         "privateKey": "0xee5b7738ee018475ea47dbbedbacd3d4fecb91a8005d3661663ed3f9e6c0e4b0"
+[1]       },
+[1]       {
+[1]         "name": "T9",
+[1]         "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247",
+[1]         "privateKey": "0x01234abcd5ef0123456789abcdef012345cba9a9876bcdef01234edf89a321ef"
+[1]       },
+[1]       {
+[1]         "name": "btc002_ETHEREUM",
+[1]         "address": "0xdCC7bA44d21a03bE064B67d2216AAbe408Ce4D26",
+[1]         "privateKey": "0xe476be75d251d9035ddd1aa115356b51019e3e449c9edcfe8e208799dcfed970"
+[1]       },
+[1]       {
+[1]         "name": "btc002_BITCOIN",
+[1]         "address": "bc1q46371bb43b1b72645c5cd91c39cc8d72569170",
+[1]         "privateKey": "46371bb43b1b72645c5cd91c39cc8d72569170ea0b345b7a6ebd7914fcb0e8d9"
+[1]       },
+[1]       {
+[1]         "name": "sol003_SOLANA",
+[1]         "address": "2LxuJVbvHfkoq8ChsDnUBG4m1C6TGdcWYpojUqUREQSo",
+[1]         "privateKey": "9276bfc769de0c4735fc50880c294efbcde9356c08658a8429cf68e427c40bdb13f8ee3c8710d93b14004f4c5ca1c1bd318d436f840c86f0f57c4d237d156afc"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0x04017eb2",
+[1]         "privateKey": "6f479b64baa08e676d041fb79f87d87c64fb6a68d856ab9e286add55b8cabc05"
+[1]       },
+[1]       {
+[1]         "name": "sol001_SOLANA",
+[1]         "address": "262BQdidY9u7EzmEAXX8MgxfNePkiZqC22W7cKyBdJAJ",
+[1]         "privateKey": "1c6aaa37fe5c013072d157e609cb3f2901d4ac1fdc159ffddde58dd7c69d7cc51024ecb078cb706658416c025c516400984fbc36029b735677fada11d9da20bf"
+[1]       },
+[1]       {
+[1]         "name": "sol002_SOLANA",
+[1]         "address": "9vTLjdjqMAH3XwadQVmy9428D2rjcM4zYx5yMi23yUSp",
+[1]         "privateKey": "333ba0e2041dc238f8e2245c7058ec7a7fd28bc95dd6f7fc1b2f715e02b6c958848f0fb28eae018dd3de76ff62bf2856804a29478f87b74b186883c8fe914765"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test569": {
+[1]     "password": "123",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "t569",
+[1]         "address": "0x416E017a1F6911e50F4c5ccc2604D11a71d83827",
+[1]         "privateKey": "79b4af34da39c4ac8768c7c9c92e251d3ec115f6c050d20d5ffb6b270ae06fb8"
+[1]       },
+[1]       {
+[1]         "name": "dru6",
+[1]         "address": "0xb8636aCB39bFE9aFA3cEa2Fff9B1deF8e9018e6B",
+[1]         "privateKey": "0xbcc75931da1d9462e24ad235bd53277c1978f332b90a8decb12244900907b73b"
+[1]       },
+[1]       {
+[1]         "name": "tnew1",
+[1]         "address": "0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4",
+[1]         "privateKey": "0xcc9f7b4a87e5e581864f9609dfa111b9f09cabe68c091410b5ff03dc5e938141"
+[1]       },
+[1]       {
+[1]         "name": "hello",
+[1]         "address": "0xA4484EA04676b602CDf0CDF47b969A7f1087Cde9",
+[1]         "privateKey": "0x401357b93e64ce3886641b7b2f6a924153eb69fe5de2f6136d01ea54a1c928f0"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_BITCOIN",
+[1]         "address": "bc1q422fed6ed4219632a0e8249c631c0df12db946",
+[1]         "privateKey": "422fed6ed4219632a0e8249c631c0df12db9463591601b482627eaa5acf2de0b"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_SUI",
+[1]         "address": "0x12c3b36a",
+[1]         "privateKey": "b912ea5bd0431208b1037004445aaf8d29ab22e7fb031b7f06b2013396221988"
+[1]       },
+[1]       {
+[1]         "name": "正常吗_SUI",
+[1]         "address": "0x766b013a",
+[1]         "privateKey": "0698c9dbb3abdd51c75e8ac6f5bc6173360ebddbc7f01241858a4d73f749f3f5"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0xe266d9ea9e4b43ccbb2dc69d799f3b206224ead388565eace9a67cf893876338",
+[1]         "privateKey": "e364daee9b4d44c4b227cd91749134307336f9c79d4049b4f0bc67e48e997c18"
+[1]       },
+[1]       {
+[1]         "name": "sui002_SUI",
+[1]         "address": "0x79a61a3f682c7cdd5cfc6d0aa1f0e37b52b519583b620d094c18047a63b94f54",
+[1]         "privateKey": "78a4193b6d2a7bd555f66606acfeec6b43a70a4c2e741a1155021f667ea75074"
+[1]       },
+[1]       {
+[1]         "name": "sui003_SUI",
+[1]         "address": "0x3f5d6b2a2d0cdc0970b67d9d760c39ff00357f7713573eb493fdc144720942bc",
+[1]         "privateKey": "3e5f682e280adb0179bc76917b0236ef11276c63064129ac8ae7da586f175d9c"
+[1]       },
+[1]       {
+[1]         "name": "Solana导入_ETHEREUM",
+[1]         "address": "0x1b0762FBBD1777E0229fB872F4D39C217E059Dc5",
+[1]         "privateKey": "0x07dcbd25c26deb539ace3b2c6c0a9f8ed89dc9654b3d985397bf175170e18807"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test001": {
+[1]     "password": "1234567",
+[1]     "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x695fdcc7a10beb16873ad411c146779ca7108776",
+[1]         "privateKey": "0xfd8020c15b78259b19e3e127f0a77cd8cf174c0959bead620b9614c3ce6cae95",
+[1]         "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q0fd7fbd16310b68cee78b7132c2f083f9400",
+[1]         "privateKey": "0xb3e6c6324b15b2ab8053ae694e793acbd84e06c1ac82bcaced6b0d0bc1043c17",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "fe0dadc6bbd89a48ca7ce90e823da2ebd5b989bb0542",
+[1]         "privateKey": "0xb67fe9fb184141d158799a953159b9bf8116395159d59bb6997f4569689f6e34",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0xca4500eed9f1fe80f9ff5b760c1df78111c5e82b",
+[1]         "privateKey": "0xc6142435725f5c8a1cbd21e5f0e30d59a305d4fef95b914a37aa9f9eb5d4f41c",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test019": {
+[1]     "password": "123456",
+[1]     "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x53a08b0404c1e9247c74341437e15412d076204b",
+[1]         "privateKey": "0x7642376af27f58b90290d196a7c883bf3b4b80428f7a8aebf47b22fe81effcb5",
+[1]         "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1qce6d3b6daf6b32118d2d38256de5f304d487",
+[1]         "privateKey": "0xdd84870744de984bdc5e37bd730370083cbe4fa2707b5b795ecaf8d5a1b53f01",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "325cfb5a3eed869c455ab6f7e3c4c5144aa499041af4",
+[1]         "privateKey": "0xd17633ba2e0f135bd525e1519e864370f97ff1e305a161681d4efc8b0f0e916d",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x857cd96d6ce07dd294e3a2c857f3ba1b89d76844",
+[1]         "privateKey": "0xec1e3eab19fd5c034713e6d8586f3adb7737ff86ad16689c168f6272821f2405",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "022": {
+[1]     "password": "123456",
+[1]     "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x792cdda2ca7a242be07d463013491cf591cb81e1",
+[1]         "privateKey": "0x78bafb451782c503e3d1a09f86d38498a90d88baa52476ee0707836445a11c7a",
+[1]         "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q74f6674a7f10a9fa013940f4f67419d6bd98",
+[1]         "privateKey": "0xb032ec4c84399a62ec2d5fad6d03ae7c427e5b904f48225919ef405d89e17d8e",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "23b386e788d1146b5978610d2510ce9f9171443bd0b2",
+[1]         "privateKey": "0xe19c3c8546f6a04f07ab1374c4d73f21f1f5a81bcdb7ad33ed20fff2f60b4406",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x8bdd302aa324803cf14c73a46d7144651074e264",
+[1]         "privateKey": "0x0a51569f226c9f69c32280f1546fd95e3cab4e62e35c52a048f8040c78eef874",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       },
+[1]       {
+[1]         "name": "manta001_ETHEREUM",
+[1]         "address": "0x3E2AE1BD0bf1aF7FA9515566A97f32F4A6e5149E",
+[1]         "privateKey": "0x0f4b7e2565dde7639ee9d006f5f396f3f2bb0e75cdf2f4c7415e50999c1ec179"
+[1]       },
+[1]       {
+[1]         "name": "manta001_MANTA",
+[1]         "address": "0x4f842F8A90C34B4f89b54925896CD960c07D3A16",
+[1]         "privateKey": "0x70a13750440d10d7cec7b258a39b859d1da366bb196ce96618e280958a6c2c2e"
+[1]       }
+[1]     ]
+[1]   }
+[1] }
+[1] Initial users data: {
+[1]   test: {
+[1]     password: '456',
+[1]     wallets: [
+[1]       [Object], [Object],
+[1]       [Object], [Object],
+[1]       [Object], [Object],
+[1]       [Object], [Object],
+[1]       [Object], [Object],
+[1]       [Object], [Object],
+[1]       [Object], [Object]
+[1]     ]
+[1]   },
+[1]   test569: {
+[1]     password: '123',
+[1]     wallets: [
+[1]       [Object], [Object],
+[1]       [Object], [Object],
+[1]       [Object], [Object],
+[1]       [Object], [Object],
+[1]       [Object], [Object],
+[1]       [Object]
+[1]     ]
+[1]   },
+[1]   test001: {
+[1]     password: '1234567',
+[1]     mnemonic: 'amateur alter aim advice apology anchor any angry action absorb anxiety anchor',
+[1]     wallets: [ [Object], [Object], [Object], [Object] ]
+[1]   },
+[1]   test019: {
+[1]     password: '123456',
+[1]     mnemonic: 'alert apart anxiety album amount agree addict ankle amazing aerobic action annual',
+[1]     wallets: [ [Object], [Object], [Object], [Object] ]
+[1]   },
+[1]   '022': {
+[1]     password: '123456',
+[1]     mnemonic: 'among apple absorb arena arrest armed actual alpha allow air afraid age',
+[1]     wallets: [ [Object], [Object], [Object], [Object], [Object], [Object] ]
+[1]   }
+[1] }
+[2] 🚀 Proxy server running on https://localhost:3001
+[2] Certificate: D:\wallet51.2\certs\server.crt
+[2] Available endpoints:
+[2] - https://localhost:3001/api/coingecko/simple/price?ids=bitcoin&vs_currencies=usd
+[2] - https://localhost:3001/api/coincap/assets/bitcoin
+[2] - https://localhost:3001/api/cryptocompare/data/price?fsym=BTC&tsyms=USD
+[2] - https://localhost:3001/api/rpc/world-chain (World Chain RPC)
+[2] - https://localhost:3001/api/rpc/ankr-world (Ankr World Chain RPC)
+[2] - https://localhost:3001/api/rpc/publicnode-world (PublicNode World Chain RPC)
+[0]
+[0] 🔍 检查SSL证书...
+[0] 证书目录: D:\wallet51.2\certs
+[0] 私钥路径: D:\wallet51.2\certs\server.key
+[0] 证书路径: D:\wallet51.2\certs\server.crt
+[0] 私钥存在: true
+[0] 证书存在: true
+[0] ✅ 找到SSL证书，启用HTTPS模式
+[0]
+[0]
+[0]   VITE v5.4.21  ready in 2148 ms
+[0]
+[0]   ➜  Local:   https://localhost:5173/
+[0] [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+[1] [2025-12-18T12:05:57.291Z] GET /api/health
+[1] Body: {}
+[1] Health check endpoint hit
+[1] [2025-12-18T12:05:57.308Z] GET /api/health
+[1] Body: {}
+[1] Health check endpoint hit
+[1] [2025-12-18T12:05:57.340Z] POST /api/login
+[1] Body: { username: 'test596', password: '123' }
+[1] Login endpoint hit
+[1] Login attempt: { username: 'test596' }
+[1] Read users data: {
+[1]   "test": {
+[1]     "password": "456",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "Main Wallet",
+[1]         "address": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "0123456789abcdef",
+[1]         "address": "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "T8",
+[1]         "address": "0x1981e8E7B2e517349c7e7FA271189EBaEec5f035",
+[1]         "privateKey": "0xbeda67dea645089bdd2c1e3a2c3607a997b32afb52043cdafe82b8b8e9f290f9"
+[1]       },
+[1]       {
+[1]         "name": "t567",
+[1]         "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf",
+[1]         "privateKey": "0xe54d427768206b1c53caeab797e5a0e0f08d51428a1d5180dbe06e9414f4db97"
+[1]       },
+[1]       {
+[1]         "name": "T562",
+[1]         "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C",
+[1]         "privateKey": "0x00c1369a36df409686536049af9f170e112a4cd0ef93a27c5c38509885ddc8fd"
+[1]       },
+[1]       {
+[1]         "name": "T566",
+[1]         "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8",
+[1]         "privateKey": "0x309bb7a7d34762b32dbfb7caa25b625585a9668f5efec9f4f0c9f3c4bbe81abf"
+[1]       },
+[1]       {
+[1]         "name": "T568",
+[1]         "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e",
+[1]         "privateKey": "0xee5b7738ee018475ea47dbbedbacd3d4fecb91a8005d3661663ed3f9e6c0e4b0"
+[1]       },
+[1]       {
+[1]         "name": "T9",
+[1]         "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247",
+[1]         "privateKey": "0x01234abcd5ef0123456789abcdef012345cba9a9876bcdef01234edf89a321ef"
+[1]       },
+[1]       {
+[1]         "name": "btc002_ETHEREUM",
+[1]         "address": "0xdCC7bA44d21a03bE064B67d2216AAbe408Ce4D26",
+[1]         "privateKey": "0xe476be75d251d9035ddd1aa115356b51019e3e449c9edcfe8e208799dcfed970"
+[1]       },
+[1]       {
+[1]         "name": "btc002_BITCOIN",
+[1]         "address": "bc1q46371bb43b1b72645c5cd91c39cc8d72569170",
+[1]         "privateKey": "46371bb43b1b72645c5cd91c39cc8d72569170ea0b345b7a6ebd7914fcb0e8d9"
+[1]       },
+[1]       {
+[1]         "name": "sol003_SOLANA",
+[1]         "address": "2LxuJVbvHfkoq8ChsDnUBG4m1C6TGdcWYpojUqUREQSo",
+[1]         "privateKey": "9276bfc769de0c4735fc50880c294efbcde9356c08658a8429cf68e427c40bdb13f8ee3c8710d93b14004f4c5ca1c1bd318d436f840c86f0f57c4d237d156afc"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0x04017eb2",
+[1]         "privateKey": "6f479b64baa08e676d041fb79f87d87c64fb6a68d856ab9e286add55b8cabc05"
+[1]       },
+[1]       {
+[1]         "name": "sol001_SOLANA",
+[1]         "address": "262BQdidY9u7EzmEAXX8MgxfNePkiZqC22W7cKyBdJAJ",
+[1]         "privateKey": "1c6aaa37fe5c013072d157e609cb3f2901d4ac1fdc159ffddde58dd7c69d7cc51024ecb078cb706658416c025c516400984fbc36029b735677fada11d9da20bf"
+[1]       },
+[1]       {
+[1]         "name": "sol002_SOLANA",
+[1]         "address": "9vTLjdjqMAH3XwadQVmy9428D2rjcM4zYx5yMi23yUSp",
+[1]         "privateKey": "333ba0e2041dc238f8e2245c7058ec7a7fd28bc95dd6f7fc1b2f715e02b6c958848f0fb28eae018dd3de76ff62bf2856804a29478f87b74b186883c8fe914765"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test569": {
+[1]     "password": "123",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "t569",
+[1]         "address": "0x416E017a1F6911e50F4c5ccc2604D11a71d83827",
+[1]         "privateKey": "79b4af34da39c4ac8768c7c9c92e251d3ec115f6c050d20d5ffb6b270ae06fb8"
+[1]       },
+[1]       {
+[1]         "name": "dru6",
+[1]         "address": "0xb8636aCB39bFE9aFA3cEa2Fff9B1deF8e9018e6B",
+[1]         "privateKey": "0xbcc75931da1d9462e24ad235bd53277c1978f332b90a8decb12244900907b73b"
+[1]       },
+[1]       {
+[1]         "name": "tnew1",
+[1]         "address": "0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4",
+[1]         "privateKey": "0xcc9f7b4a87e5e581864f9609dfa111b9f09cabe68c091410b5ff03dc5e938141"
+[1]       },
+[1]       {
+[1]         "name": "hello",
+[1]         "address": "0xA4484EA04676b602CDf0CDF47b969A7f1087Cde9",
+[1]         "privateKey": "0x401357b93e64ce3886641b7b2f6a924153eb69fe5de2f6136d01ea54a1c928f0"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_BITCOIN",
+[1]         "address": "bc1q422fed6ed4219632a0e8249c631c0df12db946",
+[1]         "privateKey": "422fed6ed4219632a0e8249c631c0df12db9463591601b482627eaa5acf2de0b"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_SUI",
+[1]         "address": "0x12c3b36a",
+[1]         "privateKey": "b912ea5bd0431208b1037004445aaf8d29ab22e7fb031b7f06b2013396221988"
+[1]       },
+[1]       {
+[1]         "name": "正常吗_SUI",
+[1]         "address": "0x766b013a",
+[1]         "privateKey": "0698c9dbb3abdd51c75e8ac6f5bc6173360ebddbc7f01241858a4d73f749f3f5"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0xe266d9ea9e4b43ccbb2dc69d799f3b206224ead388565eace9a67cf893876338",
+[1]         "privateKey": "e364daee9b4d44c4b227cd91749134307336f9c79d4049b4f0bc67e48e997c18"
+[1]       },
+[1]       {
+[1]         "name": "sui002_SUI",
+[1]         "address": "0x79a61a3f682c7cdd5cfc6d0aa1f0e37b52b519583b620d094c18047a63b94f54",
+[1]         "privateKey": "78a4193b6d2a7bd555f66606acfeec6b43a70a4c2e741a1155021f667ea75074"
+[1]       },
+[1]       {
+[1]         "name": "sui003_SUI",
+[1]         "address": "0x3f5d6b2a2d0cdc0970b67d9d760c39ff00357f7713573eb493fdc144720942bc",
+[1]         "privateKey": "3e5f682e280adb0179bc76917b0236ef11276c63064129ac8ae7da586f175d9c"
+[1]       },
+[1]       {
+[1]         "name": "Solana导入_ETHEREUM",
+[1]         "address": "0x1b0762FBBD1777E0229fB872F4D39C217E059Dc5",
+[1]         "privateKey": "0x07dcbd25c26deb539ace3b2c6c0a9f8ed89dc9654b3d985397bf175170e18807"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test001": {
+[1]     "password": "1234567",
+[1]     "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x695fdcc7a10beb16873ad411c146779ca7108776",
+[1]         "privateKey": "0xfd8020c15b78259b19e3e127f0a77cd8cf174c0959bead620b9614c3ce6cae95",
+[1]         "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q0fd7fbd16310b68cee78b7132c2f083f9400",
+[1]         "privateKey": "0xb3e6c6324b15b2ab8053ae694e793acbd84e06c1ac82bcaced6b0d0bc1043c17",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "fe0dadc6bbd89a48ca7ce90e823da2ebd5b989bb0542",
+[1]         "privateKey": "0xb67fe9fb184141d158799a953159b9bf8116395159d59bb6997f4569689f6e34",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0xca4500eed9f1fe80f9ff5b760c1df78111c5e82b",
+[1]         "privateKey": "0xc6142435725f5c8a1cbd21e5f0e30d59a305d4fef95b914a37aa9f9eb5d4f41c",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test019": {
+[1]     "password": "123456",
+[1]     "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x53a08b0404c1e9247c74341437e15412d076204b",
+[1]         "privateKey": "0x7642376af27f58b90290d196a7c883bf3b4b80428f7a8aebf47b22fe81effcb5",
+[1]         "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1qce6d3b6daf6b32118d2d38256de5f304d487",
+[1]         "privateKey": "0xdd84870744de984bdc5e37bd730370083cbe4fa2707b5b795ecaf8d5a1b53f01",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "325cfb5a3eed869c455ab6f7e3c4c5144aa499041af4",
+[1]         "privateKey": "0xd17633ba2e0f135bd525e1519e864370f97ff1e305a161681d4efc8b0f0e916d",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x857cd96d6ce07dd294e3a2c857f3ba1b89d76844",
+[1]         "privateKey": "0xec1e3eab19fd5c034713e6d8586f3adb7737ff86ad16689c168f6272821f2405",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "022": {
+[1]     "password": "123456",
+[1]     "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x792cdda2ca7a242be07d463013491cf591cb81e1",
+[1]         "privateKey": "0x78bafb451782c503e3d1a09f86d38498a90d88baa52476ee0707836445a11c7a",
+[1]         "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q74f6674a7f10a9fa013940f4f67419d6bd98",
+[1]         "privateKey": "0xb032ec4c84399a62ec2d5fad6d03ae7c427e5b904f48225919ef405d89e17d8e",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "23b386e788d1146b5978610d2510ce9f9171443bd0b2",
+[1]         "privateKey": "0xe19c3c8546f6a04f07ab1374c4d73f21f1f5a81bcdb7ad33ed20fff2f60b4406",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x8bdd302aa324803cf14c73a46d7144651074e264",
+[1]         "privateKey": "0x0a51569f226c9f69c32280f1546fd95e3cab4e62e35c52a048f8040c78eef874",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       },
+[1]       {
+[1]         "name": "manta001_ETHEREUM",
+[1]         "address": "0x3E2AE1BD0bf1aF7FA9515566A97f32F4A6e5149E",
+[1]         "privateKey": "0x0f4b7e2565dde7639ee9d006f5f396f3f2bb0e75cdf2f4c7415e50999c1ec179"
+[1]       },
+[1]       {
+[1]         "name": "manta001_MANTA",
+[1]         "address": "0x4f842F8A90C34B4f89b54925896CD960c07D3A16",
+[1]         "privateKey": "0x70a13750440d10d7cec7b258a39b859d1da366bb196ce96618e280958a6c2c2e"
+[1]       }
+[1]     ]
+[1]   }
+[1] }
+[1] Login failed - Invalid credentials: test596
+[1] [2025-12-18T12:06:00.896Z] GET /api/health
+[1] Body: {}
+[1] Health check endpoint hit
+[1] [2025-12-18T12:06:00.905Z] GET /api/health
+[1] Body: {}
+[1] Health check endpoint hit
+[1] [2025-12-18T12:06:00.911Z] POST /api/login
+[1] Body: { username: 'test596', password: '123456' }
+[1] Login endpoint hit
+[1] Login attempt: { username: 'test596' }
+[1] Read users data: {
+[1]   "test": {
+[1]     "password": "456",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "Main Wallet",
+[1]         "address": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "0123456789abcdef",
+[1]         "address": "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "T8",
+[1]         "address": "0x1981e8E7B2e517349c7e7FA271189EBaEec5f035",
+[1]         "privateKey": "0xbeda67dea645089bdd2c1e3a2c3607a997b32afb52043cdafe82b8b8e9f290f9"
+[1]       },
+[1]       {
+[1]         "name": "t567",
+[1]         "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf",
+[1]         "privateKey": "0xe54d427768206b1c53caeab797e5a0e0f08d51428a1d5180dbe06e9414f4db97"
+[1]       },
+[1]       {
+[1]         "name": "T562",
+[1]         "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C",
+[1]         "privateKey": "0x00c1369a36df409686536049af9f170e112a4cd0ef93a27c5c38509885ddc8fd"
+[1]       },
+[1]       {
+[1]         "name": "T566",
+[1]         "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8",
+[1]         "privateKey": "0x309bb7a7d34762b32dbfb7caa25b625585a9668f5efec9f4f0c9f3c4bbe81abf"
+[1]       },
+[1]       {
+[1]         "name": "T568",
+[1]         "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e",
+[1]         "privateKey": "0xee5b7738ee018475ea47dbbedbacd3d4fecb91a8005d3661663ed3f9e6c0e4b0"
+[1]       },
+[1]       {
+[1]         "name": "T9",
+[1]         "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247",
+[1]         "privateKey": "0x01234abcd5ef0123456789abcdef012345cba9a9876bcdef01234edf89a321ef"
+[1]       },
+[1]       {
+[1]         "name": "btc002_ETHEREUM",
+[1]         "address": "0xdCC7bA44d21a03bE064B67d2216AAbe408Ce4D26",
+[1]         "privateKey": "0xe476be75d251d9035ddd1aa115356b51019e3e449c9edcfe8e208799dcfed970"
+[1]       },
+[1]       {
+[1]         "name": "btc002_BITCOIN",
+[1]         "address": "bc1q46371bb43b1b72645c5cd91c39cc8d72569170",
+[1]         "privateKey": "46371bb43b1b72645c5cd91c39cc8d72569170ea0b345b7a6ebd7914fcb0e8d9"
+[1]       },
+[1]       {
+[1]         "name": "sol003_SOLANA",
+[1]         "address": "2LxuJVbvHfkoq8ChsDnUBG4m1C6TGdcWYpojUqUREQSo",
+[1]         "privateKey": "9276bfc769de0c4735fc50880c294efbcde9356c08658a8429cf68e427c40bdb13f8ee3c8710d93b14004f4c5ca1c1bd318d436f840c86f0f57c4d237d156afc"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0x04017eb2",
+[1]         "privateKey": "6f479b64baa08e676d041fb79f87d87c64fb6a68d856ab9e286add55b8cabc05"
+[1]       },
+[1]       {
+[1]         "name": "sol001_SOLANA",
+[1]         "address": "262BQdidY9u7EzmEAXX8MgxfNePkiZqC22W7cKyBdJAJ",
+[1]         "privateKey": "1c6aaa37fe5c013072d157e609cb3f2901d4ac1fdc159ffddde58dd7c69d7cc51024ecb078cb706658416c025c516400984fbc36029b735677fada11d9da20bf"
+[1]       },
+[1]       {
+[1]         "name": "sol002_SOLANA",
+[1]         "address": "9vTLjdjqMAH3XwadQVmy9428D2rjcM4zYx5yMi23yUSp",
+[1]         "privateKey": "333ba0e2041dc238f8e2245c7058ec7a7fd28bc95dd6f7fc1b2f715e02b6c958848f0fb28eae018dd3de76ff62bf2856804a29478f87b74b186883c8fe914765"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test569": {
+[1]     "password": "123",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "t569",
+[1]         "address": "0x416E017a1F6911e50F4c5ccc2604D11a71d83827",
+[1]         "privateKey": "79b4af34da39c4ac8768c7c9c92e251d3ec115f6c050d20d5ffb6b270ae06fb8"
+[1]       },
+[1]       {
+[1]         "name": "dru6",
+[1]         "address": "0xb8636aCB39bFE9aFA3cEa2Fff9B1deF8e9018e6B",
+[1]         "privateKey": "0xbcc75931da1d9462e24ad235bd53277c1978f332b90a8decb12244900907b73b"
+[1]       },
+[1]       {
+[1]         "name": "tnew1",
+[1]         "address": "0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4",
+[1]         "privateKey": "0xcc9f7b4a87e5e581864f9609dfa111b9f09cabe68c091410b5ff03dc5e938141"
+[1]       },
+[1]       {
+[1]         "name": "hello",
+[1]         "address": "0xA4484EA04676b602CDf0CDF47b969A7f1087Cde9",
+[1]         "privateKey": "0x401357b93e64ce3886641b7b2f6a924153eb69fe5de2f6136d01ea54a1c928f0"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_BITCOIN",
+[1]         "address": "bc1q422fed6ed4219632a0e8249c631c0df12db946",
+[1]         "privateKey": "422fed6ed4219632a0e8249c631c0df12db9463591601b482627eaa5acf2de0b"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_SUI",
+[1]         "address": "0x12c3b36a",
+[1]         "privateKey": "b912ea5bd0431208b1037004445aaf8d29ab22e7fb031b7f06b2013396221988"
+[1]       },
+[1]       {
+[1]         "name": "正常吗_SUI",
+[1]         "address": "0x766b013a",
+[1]         "privateKey": "0698c9dbb3abdd51c75e8ac6f5bc6173360ebddbc7f01241858a4d73f749f3f5"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0xe266d9ea9e4b43ccbb2dc69d799f3b206224ead388565eace9a67cf893876338",
+[1]         "privateKey": "e364daee9b4d44c4b227cd91749134307336f9c79d4049b4f0bc67e48e997c18"
+[1]       },
+[1]       {
+[1]         "name": "sui002_SUI",
+[1]         "address": "0x79a61a3f682c7cdd5cfc6d0aa1f0e37b52b519583b620d094c18047a63b94f54",
+[1]         "privateKey": "78a4193b6d2a7bd555f66606acfeec6b43a70a4c2e741a1155021f667ea75074"
+[1]       },
+[1]       {
+[1]         "name": "sui003_SUI",
+[1]         "address": "0x3f5d6b2a2d0cdc0970b67d9d760c39ff00357f7713573eb493fdc144720942bc",
+[1]         "privateKey": "3e5f682e280adb0179bc76917b0236ef11276c63064129ac8ae7da586f175d9c"
+[1]       },
+[1]       {
+[1]         "name": "Solana导入_ETHEREUM",
+[1]         "address": "0x1b0762FBBD1777E0229fB872F4D39C217E059Dc5",
+[1]         "privateKey": "0x07dcbd25c26deb539ace3b2c6c0a9f8ed89dc9654b3d985397bf175170e18807"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test001": {
+[1]     "password": "1234567",
+[1]     "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x695fdcc7a10beb16873ad411c146779ca7108776",
+[1]         "privateKey": "0xfd8020c15b78259b19e3e127f0a77cd8cf174c0959bead620b9614c3ce6cae95",
+[1]         "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q0fd7fbd16310b68cee78b7132c2f083f9400",
+[1]         "privateKey": "0xb3e6c6324b15b2ab8053ae694e793acbd84e06c1ac82bcaced6b0d0bc1043c17",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "fe0dadc6bbd89a48ca7ce90e823da2ebd5b989bb0542",
+[1]         "privateKey": "0xb67fe9fb184141d158799a953159b9bf8116395159d59bb6997f4569689f6e34",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0xca4500eed9f1fe80f9ff5b760c1df78111c5e82b",
+[1]         "privateKey": "0xc6142435725f5c8a1cbd21e5f0e30d59a305d4fef95b914a37aa9f9eb5d4f41c",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test019": {
+[1]     "password": "123456",
+[1]     "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x53a08b0404c1e9247c74341437e15412d076204b",
+[1]         "privateKey": "0x7642376af27f58b90290d196a7c883bf3b4b80428f7a8aebf47b22fe81effcb5",
+[1]         "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1qce6d3b6daf6b32118d2d38256de5f304d487",
+[1]         "privateKey": "0xdd84870744de984bdc5e37bd730370083cbe4fa2707b5b795ecaf8d5a1b53f01",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "325cfb5a3eed869c455ab6f7e3c4c5144aa499041af4",
+[1]         "privateKey": "0xd17633ba2e0f135bd525e1519e864370f97ff1e305a161681d4efc8b0f0e916d",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x857cd96d6ce07dd294e3a2c857f3ba1b89d76844",
+[1]         "privateKey": "0xec1e3eab19fd5c034713e6d8586f3adb7737ff86ad16689c168f6272821f2405",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "022": {
+[1]     "password": "123456",
+[1]     "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x792cdda2ca7a242be07d463013491cf591cb81e1",
+[1]         "privateKey": "0x78bafb451782c503e3d1a09f86d38498a90d88baa52476ee0707836445a11c7a",
+[1]         "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q74f6674a7f10a9fa013940f4f67419d6bd98",
+[1]         "privateKey": "0xb032ec4c84399a62ec2d5fad6d03ae7c427e5b904f48225919ef405d89e17d8e",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "23b386e788d1146b5978610d2510ce9f9171443bd0b2",
+[1]         "privateKey": "0xe19c3c8546f6a04f07ab1374c4d73f21f1f5a81bcdb7ad33ed20fff2f60b4406",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x8bdd302aa324803cf14c73a46d7144651074e264",
+[1]         "privateKey": "0x0a51569f226c9f69c32280f1546fd95e3cab4e62e35c52a048f8040c78eef874",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       },
+[1]       {
+[1]         "name": "manta001_ETHEREUM",
+[1]         "address": "0x3E2AE1BD0bf1aF7FA9515566A97f32F4A6e5149E",
+[1]         "privateKey": "0x0f4b7e2565dde7639ee9d006f5f396f3f2bb0e75cdf2f4c7415e50999c1ec179"
+[1]       },
+[1]       {
+[1]         "name": "manta001_MANTA",
+[1]         "address": "0x4f842F8A90C34B4f89b54925896CD960c07D3A16",
+[1]         "privateKey": "0x70a13750440d10d7cec7b258a39b859d1da366bb196ce96618e280958a6c2c2e"
+[1]       }
+[1]     ]
+[1]   }
+[1] }
+[1] Login failed - Invalid credentials: test596
+[1] [2025-12-18T12:06:09.968Z] GET /api/health
+[1] Body: {}
+[1] Health check endpoint hit
+[1] [2025-12-18T12:06:09.975Z] GET /api/health
+[1] Body: {}
+[1] Health check endpoint hit
+[1] [2025-12-18T12:06:09.985Z] POST /api/login
+[1] Body: { username: 'test0596', password: '123' }
+[1] Login endpoint hit
+[1] Login attempt: { username: 'test0596' }
+[1] Read users data: {
+[1]   "test": {
+[1]     "password": "456",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "Main Wallet",
+[1]         "address": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "0123456789abcdef",
+[1]         "address": "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "T8",
+[1]         "address": "0x1981e8E7B2e517349c7e7FA271189EBaEec5f035",
+[1]         "privateKey": "0xbeda67dea645089bdd2c1e3a2c3607a997b32afb52043cdafe82b8b8e9f290f9"
+[1]       },
+[1]       {
+[1]         "name": "t567",
+[1]         "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf",
+[1]         "privateKey": "0xe54d427768206b1c53caeab797e5a0e0f08d51428a1d5180dbe06e9414f4db97"
+[1]       },
+[1]       {
+[1]         "name": "T562",
+[1]         "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C",
+[1]         "privateKey": "0x00c1369a36df409686536049af9f170e112a4cd0ef93a27c5c38509885ddc8fd"
+[1]       },
+[1]       {
+[1]         "name": "T566",
+[1]         "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8",
+[1]         "privateKey": "0x309bb7a7d34762b32dbfb7caa25b625585a9668f5efec9f4f0c9f3c4bbe81abf"
+[1]       },
+[1]       {
+[1]         "name": "T568",
+[1]         "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e",
+[1]         "privateKey": "0xee5b7738ee018475ea47dbbedbacd3d4fecb91a8005d3661663ed3f9e6c0e4b0"
+[1]       },
+[1]       {
+[1]         "name": "T9",
+[1]         "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247",
+[1]         "privateKey": "0x01234abcd5ef0123456789abcdef012345cba9a9876bcdef01234edf89a321ef"
+[1]       },
+[1]       {
+[1]         "name": "btc002_ETHEREUM",
+[1]         "address": "0xdCC7bA44d21a03bE064B67d2216AAbe408Ce4D26",
+[1]         "privateKey": "0xe476be75d251d9035ddd1aa115356b51019e3e449c9edcfe8e208799dcfed970"
+[1]       },
+[1]       {
+[1]         "name": "btc002_BITCOIN",
+[1]         "address": "bc1q46371bb43b1b72645c5cd91c39cc8d72569170",
+[1]         "privateKey": "46371bb43b1b72645c5cd91c39cc8d72569170ea0b345b7a6ebd7914fcb0e8d9"
+[1]       },
+[1]       {
+[1]         "name": "sol003_SOLANA",
+[1]         "address": "2LxuJVbvHfkoq8ChsDnUBG4m1C6TGdcWYpojUqUREQSo",
+[1]         "privateKey": "9276bfc769de0c4735fc50880c294efbcde9356c08658a8429cf68e427c40bdb13f8ee3c8710d93b14004f4c5ca1c1bd318d436f840c86f0f57c4d237d156afc"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0x04017eb2",
+[1]         "privateKey": "6f479b64baa08e676d041fb79f87d87c64fb6a68d856ab9e286add55b8cabc05"
+[1]       },
+[1]       {
+[1]         "name": "sol001_SOLANA",
+[1]         "address": "262BQdidY9u7EzmEAXX8MgxfNePkiZqC22W7cKyBdJAJ",
+[1]         "privateKey": "1c6aaa37fe5c013072d157e609cb3f2901d4ac1fdc159ffddde58dd7c69d7cc51024ecb078cb706658416c025c516400984fbc36029b735677fada11d9da20bf"
+[1]       },
+[1]       {
+[1]         "name": "sol002_SOLANA",
+[1]         "address": "9vTLjdjqMAH3XwadQVmy9428D2rjcM4zYx5yMi23yUSp",
+[1]         "privateKey": "333ba0e2041dc238f8e2245c7058ec7a7fd28bc95dd6f7fc1b2f715e02b6c958848f0fb28eae018dd3de76ff62bf2856804a29478f87b74b186883c8fe914765"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test569": {
+[1]     "password": "123",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "t569",
+[1]         "address": "0x416E017a1F6911e50F4c5ccc2604D11a71d83827",
+[1]         "privateKey": "79b4af34da39c4ac8768c7c9c92e251d3ec115f6c050d20d5ffb6b270ae06fb8"
+[1]       },
+[1]       {
+[1]         "name": "dru6",
+[1]         "address": "0xb8636aCB39bFE9aFA3cEa2Fff9B1deF8e9018e6B",
+[1]         "privateKey": "0xbcc75931da1d9462e24ad235bd53277c1978f332b90a8decb12244900907b73b"
+[1]       },
+[1]       {
+[1]         "name": "tnew1",
+[1]         "address": "0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4",
+[1]         "privateKey": "0xcc9f7b4a87e5e581864f9609dfa111b9f09cabe68c091410b5ff03dc5e938141"
+[1]       },
+[1]       {
+[1]         "name": "hello",
+[1]         "address": "0xA4484EA04676b602CDf0CDF47b969A7f1087Cde9",
+[1]         "privateKey": "0x401357b93e64ce3886641b7b2f6a924153eb69fe5de2f6136d01ea54a1c928f0"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_BITCOIN",
+[1]         "address": "bc1q422fed6ed4219632a0e8249c631c0df12db946",
+[1]         "privateKey": "422fed6ed4219632a0e8249c631c0df12db9463591601b482627eaa5acf2de0b"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_SUI",
+[1]         "address": "0x12c3b36a",
+[1]         "privateKey": "b912ea5bd0431208b1037004445aaf8d29ab22e7fb031b7f06b2013396221988"
+[1]       },
+[1]       {
+[1]         "name": "正常吗_SUI",
+[1]         "address": "0x766b013a",
+[1]         "privateKey": "0698c9dbb3abdd51c75e8ac6f5bc6173360ebddbc7f01241858a4d73f749f3f5"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0xe266d9ea9e4b43ccbb2dc69d799f3b206224ead388565eace9a67cf893876338",
+[1]         "privateKey": "e364daee9b4d44c4b227cd91749134307336f9c79d4049b4f0bc67e48e997c18"
+[1]       },
+[1]       {
+[1]         "name": "sui002_SUI",
+[1]         "address": "0x79a61a3f682c7cdd5cfc6d0aa1f0e37b52b519583b620d094c18047a63b94f54",
+[1]         "privateKey": "78a4193b6d2a7bd555f66606acfeec6b43a70a4c2e741a1155021f667ea75074"
+[1]       },
+[1]       {
+[1]         "name": "sui003_SUI",
+[1]         "address": "0x3f5d6b2a2d0cdc0970b67d9d760c39ff00357f7713573eb493fdc144720942bc",
+[1]         "privateKey": "3e5f682e280adb0179bc76917b0236ef11276c63064129ac8ae7da586f175d9c"
+[1]       },
+[1]       {
+[1]         "name": "Solana导入_ETHEREUM",
+[1]         "address": "0x1b0762FBBD1777E0229fB872F4D39C217E059Dc5",
+[1]         "privateKey": "0x07dcbd25c26deb539ace3b2c6c0a9f8ed89dc9654b3d985397bf175170e18807"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test001": {
+[1]     "password": "1234567",
+[1]     "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x695fdcc7a10beb16873ad411c146779ca7108776",
+[1]         "privateKey": "0xfd8020c15b78259b19e3e127f0a77cd8cf174c0959bead620b9614c3ce6cae95",
+[1]         "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q0fd7fbd16310b68cee78b7132c2f083f9400",
+[1]         "privateKey": "0xb3e6c6324b15b2ab8053ae694e793acbd84e06c1ac82bcaced6b0d0bc1043c17",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "fe0dadc6bbd89a48ca7ce90e823da2ebd5b989bb0542",
+[1]         "privateKey": "0xb67fe9fb184141d158799a953159b9bf8116395159d59bb6997f4569689f6e34",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0xca4500eed9f1fe80f9ff5b760c1df78111c5e82b",
+[1]         "privateKey": "0xc6142435725f5c8a1cbd21e5f0e30d59a305d4fef95b914a37aa9f9eb5d4f41c",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test019": {
+[1]     "password": "123456",
+[1]     "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x53a08b0404c1e9247c74341437e15412d076204b",
+[1]         "privateKey": "0x7642376af27f58b90290d196a7c883bf3b4b80428f7a8aebf47b22fe81effcb5",
+[1]         "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1qce6d3b6daf6b32118d2d38256de5f304d487",
+[1]         "privateKey": "0xdd84870744de984bdc5e37bd730370083cbe4fa2707b5b795ecaf8d5a1b53f01",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "325cfb5a3eed869c455ab6f7e3c4c5144aa499041af4",
+[1]         "privateKey": "0xd17633ba2e0f135bd525e1519e864370f97ff1e305a161681d4efc8b0f0e916d",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x857cd96d6ce07dd294e3a2c857f3ba1b89d76844",
+[1]         "privateKey": "0xec1e3eab19fd5c034713e6d8586f3adb7737ff86ad16689c168f6272821f2405",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "022": {
+[1]     "password": "123456",
+[1]     "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x792cdda2ca7a242be07d463013491cf591cb81e1",
+[1]         "privateKey": "0x78bafb451782c503e3d1a09f86d38498a90d88baa52476ee0707836445a11c7a",
+[1]         "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q74f6674a7f10a9fa013940f4f67419d6bd98",
+[1]         "privateKey": "0xb032ec4c84399a62ec2d5fad6d03ae7c427e5b904f48225919ef405d89e17d8e",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "23b386e788d1146b5978610d2510ce9f9171443bd0b2",
+[1]         "privateKey": "0xe19c3c8546f6a04f07ab1374c4d73f21f1f5a81bcdb7ad33ed20fff2f60b4406",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x8bdd302aa324803cf14c73a46d7144651074e264",
+[1]         "privateKey": "0x0a51569f226c9f69c32280f1546fd95e3cab4e62e35c52a048f8040c78eef874",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       },
+[1]       {
+[1]         "name": "manta001_ETHEREUM",
+[1]         "address": "0x3E2AE1BD0bf1aF7FA9515566A97f32F4A6e5149E",
+[1]         "privateKey": "0x0f4b7e2565dde7639ee9d006f5f396f3f2bb0e75cdf2f4c7415e50999c1ec179"
+[1]       },
+[1]       {
+[1]         "name": "manta001_MANTA",
+[1]         "address": "0x4f842F8A90C34B4f89b54925896CD960c07D3A16",
+[1]         "privateKey": "0x70a13750440d10d7cec7b258a39b859d1da366bb196ce96618e280958a6c2c2e"
+[1]       }
+[1]     ]
+[1]   }
+[1] }
+[1] Login failed - Invalid credentials: test0596
+[1] [2025-12-18T12:09:07.854Z] GET /api/health
+[1] Body: {}
+[1] Health check endpoint hit
+[1] [2025-12-18T12:09:07.860Z] GET /api/health
+[1] Body: {}
+[1] Health check endpoint hit
+[1] [2025-12-18T12:09:07.870Z] POST /api/login
+[1] Body: { username: 'test596', password: '123' }
+[1] Login endpoint hit
+[1] Login attempt: { username: 'test596' }
+[1] Read users data: {
+[1]   "test": {
+[1]     "password": "456",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "Main Wallet",
+[1]         "address": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "0123456789abcdef",
+[1]         "address": "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c",
+[1]         "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+[1]       },
+[1]       {
+[1]         "name": "T8",
+[1]         "address": "0x1981e8E7B2e517349c7e7FA271189EBaEec5f035",
+[1]         "privateKey": "0xbeda67dea645089bdd2c1e3a2c3607a997b32afb52043cdafe82b8b8e9f290f9"
+[1]       },
+[1]       {
+[1]         "name": "t567",
+[1]         "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf",
+[1]         "privateKey": "0xe54d427768206b1c53caeab797e5a0e0f08d51428a1d5180dbe06e9414f4db97"
+[1]       },
+[1]       {
+[1]         "name": "T562",
+[1]         "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C",
+[1]         "privateKey": "0x00c1369a36df409686536049af9f170e112a4cd0ef93a27c5c38509885ddc8fd"
+[1]       },
+[1]       {
+[1]         "name": "T566",
+[1]         "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8",
+[1]         "privateKey": "0x309bb7a7d34762b32dbfb7caa25b625585a9668f5efec9f4f0c9f3c4bbe81abf"
+[1]       },
+[1]       {
+[1]         "name": "T568",
+[1]         "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e",
+[1]         "privateKey": "0xee5b7738ee018475ea47dbbedbacd3d4fecb91a8005d3661663ed3f9e6c0e4b0"
+[1]       },
+[1]       {
+[1]         "name": "T9",
+[1]         "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247",
+[1]         "privateKey": "0x01234abcd5ef0123456789abcdef012345cba9a9876bcdef01234edf89a321ef"
+[1]       },
+[1]       {
+[1]         "name": "btc002_ETHEREUM",
+[1]         "address": "0xdCC7bA44d21a03bE064B67d2216AAbe408Ce4D26",
+[1]         "privateKey": "0xe476be75d251d9035ddd1aa115356b51019e3e449c9edcfe8e208799dcfed970"
+[1]       },
+[1]       {
+[1]         "name": "btc002_BITCOIN",
+[1]         "address": "bc1q46371bb43b1b72645c5cd91c39cc8d72569170",
+[1]         "privateKey": "46371bb43b1b72645c5cd91c39cc8d72569170ea0b345b7a6ebd7914fcb0e8d9"
+[1]       },
+[1]       {
+[1]         "name": "sol003_SOLANA",
+[1]         "address": "2LxuJVbvHfkoq8ChsDnUBG4m1C6TGdcWYpojUqUREQSo",
+[1]         "privateKey": "9276bfc769de0c4735fc50880c294efbcde9356c08658a8429cf68e427c40bdb13f8ee3c8710d93b14004f4c5ca1c1bd318d436f840c86f0f57c4d237d156afc"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0x04017eb2",
+[1]         "privateKey": "6f479b64baa08e676d041fb79f87d87c64fb6a68d856ab9e286add55b8cabc05"
+[1]       },
+[1]       {
+[1]         "name": "sol001_SOLANA",
+[1]         "address": "262BQdidY9u7EzmEAXX8MgxfNePkiZqC22W7cKyBdJAJ",
+[1]         "privateKey": "1c6aaa37fe5c013072d157e609cb3f2901d4ac1fdc159ffddde58dd7c69d7cc51024ecb078cb706658416c025c516400984fbc36029b735677fada11d9da20bf"
+[1]       },
+[1]       {
+[1]         "name": "sol002_SOLANA",
+[1]         "address": "9vTLjdjqMAH3XwadQVmy9428D2rjcM4zYx5yMi23yUSp",
+[1]         "privateKey": "333ba0e2041dc238f8e2245c7058ec7a7fd28bc95dd6f7fc1b2f715e02b6c958848f0fb28eae018dd3de76ff62bf2856804a29478f87b74b186883c8fe914765"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test569": {
+[1]     "password": "123",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "t569",
+[1]         "address": "0x416E017a1F6911e50F4c5ccc2604D11a71d83827",
+[1]         "privateKey": "79b4af34da39c4ac8768c7c9c92e251d3ec115f6c050d20d5ffb6b270ae06fb8"
+[1]       },
+[1]       {
+[1]         "name": "dru6",
+[1]         "address": "0xb8636aCB39bFE9aFA3cEa2Fff9B1deF8e9018e6B",
+[1]         "privateKey": "0xbcc75931da1d9462e24ad235bd53277c1978f332b90a8decb12244900907b73b"
+[1]       },
+[1]       {
+[1]         "name": "tnew1",
+[1]         "address": "0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4",
+[1]         "privateKey": "0xcc9f7b4a87e5e581864f9609dfa111b9f09cabe68c091410b5ff03dc5e938141"
+[1]       },
+[1]       {
+[1]         "name": "hello",
+[1]         "address": "0xA4484EA04676b602CDf0CDF47b969A7f1087Cde9",
+[1]         "privateKey": "0x401357b93e64ce3886641b7b2f6a924153eb69fe5de2f6136d01ea54a1c928f0"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_BITCOIN",
+[1]         "address": "bc1q422fed6ed4219632a0e8249c631c0df12db946",
+[1]         "privateKey": "422fed6ed4219632a0e8249c631c0df12db9463591601b482627eaa5acf2de0b"
+[1]       },
+[1]       {
+[1]         "name": "bit and sui_SUI",
+[1]         "address": "0x12c3b36a",
+[1]         "privateKey": "b912ea5bd0431208b1037004445aaf8d29ab22e7fb031b7f06b2013396221988"
+[1]       },
+[1]       {
+[1]         "name": "正常吗_SUI",
+[1]         "address": "0x766b013a",
+[1]         "privateKey": "0698c9dbb3abdd51c75e8ac6f5bc6173360ebddbc7f01241858a4d73f749f3f5"
+[1]       },
+[1]       {
+[1]         "name": "sui001_SUI",
+[1]         "address": "0xe266d9ea9e4b43ccbb2dc69d799f3b206224ead388565eace9a67cf893876338",
+[1]         "privateKey": "e364daee9b4d44c4b227cd91749134307336f9c79d4049b4f0bc67e48e997c18"
+[1]       },
+[1]       {
+[1]         "name": "sui002_SUI",
+[1]         "address": "0x79a61a3f682c7cdd5cfc6d0aa1f0e37b52b519583b620d094c18047a63b94f54",
+[1]         "privateKey": "78a4193b6d2a7bd555f66606acfeec6b43a70a4c2e741a1155021f667ea75074"
+[1]       },
+[1]       {
+[1]         "name": "sui003_SUI",
+[1]         "address": "0x3f5d6b2a2d0cdc0970b67d9d760c39ff00357f7713573eb493fdc144720942bc",
+[1]         "privateKey": "3e5f682e280adb0179bc76917b0236ef11276c63064129ac8ae7da586f175d9c"
+[1]       },
+[1]       {
+[1]         "name": "Solana导入_ETHEREUM",
+[1]         "address": "0x1b0762FBBD1777E0229fB872F4D39C217E059Dc5",
+[1]         "privateKey": "0x07dcbd25c26deb539ace3b2c6c0a9f8ed89dc9654b3d985397bf175170e18807"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test001": {
+[1]     "password": "1234567",
+[1]     "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x695fdcc7a10beb16873ad411c146779ca7108776",
+[1]         "privateKey": "0xfd8020c15b78259b19e3e127f0a77cd8cf174c0959bead620b9614c3ce6cae95",
+[1]         "mnemonic": "amateur alter aim advice apology anchor any angry action absorb anxiety anchor",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q0fd7fbd16310b68cee78b7132c2f083f9400",
+[1]         "privateKey": "0xb3e6c6324b15b2ab8053ae694e793acbd84e06c1ac82bcaced6b0d0bc1043c17",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "fe0dadc6bbd89a48ca7ce90e823da2ebd5b989bb0542",
+[1]         "privateKey": "0xb67fe9fb184141d158799a953159b9bf8116395159d59bb6997f4569689f6e34",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0xca4500eed9f1fe80f9ff5b760c1df78111c5e82b",
+[1]         "privateKey": "0xc6142435725f5c8a1cbd21e5f0e30d59a305d4fef95b914a37aa9f9eb5d4f41c",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "test019": {
+[1]     "password": "123456",
+[1]     "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x53a08b0404c1e9247c74341437e15412d076204b",
+[1]         "privateKey": "0x7642376af27f58b90290d196a7c883bf3b4b80428f7a8aebf47b22fe81effcb5",
+[1]         "mnemonic": "alert apart anxiety album amount agree addict ankle amazing aerobic action annual",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1qce6d3b6daf6b32118d2d38256de5f304d487",
+[1]         "privateKey": "0xdd84870744de984bdc5e37bd730370083cbe4fa2707b5b795ecaf8d5a1b53f01",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "325cfb5a3eed869c455ab6f7e3c4c5144aa499041af4",
+[1]         "privateKey": "0xd17633ba2e0f135bd525e1519e864370f97ff1e305a161681d4efc8b0f0e916d",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x857cd96d6ce07dd294e3a2c857f3ba1b89d76844",
+[1]         "privateKey": "0xec1e3eab19fd5c034713e6d8586f3adb7737ff86ad16689c168f6272821f2405",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       }
+[1]     ]
+[1]   },
+[1]   "022": {
+[1]     "password": "123456",
+[1]     "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]     "wallets": [
+[1]       {
+[1]         "name": "ETHEREUM_1",
+[1]         "address": "0x792cdda2ca7a242be07d463013491cf591cb81e1",
+[1]         "privateKey": "0x78bafb451782c503e3d1a09f86d38498a90d88baa52476ee0707836445a11c7a",
+[1]         "mnemonic": "among apple absorb arena arrest armed actual alpha allow air afraid age",
+[1]         "derivationPath": "m/44'/60'/0'/0/0",
+[1]         "networkType": "ETHEREUM"
+[1]       },
+[1]       {
+[1]         "name": "BITCOIN_2",
+[1]         "address": "bc1q74f6674a7f10a9fa013940f4f67419d6bd98",
+[1]         "privateKey": "0xb032ec4c84399a62ec2d5fad6d03ae7c427e5b904f48225919ef405d89e17d8e",
+[1]         "derivationPath": "m/44'/0'/0'/0/1",
+[1]         "networkType": "BITCOIN"
+[1]       },
+[1]       {
+[1]         "name": "SOLANA_3",
+[1]         "address": "23b386e788d1146b5978610d2510ce9f9171443bd0b2",
+[1]         "privateKey": "0xe19c3c8546f6a04f07ab1374c4d73f21f1f5a81bcdb7ad33ed20fff2f60b4406",
+[1]         "derivationPath": "m/44'/501'/0'/0'/2",
+[1]         "networkType": "SOLANA"
+[1]       },
+[1]       {
+[1]         "name": "SUI_4",
+[1]         "address": "0x8bdd302aa324803cf14c73a46d7144651074e264",
+[1]         "privateKey": "0x0a51569f226c9f69c32280f1546fd95e3cab4e62e35c52a048f8040c78eef874",
+[1]         "derivationPath": "m/44'/784'/0'/0'/3",
+[1]         "networkType": "SUI"
+[1]       },
+[1]       {
+[1]         "name": "manta001_ETHEREUM",
+[1]         "address": "0x3E2AE1BD0bf1aF7FA9515566A97f32F4A6e5149E",
+[1]         "privateKey": "0x0f4b7e2565dde7639ee9d006f5f396f3f2bb0e75cdf2f4c7415e50999c1ec179"
+[1]       },
+[1]       {
+[1]         "name": "manta001_MANTA",
+[1]         "address": "0x4f842F8A90C34B4f89b54925896CD960c07D3A16",
+[1]         "privateKey": "0x70a13750440d10d7cec7b258a39b859d1da366bb196ce96618e280958a6c2c2e"
+[1]       }
+[1]     ]
+[1]   }
+[1] }
+[1] Login failed - Invalid credentials: test596

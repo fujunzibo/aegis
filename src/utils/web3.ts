@@ -12,7 +12,9 @@ export const createWeb3Instance = (networkId: string = 'ethereum'): Web3 => {
     bsc: 'https://bsc.publicnode.com',
     avalanche: 'https://avalanche.publicnode.com',
     blast: 'https://rpc.blast.io',
-    manta: 'https://pacific-rpc.manta.network',
+    // Manta 和 AlienX 通过代理访问，避免 CORS 错误
+    manta: SERVER_CONFIG.getProxyEndpoint('/api/rpc/manta'),
+    alienx: SERVER_CONFIG.getProxyEndpoint('/api/rpc/alienx'),
     base: 'https://base.publicnode.com',
     celo: 'https://1rpc.io/celo',
     zksync: 'https://zksync.publicnode.com',

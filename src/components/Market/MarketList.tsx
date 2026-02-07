@@ -22,7 +22,6 @@ const ITEMS_PER_PAGE = 100;
 const MarketList: React.FC = () => {
   const { t } = useTranslation();
   const [allCryptoList, setAllCryptoList] = useState<CryptoData[]>([]);
-  const [displayedCryptoList, setDisplayedCryptoList] = useState<CryptoData[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [showWatchlistOnly, setShowWatchlistOnly] = useState(false);
   const [selectedCrypto, setSelectedCrypto] = useState<string | null>(null);
@@ -81,9 +80,6 @@ const MarketList: React.FC = () => {
       });
 
       if (hasUpdates) {
-        const start = (currentPage - 1) * ITEMS_PER_PAGE;
-        const end = start + ITEMS_PER_PAGE;
-        setDisplayedCryptoList(updated.slice(start, end));
         return updated;
       }
       return prevList;
@@ -150,13 +146,6 @@ const MarketList: React.FC = () => {
         
         if (isMounted && data && Array.isArray(data)) {
           setAllCryptoList(data);
-          
-          // 设置当前页显示的数据
-          const start = (currentPage - 1) * ITEMS_PER_PAGE;
-          const end = start + ITEMS_PER_PAGE;
-          setDisplayedCryptoList(data.slice(start, end));
-          
-          setTotalPages(Math.ceil(data.length / ITEMS_PER_PAGE));
           setIsLoading(false);
         }
       } catch (error) {
@@ -181,7 +170,8 @@ const MarketList: React.FC = () => {
 
   // 说明：已通过 setupWebSocket 注册回调，这里不再重复注册，避免重复更新与日志风暴
 
-  const filteredCryptoList = displayedCryptoList
+  // 先对所有数据进行搜索过滤和排序，然后再分页
+  const filteredAndSortedList = allCryptoList
     .filter(crypto => {
       const matchesSearch = (
         crypto.symbol.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -206,6 +196,14 @@ const MarketList: React.FC = () => {
       return 0;
     });
 
+  // 根据过滤后的数据计算总页数
+  const filteredTotalPages = Math.max(1, Math.ceil(filteredAndSortedList.length / ITEMS_PER_PAGE));
+  
+  // 从过滤后的数据中获取当前页的数据
+  const start = (currentPage - 1) * ITEMS_PER_PAGE;
+  const end = start + ITEMS_PER_PAGE;
+  const filteredCryptoList = filteredAndSortedList.slice(start, end);
+
   const handleSort = (key: keyof CryptoData) => {
     setSortConfig(prevConfig => ({
       key,
@@ -229,11 +227,20 @@ const MarketList: React.FC = () => {
 
   // 修改页面切换处理
   const handlePageChange = useCallback((newPage: number) => {
-    if (newPage > 0 && newPage <= totalPages) {
+    const filteredList = allCryptoList.filter(crypto => {
+      const matchesSearch = (
+        crypto.symbol.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        crypto.name.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+      return showWatchlistOnly ? crypto.isWatchlisted && matchesSearch : matchesSearch;
+    });
+    const maxPages = Math.max(1, Math.ceil(filteredList.length / ITEMS_PER_PAGE));
+    
+    if (newPage > 0 && newPage <= maxPages) {
       setCurrentPage(newPage);
       window.scrollTo(0, 0);
     }
-  }, [totalPages]);
+  }, [allCryptoList, searchTerm, showWatchlistOnly]);
 
   const intervals = [
     { value: '1s', label: '1秒' },
@@ -251,20 +258,28 @@ const MarketList: React.FC = () => {
     return sortConfig.direction === 'asc' ? '↑' : '↓';
   };
 
-  // 修改分页效果
+  // 当搜索词或筛选条件改变时，重置到第一页
   useEffect(() => {
-    if (allCryptoList.length > 0) {
-      console.log(`Total crypto items: ${allCryptoList.length}`);
-      console.log(`Current page: ${currentPage}, Items per page: ${ITEMS_PER_PAGE}`);
-      
-      const start = (currentPage - 1) * ITEMS_PER_PAGE;
-      const end = start + ITEMS_PER_PAGE;
-      const pageData = allCryptoList.slice(start, end);
-      
-      console.log(`Displaying items ${start+1} to ${end} (${pageData.length} items)`);
-      setDisplayedCryptoList(pageData);
+    setCurrentPage(1);
+  }, [searchTerm, showWatchlistOnly]);
+
+  // 更新总页数（基于过滤后的数据）
+  useEffect(() => {
+    const filteredList = allCryptoList.filter(crypto => {
+      const matchesSearch = (
+        crypto.symbol.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        crypto.name.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+      return showWatchlistOnly ? crypto.isWatchlisted && matchesSearch : matchesSearch;
+    });
+    const newTotalPages = Math.max(1, Math.ceil(filteredList.length / ITEMS_PER_PAGE));
+    setTotalPages(newTotalPages);
+    
+    // 如果当前页超出范围，重置到第一页
+    if (currentPage > newTotalPages) {
+      setCurrentPage(1);
     }
-  }, [currentPage, allCryptoList]);
+  }, [allCryptoList, searchTerm, showWatchlistOnly, currentPage]);
 
   if (isLoading && allCryptoList.length === 0) {
     return (
@@ -453,13 +468,13 @@ const MarketList: React.FC = () => {
             上一页
           </button>
           <span className="px-4 py-2">
-            第 {currentPage} / {totalPages} 页
+            第 {currentPage} / {filteredTotalPages} 页
           </span>
           <button
             onClick={() => handlePageChange(currentPage + 1)}
-            disabled={currentPage === totalPages}
+            disabled={currentPage === filteredTotalPages}
             className={`px-4 py-2 rounded-lg ${
-              currentPage === totalPages
+              currentPage === filteredTotalPages
                 ? 'bg-gray-100 text-gray-400'
                 : 'bg-blue-500 text-white hover:bg-blue-600'
             }`}

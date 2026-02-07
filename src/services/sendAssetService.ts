@@ -237,8 +237,31 @@ class SendAssetService {
       
       const web3 = createWeb3Instance(networkName);
       
+      // 验证和格式化私钥
+      if (!privateKey || typeof privateKey !== 'string') {
+        throw new Error('私钥无效: 私钥必须是字符串格式');
+      }
+      
+      // 确保私钥有 0x 前缀（web3.js 要求）
+      let formattedPrivateKey = privateKey.trim();
+      if (!formattedPrivateKey.startsWith('0x')) {
+        formattedPrivateKey = '0x' + formattedPrivateKey;
+      }
+      
+      // 验证私钥长度（应该是 66 个字符：0x + 64 个十六进制字符）
+      if (formattedPrivateKey.length !== 66) {
+        throw new Error(`私钥格式无效: 长度应为 66 个字符（当前: ${formattedPrivateKey.length}），格式应为 0x 后跟 64 个十六进制字符`);
+      }
+      
+      // 验证是否为有效的十六进制字符串
+      if (!/^0x[a-fA-F0-9]{64}$/.test(formattedPrivateKey)) {
+        throw new Error('私钥格式无效: 必须是有效的十六进制字符串（0x 后跟 64 个十六进制字符）');
+      }
+      
+      console.log('私钥验证通过，长度:', formattedPrivateKey.length);
+      
       // 添加账户
-      const account = web3.eth.accounts.privateKeyToAccount(privateKey);
+      const account = web3.eth.accounts.privateKeyToAccount(formattedPrivateKey);
       web3.eth.accounts.wallet.add(account);
 
       // 检查网络配置
@@ -261,24 +284,43 @@ class SendAssetService {
         success: true,
         txHash
       };
-    } catch (error) {
+    } catch (error: any) {
       console.error('EVM发送失败:', error);
       
       // 解析具体的错误信息
       let errorMessage = 'EVM发送失败';
-      if (error instanceof Error) {
-        if (error.message.includes('reverted by the EVM')) {
-          errorMessage = '交易被EVM回滚，可能原因：余额不足、gas费用不足、合约调用失败';
-        } else if (error.message.includes('insufficient funds')) {
+      
+      // 尝试提取 web3.js 错误中的详细信息
+      const innerError = error?.innerError || error?.error || error;
+      const revertReason = innerError?.reason || innerError?.data?.message || innerError?.message;
+      
+      if (error instanceof Error || innerError) {
+        const errorMsg = error.message || innerError?.message || '';
+        
+        if (errorMsg.includes('reverted by the EVM') || errorMsg.includes('Transaction has been reverted')) {
+          errorMessage = revertReason 
+            ? `交易被EVM回滚: ${revertReason}`
+            : '交易被EVM回滚，可能原因：余额不足、gas费用不足、接收地址无效或合约调用失败';
+        } else if (errorMsg.includes('insufficient funds')) {
           errorMessage = '余额不足，无法完成交易';
-        } else if (error.message.includes('gas required exceeds allowance')) {
+        } else if (errorMsg.includes('gas required exceeds allowance')) {
           errorMessage = 'Gas限制不足，请增加gas limit';
-        } else if (error.message.includes('nonce too low')) {
+        } else if (errorMsg.includes('nonce too low')) {
           errorMessage = 'Nonce值过低，请稍后重试';
+        } else if (revertReason) {
+          errorMessage = `EVM发送失败: ${revertReason}`;
         } else {
-          errorMessage = `EVM发送失败: ${error.message}`;
+          errorMessage = `EVM发送失败: ${errorMsg || '未知错误'}`;
         }
       }
+      
+      // 记录详细的错误信息用于调试
+      console.error('详细错误信息:', {
+        error,
+        innerError,
+        revertReason,
+        errorMessage
+      });
       
       return {
         success: false,
@@ -311,10 +353,70 @@ class SendAssetService {
     }
 
     // 获取 gas 价格
-    const gasPrice = await web3.eth.getGasPrice();
-    const gasPriceWithBuffer = BigInt(gasPrice) * BigInt(12) / BigInt(10); // 增加20%缓冲
-    console.log('Gas价格:', web3.utils.fromWei(gasPrice, 'gwei'), 'Gwei');
+    const gasPriceRaw = await web3.eth.getGasPrice();
+    // 确保 gasPrice 是字符串格式，并转换为 BigInt
+    const gasPriceStr = gasPriceRaw?.toString() || '0';
+    let gasPriceWei = BigInt(gasPriceStr);
+    
+    // 验证 gas 价格是否合理（应该在 0.01 Gwei 到 1000 Gwei 之间）
+    const gasPriceGwei = Number(gasPriceWei) / 1e9;
+    console.log('原始Gas价格:', {
+      raw: gasPriceRaw,
+      str: gasPriceStr,
+      wei: gasPriceWei.toString(),
+      gwei: gasPriceGwei.toFixed(6)
+    });
+    
+    // 如果 gas 价格异常，使用安全默认值
+    // 放宽下限到 0.01 Gwei，因为某些网络（如测试网）可能有很低的 gas 价格
+    if (gasPriceGwei < 0.01 || gasPriceGwei > 1000 || isNaN(gasPriceGwei) || !isFinite(gasPriceGwei)) {
+      console.warn(`Gas价格异常: ${gasPriceGwei} Gwei，使用安全默认值 1.1 Gwei`);
+      const safeGasPriceWei = BigInt(web3.utils.toWei('1.1', 'gwei'));
+      gasPriceWei = safeGasPriceWei;
+    }
+    
+    // 增加20%缓冲，但确保不会过高
+    let gasPriceWithBuffer = (gasPriceWei * BigInt(12)) / BigInt(10);
+    
+    // 再次验证缓冲后的 gas 价格
+    const gasPriceWithBufferGwei = Number(gasPriceWithBuffer) / 1e9;
+    console.log('缓冲后Gas价格:', gasPriceWithBufferGwei.toFixed(6), 'Gwei');
+    
+    // 如果缓冲后的 gas 价格异常高，限制为合理值
+    if (gasPriceWithBufferGwei > 1000 || isNaN(gasPriceWithBufferGwei) || !isFinite(gasPriceWithBufferGwei)) {
+      console.warn(`缓冲后Gas价格异常: ${gasPriceWithBufferGwei} Gwei，限制为 1000 Gwei`);
+      const maxGasPriceWei = BigInt(web3.utils.toWei('1000', 'gwei'));
+      gasPriceWithBuffer = maxGasPriceWei;
+      // 重新计算 gasPriceWithBufferGwei，因为 gasPriceWithBuffer 被修改了
+      const updatedGasPriceWithBufferGwei = Number(gasPriceWithBuffer) / 1e9;
+      console.log('限制后的Gas价格:', updatedGasPriceWithBufferGwei.toFixed(6), 'Gwei');
+    }
+    
+    const finalGasPriceGwei = Number(gasPriceWei) / 1e9;
+    const finalGasPriceWithBufferGwei = Number(gasPriceWithBuffer) / 1e9;
+    console.log('最终Gas价格:', finalGasPriceGwei.toFixed(6), 'Gwei (缓冲后:', finalGasPriceWithBufferGwei.toFixed(6), 'Gwei)');
+    
+    // 验证 gas 价格是否合理（防止异常值）
+    if (gasPriceWithBuffer <= 0 || gasPriceWithBuffer > BigInt('1000000000000000000000')) { // 1000 Gwei in wei
+      throw new Error(`Gas价格计算错误: ${finalGasPriceWithBufferGwei} Gwei，这可能导致交易失败。请检查网络连接或稍后重试。`);
+    }
 
+    // 提前获取余额并转换为 BigInt（在 gas 估算之前）
+    const balanceStr = balance?.toString() || '0';
+    const balanceBigInt = BigInt(balanceStr);
+    
+    // 在估算 gas 之前，先检查余额是否足够支付基本的 gas 费用
+    const minGasLimit = 21000;
+    const minGasCost = BigInt(minGasLimit) * gasPriceWithBuffer;
+    const minTotalCost = BigInt(amountInWei) + minGasCost;
+    
+    console.log('预检查余额:', {
+      balanceEth: balanceInEth,
+      amountEth: web3.utils.fromWei(amountInWei, 'ether'),
+      minGasCostEth: web3.utils.fromWei(minGasCost.toString(), 'ether'),
+      minTotalCostEth: web3.utils.fromWei(minTotalCost.toString(), 'ether')
+    });
+    
     // 构建交易对象
     const txObject = {
       from: fromAddress,
@@ -325,28 +427,170 @@ class SendAssetService {
     };
 
     // 估算 gas
+    let estimatedGas = 21000; // 默认值
     try {
-      const estimatedGas = await web3.eth.estimateGas(txObject);
-      console.log('估算Gas:', estimatedGas);
-      txObject.gas = estimatedGas;
-    } catch (error) {
+      const gasEstimate = await web3.eth.estimateGas(txObject);
+      console.log('估算Gas:', gasEstimate);
+      
+      // 验证估算的 gas 是否合理（应该在 21000 到 1000000 之间）
+      if (gasEstimate && gasEstimate > 0 && gasEstimate < 1000000) {
+        estimatedGas = Number(gasEstimate);
+        txObject.gas = estimatedGas;
+      } else {
+        console.warn(`估算的Gas异常: ${gasEstimate}，使用默认值 21000`);
+        txObject.gas = 21000;
+      }
+    } catch (error: any) {
       console.warn('Gas估算失败，使用默认值:', error);
-      // 如果估算失败，增加 gas limit
-      txObject.gas = 50000;
+      
+      // 检查是否是余额不足导致的 gas 估算失败
+      const errorMsg = error?.message || '';
+      if (errorMsg.includes('gas required exceeds allowance') || 
+          errorMsg.includes('insufficient funds') ||
+          (errorMsg.includes('allowance') && errorMsg.includes('0'))) {
+        
+        // 检查余额是否足够支付最小成本
+        if (balanceBigInt < minTotalCost) {
+          const shortage = minTotalCost - balanceBigInt;
+          const shortageEth = web3.utils.fromWei(shortage.toString(), 'ether');
+          throw new Error(`余额不足: 需要至少 ${web3.utils.fromWei(minTotalCost.toString(), 'ether')} ETH（金额: ${web3.utils.fromWei(amountInWei, 'ether')} ETH + 最低Gas费用: ${web3.utils.fromWei(minGasCost.toString(), 'ether')} ETH），当前余额: ${balanceInEth} ETH，缺少: ${shortageEth} ETH`);
+        }
+        
+        // 如果余额足够但 gas 估算失败，可能是其他原因，使用默认值继续
+        console.warn('Gas估算失败，但余额足够支付最小成本，使用默认值 21000 继续');
+      }
+      
+      // 使用标准 gas limit（21000 对于原生转账）
+      txObject.gas = 21000;
+    }
+    
+    // 最终验证 gas 值
+    if (!txObject.gas || txObject.gas <= 0 || txObject.gas > 10000000) {
+      console.error(`Gas值异常: ${txObject.gas}，使用安全默认值 21000`);
+      txObject.gas = 21000;
     }
 
-    // 检查是否有足够的余额支付 gas 费用
-    const totalCost = BigInt(amountInWei) + BigInt(txObject.gas) * BigInt(gasPriceWithBuffer);
-    if (BigInt(balance) < totalCost) {
-      throw new Error(`余额不足支付交易费用: 需要 ${web3.utils.fromWei(totalCost.toString(), 'ether')} ETH`);
+    // 验证 gas 和 gasPrice 都是有效值
+    const gasLimit = BigInt(txObject.gas || 21000);
+    if (gasLimit <= 0 || gasLimit > 10000000) {
+      throw new Error(`Gas限制异常: ${txObject.gas}，这可能导致交易失败。`);
+    }
+    
+    // 计算 gas 费用
+    const gasCost = gasLimit * gasPriceWithBuffer;
+    
+    // 验证 gas 费用计算是否合理
+    const gasCostEthForValidation = Number(gasCost) / 1e18;
+    if (gasCostEthForValidation > 1) { // 如果 gas 费用超过 1 ETH，可能是计算错误
+      console.error(`Gas费用异常高: ${gasCostEthForValidation} ETH，gas: ${gasLimit}, gasPrice: ${gasPriceWithBuffer.toString()}`);
+      throw new Error(`Gas费用计算异常: ${gasCostEthForValidation} ETH，这可能是 gas 价格或 gas limit 计算错误。请检查网络连接或稍后重试。`);
+    }
+    
+    const totalCost = BigInt(amountInWei) + gasCost;
+    const totalCostEth = web3.utils.fromWei(totalCost.toString(), 'ether');
+    const gasCostEth = web3.utils.fromWei(gasCost.toString(), 'ether');
+    
+    console.log('总成本计算:', {
+      amountInWei: amountInWei.toString(),
+      amountInEth: web3.utils.fromWei(amountInWei, 'ether'),
+      gas: txObject.gas.toString(),
+      gasPriceWei: gasPriceWithBuffer.toString(),
+      gasPriceGwei: finalGasPriceWithBufferGwei.toFixed(6),
+      gasCostWei: gasCost.toString(),
+      gasCostEth: gasCostEth,
+      totalCostWei: totalCost.toString(),
+      totalCostEth: totalCostEth,
+      balanceWei: balanceStr,
+      balanceEth: balanceInEth,
+      balanceBigInt: balanceBigInt.toString(),
+      difference: (balanceBigInt - totalCost).toString(),
+      differenceEth: web3.utils.fromWei((balanceBigInt - totalCost).toString(), 'ether')
+    });
+    
+    // 验证计算是否正确（防止溢出或异常值）
+    if (totalCost > BigInt('1000000000000000000000')) { // 1000 ETH
+      throw new Error(`计算的总成本异常高: ${totalCostEth} ETH，这可能是 gas 价格计算错误。请检查网络连接或稍后重试。`);
+    }
+    
+    // 检查余额是否足够（添加更详细的错误信息）
+    if (balanceBigInt < totalCost) {
+      const shortage = totalCost - balanceBigInt;
+      const shortageEth = web3.utils.fromWei(shortage.toString(), 'ether');
+      throw new Error(`余额不足支付交易费用: 需要 ${totalCostEth} ETH（金额: ${web3.utils.fromWei(amountInWei, 'ether')} ETH + Gas: ${gasCostEth} ETH），当前余额: ${balanceInEth} ETH，缺少: ${shortageEth} ETH`);
     }
 
-    console.log('发送交易:', txObject);
+    console.log('发送交易:', {
+      from: fromAddress,
+      to: toAddress,
+      value: web3.utils.fromWei(amountInWei, 'ether') + ' ETH',
+      gas: txObject.gas,
+      gasPrice: gasPriceGwei.toFixed(2) + ' Gwei',
+      totalCost: totalCostEth + ' ETH'
+    });
+
+    // 发送交易前，先验证接收地址
+    if (!web3.utils.isAddress(toAddress)) {
+      throw new Error(`无效的接收地址: ${toAddress}`);
+    }
 
     // 发送交易
-    const tx = await web3.eth.sendTransaction(txObject);
-
-    return tx.transactionHash;
+    try {
+      const tx = await web3.eth.sendTransaction(txObject);
+      console.log('交易已发送，哈希:', tx.transactionHash);
+      return tx.transactionHash;
+    } catch (error: any) {
+      // 提取详细的错误信息
+      let errorMessage = '交易发送失败';
+      
+      if (error?.innerError) {
+        errorMessage = `交易被回滚: ${error.innerError.message || error.message}`;
+      } else if (error?.receipt) {
+        // 如果交易已发送但被回滚，尝试获取 revert reason
+        errorMessage = `交易已发送但被回滚 (tx: ${error.receipt.transactionHash})`;
+      } else if (error?.message) {
+        errorMessage = error.message;
+        
+        // 检查常见的回滚原因
+        if (error.message.includes('insufficient funds')) {
+          // 尝试提取更详细的错误信息
+          const match = error.message.match(/have (\d+) want (\d+)/);
+          if (match) {
+            const haveWei = BigInt(match[1]);
+            const wantWei = BigInt(match[2]);
+            const haveEth = web3.utils.fromWei(haveWei.toString(), 'ether');
+            const wantEth = web3.utils.fromWei(wantWei.toString(), 'ether');
+            const shortage = wantWei - haveWei;
+            const shortageEth = web3.utils.fromWei(shortage.toString(), 'ether');
+            
+            // 检查 want 值是否异常大（可能是计算错误）
+            if (wantWei > BigInt('1000000000000000000000')) { // 1000 ETH
+              errorMessage = `余额检查失败: 计算的总成本异常高 (${wantEth} ETH)，这可能是 gas 价格计算错误。当前余额: ${haveEth} ETH。请检查网络连接或稍后重试。`;
+            } else {
+              errorMessage = `余额不足: 需要 ${wantEth} ETH，当前余额: ${haveEth} ETH，缺少: ${shortageEth} ETH`;
+            }
+          } else {
+            errorMessage = '余额不足，无法支付交易金额和 gas 费用';
+          }
+        } else if (error.message.includes('gas required exceeds allowance')) {
+          errorMessage = 'Gas 限制不足，请增加 gas limit';
+        } else if (error.message.includes('nonce too low')) {
+          errorMessage = 'Nonce 值过低，请稍后重试';
+        } else if (error.message.includes('reverted')) {
+          // 尝试提取 revert reason
+          const revertReason = error.reason || error.data?.message || '未知原因';
+          errorMessage = `交易被回滚: ${revertReason}`;
+        }
+      }
+      
+      console.error('交易发送失败详情:', {
+        error,
+        txObject,
+        balance: balanceInEth,
+        totalCost: web3.utils.fromWei(totalCost.toString(), 'ether')
+      });
+      
+      throw new Error(errorMessage);
+    }
   }
 
   /**
@@ -396,12 +640,16 @@ class SendAssetService {
     const contract = new web3.eth.Contract(ERC20_ABI, asset.contractAddress);
     
     // 根据代币精度计算数量
-    const amountInWei = web3.utils.toWei(amount, 'ether').toString();
-    console.log('代币数量(Wei):', amountInWei);
+    // EVM 原生代币通常是 18 位精度，但很多 ERC-20（如 USDT、USDC）是 6 位，需要按实际 decimals 处理
+    const decimals = asset.decimals ?? 18;
+    const amountFloat = parseFloat(amount);
+    const amountInWei = Math.floor(amountFloat * Math.pow(10, decimals)).toString();
+    console.log('代币数量(最小单位):', amountInWei, 'decimals:', decimals);
     
-    // 检查代币余额
+    // 检查代币余额（同样使用实际 decimals 转为可读格式）
     const balance = await contract.methods.balanceOf(fromAddress).call();
-    const balanceInTokens = web3.utils.fromWei(balance, 'ether');
+    const balanceStr = balance?.toString() || '0';
+    const balanceInTokens = (parseFloat(balanceStr) / Math.pow(10, decimals)).toString();
     console.log('代币余额:', balanceInTokens, asset.symbol);
     
     if (BigInt(balance) < BigInt(amountInWei)) {

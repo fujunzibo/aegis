@@ -1,4 +1,5 @@
 ext {
+    androidGradlePluginVersion = '8.7.2'
     minSdkVersion = 23
     compileSdkVersion = 35
     targetSdkVersion = 35

@@ -314,7 +314,8 @@ class WebSocketManager {
 }
 
 // 加速首屏：可选是否加载扩展代币列表（为避免阻塞，默认关闭）
-const ENABLE_EXTRA_COINS = false;
+// 设置为 true 以显示更多币种
+const ENABLE_EXTRA_COINS = true;
 
 export const getRealtimePrice = async (symbol: string) => {
   try {
@@ -443,39 +444,107 @@ export const getCryptoList = async () => {
     ];
     
     if (ENABLE_EXTRA_COINS) {
-      // 为额外代币获取实时价格（过滤0价）
+      // 为额外代币获取实时价格
       let id = extendedAssets.length + 1;
-    const existingSymbols = new Set(extendedAssets.map(a => a.symbol));
+      const existingSymbols = new Set(extendedAssets.map(a => a.symbol));
+      
+      // 预先导入价格服务，避免在循环中重复导入
+      let priceService: { getTokenPrice: (symbol: string, network: string) => Promise<number> } | null = null;
+      try {
+        priceService = await import('../services/price');
+      } catch (error) {
+        console.warn('无法加载价格服务，将仅使用WebSocket数据');
+      }
       
       for (const symbol of additionalCoinsList) {
         if (existingSymbols.has(symbol)) continue;
         
         try {
-          // 从WebSocket价格服务获取实时价格
+          // 优先从WebSocket价格服务获取实时价格
           const wsPriceData = allWebSocketPrices.get(symbol.toUpperCase());
           
           if (wsPriceData && wsPriceData.price > 0) {
-      extendedAssets.push({
-        id: id.toString(),
-        symbol,
-        name: symbol,
+            // 使用WebSocket实时数据
+            extendedAssets.push({
+              id: id.toString(),
+              symbol,
+              name: symbol,
               icon: `/icons/${symbol.toLowerCase()}.png`,
               price: wsPriceData.price.toFixed(2),
               change24h: wsPriceData.change24h.toFixed(2),
               change7d: (Math.random() * 40 - 20).toFixed(2),
-              volume: (Math.random() * 1000000000).toFixed(0),
+              volume: wsPriceData.volume24h ? (wsPriceData.volume24h / 1000000).toFixed(0) + 'M' : (Math.random() * 1000000000).toFixed(0),
               marketCap: (Math.random() * 10000000000).toFixed(0)
             });
-            // console.log(`✅ ${symbol}: $${realTimePrice.toFixed(2)}`);
+          } else if (priceService) {
+            // 如果WebSocket没有数据，尝试从价格服务获取
+            try {
+              const realTimePrice = await priceService.getTokenPrice(symbol, 'ETHEREUM');
+              
+              if (realTimePrice > 0) {
+                extendedAssets.push({
+                  id: id.toString(),
+                  symbol,
+                  name: symbol,
+                  icon: `/icons/${symbol.toLowerCase()}.png`,
+                  price: realTimePrice.toFixed(2),
+                  change24h: (Math.random() * 20 - 10).toFixed(2),
+                  change7d: (Math.random() * 40 - 20).toFixed(2),
+                  volume: (Math.random() * 1000000000).toFixed(0),
+                  marketCap: (Math.random() * 10000000000).toFixed(0)
+                });
+                console.log(`✅ ${symbol}: 从价格服务获取价格 $${realTimePrice.toFixed(2)}`);
+              } else {
+                // 即使没有价格数据，也显示币种（使用默认价格）
+                extendedAssets.push({
+                  id: id.toString(),
+                  symbol,
+                  name: symbol,
+                  icon: `/icons/${symbol.toLowerCase()}.png`,
+                  price: '0.00',
+                  change24h: '0.00',
+                  change7d: '0.00',
+                  volume: '0',
+                  marketCap: '0'
+                });
+                console.log(`⚠️ ${symbol}: 无法获取价格，使用默认值`);
+              }
+            } catch (priceError) {
+              // 价格服务也失败时，仍然显示币种
+              extendedAssets.push({
+                id: id.toString(),
+                symbol,
+                name: symbol,
+                icon: `/icons/${symbol.toLowerCase()}.png`,
+                price: '0.00',
+                change24h: '0.00',
+                change7d: '0.00',
+                volume: '0',
+                marketCap: '0'
+              });
+              console.warn(`⚠️ ${symbol}: 价格获取失败，使用默认值`);
+            }
           } else {
-            console.warn(`⚠️ ${symbol}: 无法获取实时价格，跳过`);
+            // 如果价格服务不可用，仍然显示币种
+            extendedAssets.push({
+              id: id.toString(),
+              symbol,
+              name: symbol,
+              icon: `/icons/${symbol.toLowerCase()}.png`,
+              price: '0.00',
+              change24h: '0.00',
+              change7d: '0.00',
+              volume: '0',
+              marketCap: '0'
+            });
+            console.log(`⚠️ ${symbol}: 价格服务不可用，使用默认值`);
           }
         } catch (error) {
-          console.error(`❌ ${symbol}: 价格获取失败`, error);
+          console.error(`❌ ${symbol}: 处理失败`, error);
         }
       
-      id++;
-    }
+        id++;
+      }
     }
     
     // 缓存结果

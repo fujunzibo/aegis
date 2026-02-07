@@ -91,17 +91,19 @@ const NETWORK_RPC_CONFIGS = {
     ]
   },
   MANTA: {
-    primary: 'https://pacific-rpc.manta.network',
+    // 通过代理访问，避免 CORS 错误
+    primary: 'https://localhost:3001/api/rpc/manta',
     fallbacks: [
-      'https://manta-pacific.drpc.org',
-      'https://manta.publicnode.com'
+      'https://localhost:3001/api/rpc/manta', // 使用代理作为主要和备用
+      'https://manta-pacific.drpc.org' // 如果代理失败，尝试直接访问（可能仍有 CORS）
     ]
   },
   ALIENX: {
-    primary: import.meta.env.VITE_ALIENX_NETWORK || 'https://rpc.alienxchain.io',
+    // 通过代理访问，避免 CORS 错误
+    primary: 'https://localhost:3001/api/rpc/alienx',
     fallbacks: [
-      'https://rpc.alienxchain.io',
-      'https://alienx.drpc.org'
+      'https://localhost:3001/api/rpc/alienx', // 使用代理作为主要和备用
+      import.meta.env.VITE_ALIENX_NETWORK || 'https://rpc.alienxchain.io' // 如果代理失败，尝试直接访问
     ]
   }
 };

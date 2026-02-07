@@ -27,10 +27,24 @@ export default defineConfig({
   },
   optimizeDeps: {
     include: ['buffer'],
+    esbuildOptions: {
+      // 避免修改函数 name 属性导致的错误
+      keepNames: true,
+    },
+  },
+  esbuild: {
+    // 保持函数名称，避免只读属性错误
+    keepNames: true,
   },
   server: {
     port: 5173,
     strictPort: true,
+    // 禁用 HTTP 缓存，确保每次刷新都获取最新代码
+    headers: {
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0'
+    },
     https: (() => {
       // 尝试使用SSL证书
       const certDir = path.resolve(__dirname, 'certs');

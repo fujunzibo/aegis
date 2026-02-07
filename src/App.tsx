@@ -1,21 +1,116 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { useSelector } from 'react-redux';
+import { RootState } from './store';
 import LoginPage from './pages/LoginPage';
 import AppPage from './pages/AppPage';
 import ExchangePage from './pages/ExchangePage';
 import MultiChainPage from './pages/MultiChainPage';
 import SendAssetPage from './pages/SendAssetPage';
 
+// 内部组件，用于处理路由和 App 状态
+function AppRoutes() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const user = useSelector((state: RootState) => state.user);
+
+  useEffect(() => {
+    // 检查路由和登录状态的函数
+    const checkRouteAndAuth = () => {
+      const currentPath = window.location.pathname;
+      
+      // 如果不在 React Router 管理的路径上，重定向到登录页
+      const validPaths = ['/login', '/app', '/exchange', '/multichain', '/send'];
+      if (!validPaths.includes(currentPath)) {
+        console.log('检测到无效路径，重定向到登录页:', currentPath);
+        navigate('/login', { replace: true });
+        return;
+      }
+      
+      // 如果未登录且不在登录页，重定向到登录页
+      if (!user.isAuthenticated && currentPath !== '/login') {
+        console.log('未登录，重定向到登录页');
+        navigate('/login', { replace: true });
+        return;
+      }
+      
+      // 如果已登录且在登录页，重定向到主应用
+      if (user.isAuthenticated && currentPath === '/login') {
+        console.log('已登录，重定向到主应用');
+        navigate('/app', { replace: true });
+      }
+    };
+
+    // 使用 visibilitychange 事件监听应用从后台恢复（适用于所有平台）
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        // 应用从后台恢复
+        console.log('应用从后台恢复');
+        checkRouteAndAuth();
+      }
+    };
+
+    // 使用 focus 事件作为补充（移动端）
+    const handleFocus = () => {
+      console.log('窗口获得焦点');
+      checkRouteAndAuth();
+    };
+
+    // 在移动端，也监听 Cordova 的 resume 事件（如果可用）
+    let resumeHandler: ((event: Event) => void) | null = null;
+    if (Capacitor.isNativePlatform() && typeof document !== 'undefined') {
+      resumeHandler = () => {
+        console.log('Cordova resume 事件');
+        checkRouteAndAuth();
+      };
+      document.addEventListener('resume', resumeHandler);
+    }
+
+    // 添加事件监听器
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+
+    // 初始检查
+    checkRouteAndAuth();
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+      if (resumeHandler) {
+        document.removeEventListener('resume', resumeHandler);
+      }
+    };
+  }, [navigate, user.isAuthenticated]);
+
+  // 确保路由正确初始化
+  useEffect(() => {
+    const currentPath = location.pathname;
+    const validPaths = ['/login', '/app', '/exchange', '/multichain', '/send'];
+    
+    // 如果当前路径无效，重定向到登录页
+    if (!validPaths.includes(currentPath)) {
+      console.log('检测到无效路径，重定向到登录页:', currentPath);
+      navigate('/login', { replace: true });
+    }
+  }, [location.pathname, navigate]);
+
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/app" element={<AppPage />} />
+      <Route path="/exchange" element={<ExchangePage />} />
+      <Route path="/multichain" element={<MultiChainPage />} />
+      <Route path="/send" element={<SendAssetPage />} />
+      <Route path="/" element={<Navigate to="/login" replace />} />
+    </Routes>
+  );
+}
+
 function App() {
   return (
     <Router>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/app" element={<AppPage />} />
-        <Route path="/exchange" element={<ExchangePage />} />
-        <Route path="/multichain" element={<MultiChainPage />} />
-        <Route path="/send" element={<SendAssetPage />} />
-        <Route path="/" element={<Navigate to="/login" replace />} />
-      </Routes>
+      <AppRoutes />
     </Router>
   );
 }

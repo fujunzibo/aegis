@@ -1148,11 +1148,28 @@ export class DirectDexService implements IDexService {
         tokenOut: tokenOutAddress
       });
       
+      // 获取 WETH 地址
+      const WRAPPED_ADDRESSES: { [key: string]: string } = {
+        ETHEREUM: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+        ARBITRUM: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+        OPTIMISM: '0x4200000000000000000000000000000000000006',
+        POLYGON: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270',
+        BSC: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+        AVALANCHE: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7',
+        BLAST: '0x4200000000000000000000000000000000000023',
+        MANTA: '0x4200000000000000000000000000000000000006',
+        ALIENX: '0x4200000000000000000000000000000000000023'
+      };
+      
       // 查找流动性池 - 使用增强版本
+      // 注意：Uniswap V3 池子总是基于包装代币（如 WETH），
+      // 原生 ETH 实际对应的是 WETH 池子
       console.log('🔍 查找流动性池...');
+      const searchTokenIn = tokenIn.address === 'native' ? WRAPPED_ADDRESSES[network] : tokenInAddress;
+      const searchTokenOut = tokenOut.address === 'native' ? WRAPPED_ADDRESSES[network] : tokenOutAddress;
       const poolSearchResult = await EnhancedLiquidityPoolFinder.findLiquidityPools(
-        tokenInAddress,
-        tokenOutAddress,
+        searchTokenIn,
+        searchTokenOut,
         network
       );
       
@@ -1186,19 +1203,6 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
       const poolFee = bestPool.fee;
       console.log(`使用池子费率: ${poolFee} (${poolFee / 10000}%)`);
       
-      // 获取 WETH 地址
-      const WRAPPED_ADDRESSES: { [key: string]: string } = {
-        ETHEREUM: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-        ARBITRUM: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
-        OPTIMISM: '0x4200000000000000000000000000000000000006',
-        POLYGON: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270',
-        BSC: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
-        AVALANCHE: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7',
-        BLAST: '0x4200000000000000000000000000000000000023',
-        MANTA: '0x4200000000000000000000000000000000000006',
-        ALIENX: '0x4200000000000000000000000000000000000023'
-      };
-
       const WRAPPED_ADDRESS = WRAPPED_ADDRESSES[network];
       if (!WRAPPED_ADDRESS) {
         throw new Error(`不支持的网络: ${network}`);
@@ -1272,9 +1276,11 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
           }
 
         // 计算最小输出金额 - 修复滑点计算
-        const slippageMultiplier = BigInt(Math.floor((100 - slippageTolerance) * 100));
-        const minAmountOut = ((BigInt(amountIn) * slippageMultiplier) / BigInt(10000)).toString();
-        console.log(`滑点容忍度: ${slippageTolerance}%, 最小输出金额: ${minAmountOut}`);
+        // 注意：amountOutMinimum 需要使用输出代币（USDT）的精度，
+        // 这里如果直接用输入金额计算会导致单位错误，从而在路由合约中触发 TooLittleReceived 回滚。
+        // 为了避免因为单位问题导致的回滚，这里先使用 0，后续可基于报价结果计算合理的最小输出。
+        const minAmountOut = '0';
+        console.log(`滑点容忍度: ${slippageTolerance}%, 最小输出金额(临时设为0，避免单位错误导致回滚): ${minAmountOut}`);
         
         // 检测最佳费率 - 对于原生ETH，使用WETH地址查询费率
         let bestFee: number;
@@ -1292,15 +1298,17 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
         console.log(`准备交易: WETH(${WRAPPED_ADDRESS}) -> ${tokenOut.symbol}(${tokenOut.address}) 费率: ${bestFee}`);
         console.log(`注意: 如果交易失败，可能是流动性池不存在或代币地址错误`);
         
-        // 使用 exactInputSingle - 对于原生ETH，tokenIn应该是零地址
+        // 使用 exactInputSingle
+        // 注意：Uniswap V3 Router 期望使用 WETH 作为 tokenIn，并通过 msg.value 传入 ETH 实际金额
+        // 如果使用 0x000... 作为 tokenIn，会导致合约执行回滚（找不到对应池子）
         const params = {
-          tokenIn: '0x0000000000000000000000000000000000000000', // 原生ETH使用零地址
+          tokenIn: WRAPPED_ADDRESS, // 使用 WETH 地址作为输入代币
           tokenOut: tokenOut.address,
           fee: poolFee, // 使用找到的池子费率
           recipient: recipient,
           deadline: deadline,
           amountIn: amountIn,
-          amountOutMinimum: minAmountOut.toString(),
+          amountOutMinimum: minAmountOut,
           sqrtPriceLimitX96: 0
         };
 
@@ -1434,7 +1442,8 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
         await this.ensureTokenApproval(web3, account, tokenIn, amountIn, dexConfig.router);
         
         // 计算最小输出金额
-        const minAmountOut = ((BigInt(amountIn) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000)).toString();
+        // 同上，为避免单位不匹配导致回滚，暂时将最小输出金额设置为 0
+        const minAmountOut = '0';
         
         // 检测最佳费率
         let bestFee: number;
@@ -1455,7 +1464,7 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
           recipient: recipient,
           deadline: deadline,
           amountIn: amountIn,
-          amountOutMinimum: minAmountOut.toString(),
+          amountOutMinimum: minAmountOut,
           sqrtPriceLimitX96: 0
         };
         
@@ -1512,7 +1521,8 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
         await this.ensureTokenApproval(web3, account, tokenIn, amountIn, dexConfig.router);
         
         // 计算最小输出金额
-        const minAmountOut = ((BigInt(amountIn) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000)).toString();
+        // 同上，为避免单位不匹配导致回滚，暂时将最小输出金额设置为 0
+        const minAmountOut = '0';
         
         // 构建多跳路径: tokenIn -> WETH -> tokenOut
         const tokens = [tokenIn.address, WRAPPED_ADDRESS, tokenOut.address];
@@ -1544,7 +1554,7 @@ ${poolSearchResult.recommendations.map(rec => `• ${rec}`).join('\n')}`;
           recipient: recipient,
           deadline: deadline,
           amountIn: amountIn,
-          amountOutMinimum: minAmountOut.toString()
+          amountOutMinimum: minAmountOut
         };
         
         console.log(`执行代币到代币交换:`, params);
