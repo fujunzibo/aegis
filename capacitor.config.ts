@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'aegisW.app',
-  appName: 'Aegis',
+  appName: 'Wallet',
   webDir: 'dist'
 };
 

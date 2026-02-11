@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# 扩展内打包的主应用（由 build-extension-with-app 生成）
+extension/app
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

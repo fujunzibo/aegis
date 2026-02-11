@@ -2,9 +2,19 @@
 const AUTH_KEY = 'authorized_origins';
 const ACCOUNTS_KEY = 'wallet51_accounts';
 const CHAIN_ID_KEY = 'wallet51_chainId';
+const USERS_KEY = 'wallet51_users';
 const APP_URL = 'http://localhost:5173/';
 const POPUP_HTML = chrome.runtime.getURL('popup.html');
 const DEFAULT_CHAIN_ID = '0x1';
+
+async function getUsers() {
+  const { [USERS_KEY]: stored } = await chrome.storage.local.get(USERS_KEY);
+  return stored || {};
+}
+
+async function setUsers(users) {
+  await chrome.storage.local.set({ [USERS_KEY]: users });
+}
 
 async function getAuthorizedOrigins() {
   const { [AUTH_KEY]: stored } = await chrome.storage.local.get(AUTH_KEY);
@@ -76,15 +86,95 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: true });
       return;
     }
+    // 扩展内本地 API（安装即用，无需本机跑主应用，数据存 chrome.storage）
+    if (message?.type === 'API_HEALTH') {
+      sendResponse({ ok: true });
+      return;
+    }
+    if (message?.type === 'API_REGISTER') {
+      const { username, password, mnemonic, wallets } = message.payload || {};
+      const users = await getUsers();
+      if (users[username]) {
+        sendResponse({ error: 'Username already taken' });
+        return;
+      }
+      users[username] = { password, mnemonic: mnemonic || '', wallets: Array.isArray(wallets) ? wallets : [] };
+      await setUsers(users);
+      sendResponse({ success: true, mnemonic: mnemonic || '', walletCount: users[username].wallets.length });
+      return;
+    }
+    if (message?.type === 'API_LOGIN') {
+      const { username, password } = message.payload || {};
+      const users = await getUsers();
+      const user = users[username];
+      if (!user || user.password !== password) {
+        sendResponse({ error: 'Invalid credentials' });
+        return;
+      }
+      const preferredWallet = user.wallets?.length ? { name: user.wallets[0].name, address: user.wallets[0].address } : null;
+      sendResponse({ success: true, preferredWallet });
+      return;
+    }
+    if (message?.type === 'API_GET_WALLETS') {
+      const { username } = message.payload || {};
+      const users = await getUsers();
+      const user = users[username];
+      if (!user) {
+        sendResponse({ error: 'User not found' });
+        return;
+      }
+      sendResponse({ wallets: user.wallets || [] });
+      return;
+    }
+    if (message?.type === 'API_POST_WALLET') {
+      const { username, wallet } = message.payload || {};
+      const users = await getUsers();
+      const user = users[username];
+      if (!user) {
+        sendResponse({ error: 'User not found' });
+        return;
+      }
+      if (!user.wallets) user.wallets = [];
+      user.wallets.push(wallet);
+      await setUsers(users);
+      sendResponse({ success: true });
+      return;
+    }
+    if (message?.type === 'API_RECOVER_WALLETS') {
+      const { username, mnemonic, wallets } = message.payload || {};
+      const users = await getUsers();
+      const user = users[username];
+      if (!user) {
+        sendResponse({ error: 'User not found' });
+        return;
+      }
+      user.mnemonic = mnemonic || user.mnemonic;
+      user.wallets = Array.isArray(wallets) ? wallets : user.wallets || [];
+      await setUsers(users);
+      sendResponse({ success: true, wallets: user.wallets, walletCount: user.wallets.length });
+      return;
+    }
+    if (message?.type === 'API_CHANGE_PASSWORD') {
+      const { username, currentPassword, newPassword } = message.payload || {};
+      const users = await getUsers();
+      const user = users[username];
+      if (!user || user.password !== currentPassword) {
+        sendResponse({ error: 'Invalid credentials' });
+        return;
+      }
+      user.password = newPassword;
+      await setUsers(users);
+      sendResponse({ success: true });
+      return;
+    }
   })();
   return true;
 });
 
-// Open the app when clicking the extension icon
+// Open the app when clicking the extension icon（优先打开扩展内打包的 app，安装即用）
 chrome.action.onClicked.addListener(async () => {
   try {
-    // Open a real popup window hosting an iframe to the app
-    const url = `${POPUP_HTML}#${encodeURIComponent(APP_URL)}`;
+    const url = POPUP_HTML;
     await chrome.windows.create({
       url,
       type: 'popup',

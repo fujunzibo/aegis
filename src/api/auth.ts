@@ -5,6 +5,8 @@ import  store  from '../store';
 import { setUser, setSelectedWallet } from '../store/slices/userSlice';
 import { SERVER_CONFIG } from '../config/server';
 import { Capacitor } from '@capacitor/core';
+import { isInExtension, extensionApiSend } from './extensionApiBridge';
+import { generateMnemonic, generateWalletsFromMnemonic } from '../utils/mnemonic';
 
 const API_BASE_URL = SERVER_CONFIG.getApiBaseUrl();
 
@@ -15,6 +17,14 @@ const logDebug = (action: string, data: Record<string, unknown>) => {
 
 // 检查网络连接
 const checkNetworkConnection = async (): Promise<boolean> => {
+  if (isInExtension()) {
+    try {
+      await extensionApiSend('API_HEALTH');
+      return true;
+    } catch {
+      return false;
+    }
+  }
   try {
     console.log('🔍 [网络检查] 开始检查网络连接...', {
       platform: Capacitor.isNativePlatform() ? 'native' : 'web',
@@ -56,6 +66,18 @@ const checkNetworkConnection = async (): Promise<boolean> => {
 
 export const register = async (username: string, password: string, mnemonic?: string): Promise<{ success: boolean; mnemonic?: string; walletCount?: number }> => {
   logDebug('Registering user', { username, hasMnemonic: !!mnemonic });
+
+  if (isInExtension()) {
+    try {
+      const finalMnemonic = mnemonic || generateMnemonic();
+      const wallets = generateWalletsFromMnemonic(finalMnemonic, 4);
+      const r = await extensionApiSend<{ success?: boolean; mnemonic?: string; walletCount?: number; error?: string }>('API_REGISTER', { username, password, mnemonic: finalMnemonic, wallets });
+      if (r.error) throw new Error(r.error);
+      return { success: true, mnemonic: r.mnemonic ?? finalMnemonic, walletCount: r.walletCount ?? 4 };
+    } catch (e: unknown) {
+      throw new Error(e instanceof Error ? e.message : 'Registration failed');
+    }
+  }
 
   try {
     let response: any;
@@ -113,6 +135,16 @@ export const register = async (username: string, password: string, mnemonic?: st
 
 export const login = async (username: string, password: string): Promise<boolean> => {
   logDebug('Login attempt', { username });
+
+  if (isInExtension()) {
+    try {
+      const r = await extensionApiSend<{ success?: boolean; error?: string }>('API_LOGIN', { username, password });
+      if (r.error) throw new Error(r.error);
+      return !!r.success;
+    } catch (e: unknown) {
+      throw new Error(e instanceof Error ? e.message : '登录失败');
+    }
+  }
 
   // 首先检查网络连接
   const isConnected = await checkNetworkConnection();
@@ -186,6 +218,16 @@ export const login = async (username: string, password: string): Promise<boolean
 export const getWallets = async (username: string): Promise<WalletInfo[]> => {
   logDebug('Getting wallets', { username });
 
+  if (isInExtension()) {
+    try {
+      const r = await extensionApiSend<{ wallets?: WalletInfo[]; error?: string }>('API_GET_WALLETS', { username });
+      if (r.error) throw new Error(r.error);
+      return r.wallets ?? [];
+    } catch (e: unknown) {
+      throw new Error(e instanceof Error ? e.message : 'Failed to get wallets');
+    }
+  }
+
   try {
     let data: WalletInfo[];
     
@@ -234,6 +276,19 @@ export const getWallets = async (username: string): Promise<WalletInfo[]> => {
 
 export const createWallet = async (username: string, walletName: string): Promise<WalletInfo> => {
   logDebug('Creating wallet', { username, walletName });
+
+  if (isInExtension()) {
+    try {
+      const wallet = ethers.Wallet.createRandom();
+      const newWallet: WalletInfo = { name: walletName, address: wallet.address, privateKey: wallet.privateKey };
+      await extensionApiSend('API_POST_WALLET', { username, wallet: newWallet });
+      const currentWallet = store.getState().user.selectedWallet;
+      if (!currentWallet) store.dispatch(setSelectedWallet(newWallet));
+      return newWallet;
+    } catch (e: unknown) {
+      throw new Error(e instanceof Error ? e.message : 'Failed to create wallet');
+    }
+  }
 
   try {
     // 使用ethers生成新的Web3钱包
@@ -305,6 +360,15 @@ export const createWallet = async (username: string, walletName: string): Promis
 export const createCustomWallet = async (username: string, walletInfo: WalletInfo): Promise<WalletInfo> => {
   logDebug('Creating custom wallet', { username, walletName: walletInfo.name });
 
+  if (isInExtension()) {
+    try {
+      await extensionApiSend('API_POST_WALLET', { username, wallet: walletInfo });
+      return walletInfo;
+    } catch (e: unknown) {
+      throw new Error(e instanceof Error ? e.message : 'Failed to create custom wallet');
+    }
+  }
+
   try {
     // 保存到服务器
     let data: WalletInfo;
@@ -358,6 +422,15 @@ export const createCustomWallet = async (username: string, walletInfo: WalletInf
 export const changePassword = async (username: string, currentPassword: string, newPassword: string): Promise<void> => {
   logDebug('Changing password', { username });
 
+  if (isInExtension()) {
+    try {
+      await extensionApiSend('API_CHANGE_PASSWORD', { username, currentPassword, newPassword });
+    } catch (e: unknown) {
+      throw new Error(e instanceof Error ? e.message : '修改密码失败');
+    }
+    return;
+  }
+
   try {
     if (Capacitor.isNativePlatform()) {
       const fetchResponse = await fetch(`${API_BASE_URL}/api/auth/change-password`, {
@@ -399,6 +472,20 @@ export const changePassword = async (username: string, currentPassword: string, 
 
 export const importWallet = async (username: string, walletName: string, privateKey: string): Promise<WalletInfo> => {
   logDebug('Importing wallet', { username, walletName });
+
+  if (isInExtension()) {
+    try {
+      const pk = privateKey.startsWith('0x') ? privateKey : '0x' + privateKey;
+      const wallet = new ethers.Wallet(pk);
+      const walletInfo: WalletInfo = { name: walletName, address: wallet.address, privateKey: wallet.privateKey };
+      await extensionApiSend('API_POST_WALLET', { username, wallet: walletInfo });
+      const currentWallet = store.getState().user.selectedWallet;
+      if (!currentWallet) store.dispatch(setSelectedWallet(walletInfo));
+      return walletInfo;
+    } catch (e: unknown) {
+      throw new Error(e instanceof Error ? e.message : 'Failed to import wallet');
+    }
+  }
 
   try {
     // 验证私钥格式
@@ -483,6 +570,17 @@ export const importWallet = async (username: string, walletName: string, private
 
 export const recoverWallets = async (username: string, mnemonic: string): Promise<{ success: boolean; wallets?: WalletInfo[]; walletCount?: number }> => {
   logDebug('Recovering wallets', { username, hasMnemonic: !!mnemonic });
+
+  if (isInExtension()) {
+    try {
+      const wallets = generateWalletsFromMnemonic(mnemonic, 4);
+      const r = await extensionApiSend<{ success?: boolean; wallets?: WalletInfo[]; walletCount?: number; error?: string }>('API_RECOVER_WALLETS', { username, mnemonic, wallets });
+      if (r.error) throw new Error(r.error);
+      return { success: true, wallets: r.wallets ?? wallets, walletCount: r.walletCount ?? wallets.length };
+    } catch (e: unknown) {
+      throw new Error(e instanceof Error ? e.message : 'Wallet recovery failed');
+    }
+  }
 
   try {
     let response: any;

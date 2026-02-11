@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Wallet51</title>
+    <title>Wallet</title>
     <style>
       html, body { height: 100%; margin: 0; background: #0b1220; }
       .frame { width: 100%; height: 100%; border: 0; }
@@ -15,7 +15,20 @@
       (function () {
         const app = document.getElementById('app');
         const target = decodeURIComponent(location.hash.slice(1) || '');
-        app.src = target || 'http://localhost:5173/';
+        const bundledAppUrl = chrome.runtime.getURL('app/index.html');
+
+        function setAppSrc(url) {
+          app.src = url || 'http://localhost:5173/';
+        }
+
+        if (target) {
+          setAppSrc(target);
+        } else {
+          // 优先使用扩展内打包的 app（安装即用，像 Phantom）；若无则回退到本地开发地址
+          fetch(bundledAppUrl, { method: 'HEAD' })
+            .then(function (r) { setAppSrc(r.ok ? bundledAppUrl : 'http://localhost:5173/'); })
+            .catch(function () { setAppSrc('http://localhost:5173/'); });
+        }
 
         window.addEventListener('message', function (e) {
           if (!e.data || (e.data.type !== 'WALLET51_SET_ACCOUNTS' && e.data.type !== 'WALLET51_SET_CHAIN_ID')) return;

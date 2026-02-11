@@ -12,6 +12,7 @@
     "build": "tsc -b && vite build",
     "build:ignore-errors": "tsc -b --noEmit false --skipLibCheck true || vite build",
     "build:webview": "vite build",
+    "build:extension": "npm run build && node scripts/copy-dist-to-extension.js",
     "lint": "eslint .",
     "preview": "vite preview"
   },
