@@ -60,8 +60,9 @@ const TOKEN_SYMBOL_TO_ID: Record<string, string> = {
   'ARB': 'arbitrum',
   'BASE': 'base',
   'BLAST': 'blast',
-  'MANTA': 'manta-pacific',
-  'ZKSYNC': 'zksync',
+    'MANTA': 'manta-pacific',
+    'ALIENX': 'alien-x',
+    'ZKSYNC': 'zksync',
   'WORLD_CHAIN': 'world-coin',
   'ZORA': 'zora'
 };
@@ -138,7 +139,10 @@ const getEnhancedDefaultPrice = (symbol: string): number => {
     'NMR': 20, 'CTXC': 0.1, 'DBC': 0.01, 'WBNB': 600, 'WMATIC': 1.2,
     'WAVAX': 40, 'WFTM': 0.8, 'BAT': 0.3, 'RVN': 0.02, 'WAVES': 2,
     'DGB': 0.01, 'SC': 0.01, 'QTUM': 0.3, 'OMG': 0.5, 'ZRX': 0.3,
-    'BSV': 50
+    'BSV': 50,
+    'BLAST': 0.3,
+    'MANTA': 0.5,
+    'ALIENX': 0.1
   };
   
   const price = enhancedDefaults[upperSymbol];
@@ -160,10 +164,9 @@ const getEnhancedDefaultPrice = (symbol: string): number => {
     return 3500;
   }
   
-  // 对于未知代币，返回一个合理的随机价格范围
-  const randomPrice = Math.random() * 100 + 0.01;
-  console.log(`📊 Using random default price for ${symbol}: $${randomPrice.toFixed(4)}`);
-  return randomPrice;
+  // 对于未知代币，返回0表示无法获取有效价格
+  console.log(`📊 No price data available for unknown token: ${symbol}`);
+  return 0;
 };
 
 /**
@@ -288,42 +291,51 @@ export const getBatchTokenPrices = async (tokens: TokenPriceRequest[]): Promise<
   
   console.log(`🔍 Batch fetching prices for ${tokens.length} tokens using WebSocket service`);
   
-  // 从WebSocket价格服务获取所有可用价格
   const allWebSocketPrices = websocketPriceService.getAllPrices();
+  
+  // First pass: collect from WebSocket (synchronous, no network calls)
+  const tokensNeedingFallback: { symbol: string; network: string }[] = [];
   
   for (const { symbol, network } of tokens) {
     try {
       const cacheKey = `${symbol}_${network}`;
       const upperSymbol = symbol.toUpperCase();
       
-      // 尝试从WebSocket服务获取
-      let price = 0;
       const wsPriceData = allWebSocketPrices.get(upperSymbol);
-      if (wsPriceData) {
-        price = wsPriceData.price;
-        console.log(`✅ Got WebSocket price for ${symbol}: $${price}`);
-      }
-      
-      if (price > 0) {
-        prices.set(cacheKey, price);
-        // 更新缓存
+      if (wsPriceData && wsPriceData.price > 0) {
+        prices.set(cacheKey, wsPriceData.price);
         const priceHistory = PRICE_CACHE.get(cacheKey)?.history || [];
-        const smoothedPrice = smoothPrice(price, priceHistory);
+        const smoothedPrice = smoothPrice(wsPriceData.price, priceHistory);
         PRICE_CACHE.set(cacheKey, {
           price: smoothedPrice,
           timestamp: Date.now(),
           history: [...(priceHistory.slice(-PRICE_HISTORY_LENGTH + 1)), smoothedPrice]
         });
       } else {
-        // 如果WebSocket中没有，回退到单个getTokenPrice
-        const fallbackPrice = await getTokenPrice(symbol, network as SupportedNetworks);
-        prices.set(cacheKey, fallbackPrice);
+        tokensNeedingFallback.push({ symbol, network });
       }
     } catch (error) {
       console.error(`获取${symbol}价格失败:`, error);
       const fallbackPrice = getEnhancedDefaultPrice(symbol);
       prices.set(`${symbol}_${network}`, fallbackPrice);
     }
+  }
+
+  // Second pass: fetch fallback prices in parallel using Promise.all
+  if (tokensNeedingFallback.length > 0) {
+    console.log(`📡 Fetching ${tokensNeedingFallback.length} token prices in parallel...`);
+    
+    const fallbackResults = await Promise.allSettled(
+      tokensNeedingFallback.map(async ({ symbol, network }) => {
+        try {
+          const price = await getTokenPrice(symbol, network as SupportedNetworks);
+          const cacheKey = `${symbol}_${network}`;
+          prices.set(cacheKey, price > 0 ? price : getEnhancedDefaultPrice(symbol));
+        } catch (error) {
+          prices.set(`${symbol}_${network}`, getEnhancedDefaultPrice(symbol));
+        }
+      })
+    );
   }
   
   return prices;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart';
-import { getCryptoList, WebSocketTickerData, setupWebSocket } from '../../api/market';
+import { getCryptoListFast, WebSocketTickerData, setupWebSocket } from '../../api/market';
 
 interface CryptoData {
   id: string;
@@ -115,7 +115,7 @@ const MarketList: React.FC = () => {
   //   try {
   //     setIsLoading(true); // 设置加载状态
   //     setError('');
-  //     const data = await getCryptoList();
+  //     const data = await getCryptoListFast();
   //     
   //     if (data && Array.isArray(data)) {
   //       setAllCryptoList(data);
@@ -142,7 +142,7 @@ const MarketList: React.FC = () => {
     const loadData = async () => {
       try {
         setIsLoading(true);
-        const data = await getCryptoList();
+        const data = await getCryptoListFast();
         
         if (isMounted && data && Array.isArray(data)) {
           setAllCryptoList(data);

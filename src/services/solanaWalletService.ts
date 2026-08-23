@@ -1,5 +1,6 @@
 import { Connection, PublicKey, Keypair, LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { getAssociatedTokenAddress, getAccount } from '@solana/spl-token';
+import bs58 from 'bs58';
 import store  from '../store';
 import { updateAsset } from '../store/slices/userSlice';
 import { NETWORKS, TOKENS } from '../utils/constants';
@@ -35,20 +36,36 @@ export const createSolanaWallet = (): { publicKey: string; privateKey: string } 
   };
 };
 
-// 从私钥导入Solana钱包
+// 从私钥导入Solana钱包（支持 hex 或 base58，如 Phantom 导出的格式）
 export const importSolanaWalletFromPrivateKey = (privateKey: string): { publicKey: string; privateKey: string } => {
-  try {
-    const secretKey = Buffer.from(privateKey, 'hex');
+  const trimmed = (privateKey || '').trim().replace(/^0x/i, '');
+  if (!trimmed) throw new Error('无效的Solana私钥');
+
+  const toKeypair = (secretKey: Uint8Array) => {
     const keypair = Keypair.fromSecretKey(secretKey);
     const publicKey = keypair.publicKey.toString();
-    
-    return {
-      publicKey,
-      privateKey
-    };
-  } catch (error) {
-    console.error('导入Solana钱包失败:', error);
-    throw new Error('无效的Solana私钥');
+    const pkHex = Buffer.from(keypair.secretKey).toString('hex');
+    return { publicKey, privateKey: pkHex };
+  };
+
+  // 1) 尝试 hex（64 或 128 个十六进制字符）
+  if (/^[0-9a-fA-F]+$/.test(trimmed) && (trimmed.length === 64 || trimmed.length === 128)) {
+    try {
+      const buf = new Uint8Array(trimmed.length / 2);
+      for (let i = 0; i < buf.length; i++) buf[i] = parseInt(trimmed.slice(i * 2, i * 2 + 2), 16);
+      return toKeypair(buf);
+    } catch (e) {
+      console.error('Solana hex 解析失败:', e);
+    }
+  }
+
+  // 2) 尝试 base58（Phantom 等导出的格式）
+  try {
+    const secretKey = bs58.decode(privateKey.trim());
+    return toKeypair(secretKey);
+  } catch (e) {
+    console.error('导入Solana钱包失败:', e);
+    throw new Error('无效的Solana私钥，请使用 hex（64/128 位）或 base58 格式');
   }
 };
 

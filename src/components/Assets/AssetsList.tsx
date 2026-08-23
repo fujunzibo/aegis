@@ -196,38 +196,38 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const [priceData, setPriceData] = useState(new Map());
-  // const priceUpdateTimestamps = useRef(new Map<string, number>()); // 暂时未使用
 
   useEffect(() => {
-    // 创建一个标记，表示组件是否已卸载
     let isMounted = true;
     
-    // 防止资产闪烁消失 - 使用稳定的资产列表
     const stableAssets = assets.map(asset => ({
       ...asset,
-      // 确保资产有稳定的 ID
       id: asset.id || `${asset.network}-${asset.symbol}`,
-      // 确保网络属性存在
       network: asset.network || 'defaultNetwork'
     }));
-    
-    // 获取价格数据
+
+    const assetsNeedingPrice = stableAssets.filter(asset => {
+      const existingPrice = parseFloat(asset.price || '0');
+      return isNaN(existingPrice) || existingPrice <= 0;
+    });
+
+    if (assetsNeedingPrice.length === 0) {
+      return () => { isMounted = false; };
+    }
+
     const fetchPrices = async () => {
       try {
         const { getTokenPrice } = await import('../../services/price');
         
-        const pricePromises = stableAssets.map(async (asset) => {
+        const pricePromises = assetsNeedingPrice.map(async (asset) => {
           try {
-            // 使用正确的网络参数
             const network = asset.network?.toUpperCase() || 'ETHEREUM';
             const price = await getTokenPrice(asset.symbol, network as any);
-            console.log(`💰 获取 ${asset.symbol} 价格: $${price} (网络: ${network})`);
             return {
               key: `${asset.network}-${asset.symbol}`,
               price: price > 0 ? price.toFixed(2) : '0'
             };
           } catch (error) {
-            console.warn(`Failed to get price for ${asset.symbol}:`, error);
             return {
               key: `${asset.network}-${asset.symbol}`,
               price: '0'
@@ -235,30 +235,24 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
           }
         });
         
-          const prices = await Promise.all(pricePromises);
-          console.log('📊 获取到的价格数据:', prices);
-          
-          // 仅在价格有效且变化明显时更新，避免闪烁
-          if (isMounted) {
-            setPriceData(prevPriceData => {
-              const newPriceData = new Map(prevPriceData);
-              let hasChanges = false;
-              let validPriceCount = 0;
-              
-              prices.forEach(({ key, price }) => {
-                const prev = newPriceData.get(key);
-                if (price !== '0' && price !== prev) {
-                  // 若之前无价格或变化>0，则更新（已过滤0价）
-                  newPriceData.set(key, price);
-                  hasChanges = true;
-                  validPriceCount++;
-                }
-              });
-              
-              console.log(`✅ 更新了 ${validPriceCount} 个代币的价格数据`);
-              return hasChanges ? newPriceData : prevPriceData;
+        const prices = await Promise.all(pricePromises);
+        
+        if (isMounted) {
+          setPriceData(prevPriceData => {
+            const newPriceData = new Map(prevPriceData);
+            let hasChanges = false;
+            
+            prices.forEach(({ key, price }) => {
+              const prev = newPriceData.get(key);
+              if (price !== '0' && price !== prev) {
+                newPriceData.set(key, price);
+                hasChanges = true;
+              }
             });
-          }
+            
+            return hasChanges ? newPriceData : prevPriceData;
+          });
+        }
       } catch (error) {
         console.error('Error fetching prices:', error);
       }
@@ -270,12 +264,11 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
       isMounted = false;
     };
   }, [assets]);
-  // 使用useMemo缓存资产列表渲染
+
   const assetRows = useMemo(() => {
     try {
       return assets.map((asset) => {
         try {
-          // 确保所有必要的属性都有默认值
           const safeAsset = {
             ...asset,
             network: asset.network || 'defaultNetwork',
@@ -287,11 +280,20 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
             icon: asset.icon || '/icons/default.png'
           };
           
-          // 安全地获取价格
           const priceKey = `${safeAsset.network}-${safeAsset.symbol}`;
-          const price = priceData.get(priceKey) || '0';
+          const fetchedPrice = priceData.get(priceKey);
           
-          // 安全地计算价值
+          const existingPrice = parseFloat(safeAsset.price || '0');
+          let price: string;
+          
+          if (fetchedPrice && parseFloat(fetchedPrice) > 0) {
+            price = fetchedPrice;
+          } else if (existingPrice > 0 && !isNaN(existingPrice)) {
+            price = existingPrice.toString();
+          } else {
+            price = '0';
+          }
+          
           let value = '0';
           try {
             const balanceNum = parseFloat(safeAsset.balance);
@@ -309,8 +311,6 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
             value
           };
           
-          // 移除逐行的 Redux 更新，改为仅本地渲染，避免频繁dispatch造成卡顿
-          
           return (
             <AssetRow
               key={`${safeAsset.symbol}-${safeAsset.network}`}
@@ -321,12 +321,12 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
           );
         } catch (rowError) {
           console.error('Error rendering asset row:', rowError);
-          return null; // 跳过有问题的资产
+          return null;
         }
-      }).filter(Boolean); // 过滤掉 null 值
+      }).filter(Boolean);
     } catch (error) {
       console.error('Error rendering asset list:', error);
-      return []; // 出错时返回空数组
+      return [];
     }
   }, [assets, priceData, showNetworkColumn, onExchange, dispatch]);
 

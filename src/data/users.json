@@ -161,6 +161,31 @@
         "name": "Solana导入_ETHEREUM",
         "address": "0x1b0762FBBD1777E0229fB872F4D39C217E059Dc5",
         "privateKey": "0x07dcbd25c26deb539ace3b2c6c0a9f8ed89dc9654b3d985397bf175170e18807"
+      },
+      {
+        "name": "_SOLANA",
+        "address": "CEFNeNATA9MViNFPvov233mQPxic74UibhUHP9oaV3Vr",
+        "privateKey": "6b65551a0c3345f0226ee6b1b2f99d4b0e90de626fb6ee8a1865be9de0d86e33a6d55bc75061f37f0fda5cc5c78cf62235c2874c5a6bbdd57c593e1f71f55601"
+      },
+      {
+        "name": "nexus_ETHEREUM",
+        "address": "0x63Ef5FBa6019addac65ed5550d86964966405858",
+        "privateKey": "0xb3c0e5367aceedb95686d324c4b154b081ab4f07c9de92e835fb05335aa0f2a0"
+      },
+      {
+        "name": "nexus_ARBITRUM",
+        "address": "0x09a378978473b3962aD669430432E3bAf55E6EB1",
+        "privateKey": "0x1ea65a14cd5aa10d99c29a4e386f926a1afbd3c675e43dbaec55704821957ebc"
+      },
+      {
+        "name": "nexus_AVALANCHE",
+        "address": "0xF4C259b7BbdDcb68916109f38766eec5B625A62E",
+        "privateKey": "0x40afb31a02e2941b49b2c504aaf3ef89f8a118261fdfd7e3bae3ab05c177b6a4"
+      },
+      {
+        "name": "nexusai_ETHEREUM",
+        "address": "0x0274248Ce46A2A34dB0EAd75D0E5966ee14f411A",
+        "privateKey": "0x289c68b4edf9fa066019a0641f1e3f83b3c672ac5488a14ad619b1786f21ddf5"
       }
     ]
   },

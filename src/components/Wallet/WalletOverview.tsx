@@ -1,11 +1,11 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import WalletList from './WalletList';
 import AssetsList from '../Assets/AssetsList';
 import NFTList from '../NFT/NFTList';
-import { getCryptoList } from '../../api/market';
+import { getCryptoList, getCryptoListFast } from '../../api/market';
 import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets } from '../../services/walletService';
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
 import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
@@ -188,100 +188,113 @@ const WalletOverview: React.FC = () => {
     };
   }, [selectedWallet, selectedNetwork]);
 
-  // 初始化资产列表
-  useEffect(() => {
-    const fetchAssets = async () => {
-      if (!selectedNetwork || !selectedWallet) {
-        setAssets([]);
-        setIsLoading(false);
-        return;
-      }
+  // 市场数据缓存（useRef 持久化，避免重复请求）
+  const marketDataCacheRef = useRef<{ data: any[]; timestamp: number } | null>(null);
+  const MARKET_DATA_CACHE_TTL = 30000; // 30秒缓存
 
-      setIsLoading(true);
-      try {
-        const marketData = await getCryptoList();
-        const networkIconMap: Record<string, string> = SUPPORTED_NETWORKS.reduce((acc, net) => {
-          acc[net.id] = net.icon;
-          return acc;
-        }, {} as Record<string, string>);
-        
-        // 过滤逻辑：只显示有余额的资产
-        const filteredAssets = userAssets
-          .filter(userAsset => {
-            const balance = parseFloat(userAsset.balance || '0');
-            // 只显示余额大于 0 的资产
-            if (balance <= 0 || isNaN(balance)) {
-              return false;
-            }
-            // 确保资产有有效的符号和网络
-            if (!userAsset.symbol || !userAsset.network) {
-              return false;
-            }
-            // 网络过滤
-            return selectedNetwork === ALL_NETWORKS_ID || userAsset.network === selectedNetwork;
-          })
-          .map(userAsset => {
-            const normalizedSymbol = userAsset.symbol.toUpperCase();
-            const marketInfo = marketData.find(market => market.symbol.toUpperCase() === normalizedSymbol);
-            const price = userAsset.price || '0';
-            
-            // 尝试从缓存获取价格
-            //const cachedPrice = getPriceFromCache(normalizedSymbol);
-            //const price = cachedPrice ? cachedPrice.price : '0';
-            const change24h = (userAsset as any).change24h || '0'; //cachedPrice ? cachedPrice.change24h : '0';
-            const value = (parseFloat(userAsset.balance || '0') * parseFloat(price || '0')).toFixed(2);
+  // 资产计算debounce计时器
+  const computeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-            return {
-              symbol: normalizedSymbol,
-              name: marketInfo?.name || userAsset.name,
-              balance: userAsset.balance || '0',
-              price,
-              value,
-              change24h,
-              icon: marketInfo?.icon || userAsset.icon || networkIconMap[userAsset.network?.toUpperCase() || ''] || '',
-              network: userAsset.network?.toUpperCase()
-            };
-          });
+  const loadMarketData = useCallback(async (): Promise<any[]> => {
+    const now = Date.now();
+    if (marketDataCacheRef.current && now - marketDataCacheRef.current.timestamp < MARKET_DATA_CACHE_TTL) {
+      return marketDataCacheRef.current.data;
+    }
+    try {
+      // 使用快速批量获取（单 API 调用 vs 逐个获取）
+      const data = await getCryptoListFast();
+      marketDataCacheRef.current = { data, timestamp: now };
+      return data;
+    } catch (error) {
+      console.error('加载市场数据失败:', error);
+      return marketDataCacheRef.current?.data || [];
+    }
+  }, []);
 
-        // 去重逻辑：避免显示重复的资产
-        const uniqueAssets = filteredAssets.reduce((acc, current) => {
-          const existing = acc.find(asset => 
-            asset.symbol === current.symbol && asset.network === current.network
-          );
-          
-          if (!existing) {
-            acc.push(current);
-          } else {
-            // 如果已存在，保留余额更大的那个
-            const existingBalance = parseFloat(existing.balance || '0');
-            const currentBalance = parseFloat(current.balance || '0');
-            if (currentBalance > existingBalance) {
-              const index = acc.indexOf(existing);
-              acc[index] = current;
-            }
-          }
-          
-          return acc;
-        }, [] as CryptoAsset[]);
+  const computeAssets = useCallback((marketData: any[]) => {
+    if (!selectedNetwork || !selectedWallet) {
+      setAssets([]);
+      return;
+    }
 
-        console.log('🔍 过滤后的资产数量:', filteredAssets.length);
-        console.log('🔍 去重后的资产数量:', uniqueAssets.length);
-        console.log('🔍 最终资产列表:');
-        uniqueAssets.forEach(asset => {
-          console.log(`  - ${asset.symbol} (${asset.network}): ${asset.balance}`);
+    const networkIconMap: Record<string, string> = SUPPORTED_NETWORKS.reduce((acc, net) => {
+      acc[net.id] = net.icon;
+      return acc;
+    }, {} as Record<string, string>);
+    
+    const filteredAssets = userAssets
+      .filter(userAsset => {
+        const balance = parseFloat(userAsset.balance || '0');
+        if (balance <= 0 || isNaN(balance)) return false;
+        if (!userAsset.symbol || !userAsset.network) return false;
+        return selectedNetwork === ALL_NETWORKS_ID || userAsset.network === selectedNetwork;
+      })
+      .map(userAsset => {
+        const normalizedSymbol = userAsset.symbol.toUpperCase();
+        const marketInfo = marketData.find(market => market.symbol.toUpperCase() === normalizedSymbol);
+        const price = userAsset.price || '0';
+        const change24h = (userAsset as any).change24h || '0';
+        const value = (parseFloat(userAsset.balance || '0') * parseFloat(price || '0')).toFixed(2);
+
+        return {
+          symbol: normalizedSymbol,
+          name: marketInfo?.name || userAsset.name,
+          balance: userAsset.balance || '0',
+          price,
+          value,
+          change24h,
+          icon: marketInfo?.icon || userAsset.icon || networkIconMap[userAsset.network?.toUpperCase() || ''] || '',
+          network: userAsset.network?.toUpperCase()
+        };
+      });
+
+    const seen = new Set<string>();
+    const uniqueAssets = filteredAssets.filter(asset => {
+      const key = `${asset.symbol}-${asset.network}`;
+      if (seen.has(key)) {
+        const existingIdx = [...seen].findIndex(k => {
+          const [s, n] = k.split('-');
+          return s === asset.symbol && n === asset.network;
         });
-
-        setAssets(uniqueAssets);
-      } catch (error) {
-        console.error('获取资产失败:', error);
-        setAssets([]);
-      } finally {
-        setIsLoading(false);
+        if (existingIdx >= 0 && filteredAssets[existingIdx]) {
+          const existing = filteredAssets[existingIdx];
+          return parseFloat(asset.balance) > parseFloat(existing.balance);
+        }
+        return false;
       }
-    };
+      seen.add(key);
+      return true;
+    });
 
-    fetchAssets();
-  }, [userAssets, selectedNetwork, selectedWallet]);  //, getPriceFromCache
+    setAssets(uniqueAssets);
+    setIsLoading(false);
+  }, [userAssets, selectedNetwork, selectedWallet]);
+
+  // 主效果：使用 debounce + 缓存，避免每次 userAssets 变化都重复计算
+  useEffect(() => {
+    if (!selectedNetwork || !selectedWallet) {
+      setAssets([]);
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+
+    // 立即尝试用缓存的市场数据计算
+    loadMarketData().then(marketData => {
+      computeAssets(marketData);
+    });
+
+    // debounce: 若 userAssets 在短时间内多次变化，只执行最后一次
+    if (computeTimerRef.current) {
+      clearTimeout(computeTimerRef.current);
+    }
+    computeTimerRef.current = setTimeout(() => {
+      loadMarketData().then(marketData => {
+        computeAssets(marketData);
+      });
+    }, 300); // 300ms debounce
+  }, [userAssets, selectedNetwork, selectedWallet, loadMarketData, computeAssets]);
 
   // WebSocket订阅价格更新
   // useEffect(() => {

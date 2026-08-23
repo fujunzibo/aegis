@@ -268,7 +268,9 @@
     "transactionHash": "Hash de transaction",
     "transactionSuccess": "Transaction réussie",
     "transactionFailed": "Transaction échouée",
-    "transactionHashPlaceholder": "Entrer le hash de transaction"
+    "transactionHashPlaceholder": "Entrer le hash de transaction",
+    "privateKeyWarning": "Attention : Ne partagez votre clé privée avec personne. La clé privée représente le contrôle total de votre portefeuille.",
+    "createSuccess": "Portefeuille créé avec succès !"
   },
   "nft": {
     "noNFTs": "Aucun NFT",

@@ -3,8 +3,93 @@ import { websocketPriceService } from '../services/websocketPriceService';
 
 const API = {
   BINANCE: 'https://api.binance.com/api/v3',
-  BINANCE_WS: 'wss://stream.binance.com:9443/ws'
+  BINANCE_WS: 'wss://stream.binance.com:9443/ws',
+  COINGECKO: 'https://api.coingecko.com/api/v3'
 };
+
+// Symbol → CoinGecko ID mapping for batch market data fetching
+const SYMBOL_TO_CG_ID: Record<string, string> = {
+  'BTC': 'bitcoin',
+  'ETH': 'ethereum',
+  'BNB': 'binancecoin',
+  'XRP': 'ripple',
+  'ADA': 'cardano',
+  'DOGE': 'dogecoin',
+  'DOT': 'polkadot',
+  'OP': 'optimism',
+  'CRO': 'crypto-com-chain',
+  'MATIC': 'matic-network',
+  'UNI': 'uniswap',
+  'SOL': 'solana',
+  'LINK': 'chainlink',
+  'AVAX': 'avalanche-2',
+  'ATOM': 'cosmos',
+  'NEAR': 'near',
+  'USDT': 'tether',
+  'USDC': 'usd-coin',
+  'LTC': 'litecoin',
+  'BCH': 'bitcoin-cash',
+  'XLM': 'stellar',
+  'TRX': 'tron',
+  'XMR': 'monero',
+  'DASH': 'dash',
+  'ZEC': 'zcash',
+  'ETC': 'ethereum-classic',
+  'DAI': 'dai',
+  'WBTC': 'wrapped-bitcoin',
+  'AAVE': 'aave',
+  'COMP': 'compound-governance-token',
+  'SNX': 'synthetix-network-token',
+  'YFI': 'yearn-finance',
+  'MKR': 'maker',
+  'SUSHI': 'sushi',
+  '1INCH': '1inch',
+  'GRT': 'the-graph',
+  'BLAST': 'blast',
+  'MANTA': 'manta-pacific',
+  'SUI': 'sui',
+  'APT': 'aptos',
+  'AR': 'arweave',
+  'FIL': 'filecoin',
+  'HBAR': 'hedera-hashgraph',
+  'INJ': 'injective-protocol',
+  'TIA': 'celestia',
+  'SEI': 'sei-network',
+  'FTM': 'fantom',
+  'EGLD': 'multiversx-egold',
+  'HNT': 'helium',
+  'RNDR': 'render-token',
+  'ALGO': 'algorand',
+  'VET': 'vechain',
+  'THETA': 'theta-token',
+  'EGL': 'the-graph-protocol',
+  'BAL': 'balancer',
+  'CRV': 'curve-dao-token',
+  'LDO': 'lido-dao',
+  'APE': 'apecoin',
+  'GMX': 'gmx',
+  'PEPE': 'pepe',
+  'SHIB': 'shiba-inu',
+  'FLOKI': 'floki',
+  'WIF': 'dogwifcoin',
+  'JUP': 'jupiter-exchange-solana',
+  'W': 'wormhole',
+  'TURBO': 'turbo',
+  'BONK': 'bonk',
+  'JTO': 'jito-governance-token',
+  'SAGA': 'saga',
+  'ALIANX': 'alien-x',
+  'ZKSYNC': 'zksync-2-network',
+  'USDB': 'usdb',
+  'POLYGON': 'polygon-ecosystem-token',
+  'BTT': 'bittorrent'
+};
+
+// CoinGecko ID → Symbol reverse mapping (built once)
+const CG_ID_TO_SYMBOL: Record<string, string> = {};
+Object.entries(SYMBOL_TO_CG_ID).forEach(([sym, cgId]) => {
+  CG_ID_TO_SYMBOL[cgId] = sym;
+});
 
 export interface WebSocketTickerData {
   s: string;  // Symbol
@@ -313,9 +398,144 @@ class WebSocketManager {
   }
 }
 
-// 加速首屏：可选是否加载扩展代币列表（为避免阻塞，默认关闭）
-// 设置为 true 以显示更多币种
-const ENABLE_EXTRA_COINS = true;
+// 加速首屏：默认关闭扩展代币列表以大幅提升加载速度
+// 设置为 true 以显示更多币种（但会增加 200+ 次价格请求）
+const ENABLE_EXTRA_COINS = false;
+
+// ==================== 批量市场数据获取（CoinGecko 单 API 调用） ====================
+
+// 缓存层：单例 + 持久化
+let coinGeckoCache: { data: any[]; timestamp: number } | null = null;
+const COINGECKO_CACHE_TTL = 60 * 1000; // 60秒缓存（CoinGecko 行情数据更新频率）
+let coinGeckoFetchPromise: Promise<any[]> | null = null; // 防止并发重复请求
+
+/**
+ * 从 CoinGecko 批量获取市场数据 —— 单次 HTTP 请求获取 250+ 代币
+ * 这是 Uniswap 快的核心原因：用单次批量请求替代逐个代币查询
+ */
+const fetchCoinGeckoMarkets = async (): Promise<any[]> => {
+  // 使用缓存
+  const now = Date.now();
+  if (coinGeckoCache && now - coinGeckoCache.timestamp < COINGECKO_CACHE_TTL) {
+    return coinGeckoCache.data;
+  }
+
+  // 防止并发重复请求
+  if (coinGeckoFetchPromise) {
+    return coinGeckoFetchPromise;
+  }
+
+  coinGeckoFetchPromise = (async () => {
+    try {
+      // 单 API 调用获取 250+ 代币的完整行情
+      const url = `${API.COINGECKO}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&sparkline=false&price_change_percentage=24h,7d`;
+      console.log('📡 请求 CoinGecko 批量市场数据 (250 tokens)...');
+      
+      const response = await fetch(url, {
+        headers: { 'Accept': 'application/json' }
+      });
+      
+      if (!response.ok) {
+        throw new Error(`CoinGecko API error: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      console.log(`✅ CoinGecko 返回 ${data.length} 个代币的行情数据`);
+      
+      coinGeckoCache = { data, timestamp: now };
+      return data;
+    } catch (error) {
+      console.warn('CoinGecko API 请求失败，使用 WebSocket + mock 数据:', error);
+      // 返回空数组作为降级信号
+      return [];
+    } finally {
+      coinGeckoFetchPromise = null;
+    }
+  })();
+
+  return coinGeckoFetchPromise;
+};
+
+/**
+ * 将 CoinGecko 数据转换为 CryptoAsset 格式
+ */
+const mapCoinGeckoToAsset = (cgData: any, baseAsset: any): any => {
+  const symbol = CG_ID_TO_SYMBOL[cgData.id] || baseAsset.symbol;
+  return {
+    ...baseAsset,
+    symbol,
+    name: cgData.name || baseAsset.name,
+    icon: cgData.image || baseAsset.icon,
+    price: cgData.current_price != null ? cgData.current_price.toFixed(2) : baseAsset.price,
+    change24h: cgData.price_change_percentage_24h != null ? cgData.price_change_percentage_24h.toFixed(2) : (baseAsset.change24h || '0'),
+    change7d: cgData.price_change_percentage_7d_in_currency != null ? cgData.price_change_percentage_7d_in_currency.toFixed(2) : (baseAsset.change7d || '0'),
+    volume: cgData.total_volume != null ? cgData.total_volume.toFixed(0) : (baseAsset.volume || '0'),
+    marketCap: cgData.market_cap != null ? cgData.market_cap.toFixed(0) : (baseAsset.marketCap || '0')
+  };
+};
+
+/**
+ * 核心市场数据获取函数 —— 单次批量 API 调用
+ */
+export const getCryptoListFast = async (): Promise<any[]> => {
+  // 1. 尝试 CoinGecko 批量 API（单次请求，获取 250 个代币）
+  const cgData = await fetchCoinGeckoMarkets();
+
+  if (cgData.length > 0) {
+    // 用 CoinGecko 数据作为主数据源
+    const cgMap = new Map<string, any>();
+    for (const coin of cgData) {
+      const symbol = CG_ID_TO_SYMBOL[coin.id];
+      if (symbol) {
+        cgMap.set(symbol.toUpperCase(), coin);
+      }
+    }
+
+    // 2. 用 WebSocket 实时数据覆盖（更新更快）
+    const wsPrices = websocketPriceService.getAllPrices();
+
+    // 3. 合并数据：CoinGecko 为主，WebSocket 覆盖，mock 为兜底
+    const result: any[] = assets.map(baseAsset => {
+      const upperSymbol = baseAsset.symbol.toUpperCase();
+      const cgCoin = cgMap.get(upperSymbol);
+      const wsData = wsPrices.get(upperSymbol);
+
+      if (wsData && wsData.price > 0) {
+        // WebSocket 实时数据覆盖（最快）
+        return {
+          ...baseAsset,
+          price: wsData.price.toFixed(2),
+          change24h: wsData.change24h?.toFixed(2) || baseAsset.change24h,
+          change7d: cgCoin?.price_change_percentage_7d_in_currency?.toFixed(2) || baseAsset.change7d,
+          volume: wsData.volume24h ? wsData.volume24h.toFixed(0) : (baseAsset.volume || '0'),
+          marketCap: cgCoin?.market_cap?.toFixed(0) || baseAsset.marketCap
+        };
+      } else if (cgCoin) {
+        // CoinGecko 数据
+        return mapCoinGeckoToAsset(cgCoin, baseAsset);
+      } else {
+        // 保留原始 mock 数据
+        return baseAsset;
+      }
+    });
+
+    return result;
+  }
+
+  // 4. CoinGecko 失败降级：用 WebSocket + mock
+  const wsPrices = websocketPriceService.getAllPrices();
+  return assets.map(baseAsset => {
+    const wsData = wsPrices.get(baseAsset.symbol.toUpperCase());
+    if (wsData && wsData.price > 0) {
+      return {
+        ...baseAsset,
+        price: wsData.price.toFixed(2),
+        change24h: wsData.change24h?.toFixed(2) || baseAsset.change24h
+      };
+    }
+    return baseAsset;
+  });
+};
 
 export const getRealtimePrice = async (symbol: string) => {
   try {
@@ -345,219 +565,33 @@ export const getRealtimePrice = async (symbol: string) => {
 
   // 添加缓存机制 - 缩短缓存时间以确保实时性
   const cryptoListCache = new Map<string, { data: any[]; timestamp: number }>();
-  const CACHE_DURATION = 10 * 1000; // 10秒缓存，确保实时性
+  const CACHE_DURATION = 30 * 1000; // 30秒缓存
 
 export const getCryptoList = async () => {
+  const cacheKey = 'crypto_list';
+  const cached = cryptoListCache.get(cacheKey);
+  
+  // 如果有有效缓存且WebSocket连接中，直接返回缓存
+  const wsStatus = websocketPriceService.getConnectionStatus();
+  if (cached && Date.now() - cached.timestamp < CACHE_DURATION && wsStatus.isConnected) {
+    return cached.data;
+  }
+
   try {
-    // 检查缓存 - 但优先使用实时WebSocket数据
-    const cacheKey = 'crypto_list';
-    const cached = cryptoListCache.get(cacheKey);
+    // 调用新的快速批量获取函数
+    const data = await getCryptoListFast();
     
-    // 使用WebSocket价格服务获取实时价格
-    const allWebSocketPrices = websocketPriceService.getAllPrices();
-    const wsStatus = websocketPriceService.getConnectionStatus();
-    
-    // 如果WebSocket已连接且有实时数据，忽略缓存
-    if (wsStatus.isConnected && allWebSocketPrices.size > 0) {
-      console.log('🔄 使用WebSocket实时数据更新市场行情...');
-    } else if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
-      console.log('Using cached crypto list data (WebSocket not available)');
-      return cached.data;
-    } else {
-      console.log('🔄 获取市场数据...');
-    }
-    
-    // 仅获取首屏（前100）资产的实时价格，优先渲染首屏
-    const INITIAL_LIMIT = 100;
-    const extendedAssets = [...assets.slice(0, INITIAL_LIMIT)];
-    
-    // 使用WebSocket价格数据更新资产价格
-    const withRealPrices: typeof extendedAssets = [];
-    let realTimeCount = 0;
-    
-    for (const asset of extendedAssets) {
-      const wsPriceData = allWebSocketPrices.get(asset.symbol.toUpperCase());
-      if (wsPriceData && wsPriceData.price > 0) {
-        // 使用WebSocket实时数据
-        withRealPrices.push({ 
-          ...asset, 
-          price: wsPriceData.price.toFixed(2),
-          change24h: wsPriceData.change24h.toFixed(2),
-          volume: wsPriceData.volume24h ? (wsPriceData.volume24h / 1000000).toFixed(0) + 'M' : asset.volume
-        });
-        realTimeCount++;
-      } else {
-        // 如果WebSocket没有数据，保持原价格
-        withRealPrices.push(asset);
-      }
-    }
-    
-    console.log(`✅ 更新了 ${realTimeCount}/${extendedAssets.length} 个代币的实时价格`);
-    
-    extendedAssets.length = 0;
-    extendedAssets.push(...withRealPrices);
-    
-    // 添加更多代币并获取实时价格（已默认关闭以加快加载）
-    const additionalCoinsList = [
-      // 主要代币
-      'LTC', 'BCH', 'XLM', 'TRX', 'XMR', 'DASH', 'ZEC', 'ETC', 'NEAR', 'FTM',
-      'EGLD', 'FLOW', 'HBAR', 'ONE', 'LUNA', 'RUNE', 'KSM', 'KAVA', 'APT', 'SUI',
-      'SEI', 'INJ', 'TIA', 'DYM', 'PENDLE',
-      
-      // Layer 2 代币
-      'OP', 'ARB', 'IMX', 'METIS', 'BOBA', 'LRC', 'ZKSYNC',
-      
-      // 隐私币
-      'SCRT', 'BEAM', 'GRIN',
-      
-      // 存储和基础设施
-      'STORJ', 'ANKR', 'BAND', 'SKL', 'NKN', 'OGN', 'CTK', 'ALPHA', 'RNDR', 'HNT',
-      'IOTX', 'THETA', 'TFUEL',
-      
-      // 游戏和NFT
-      'MANA', 'SAND', 'ENJ', 'AXS', 'GALA', 'ILV', 'SLP', 'CHZ', 'HOT', 'WIN',
-      'BTT', 'JST', 'SUN',
-      
-      // 稳定币
-      'DAI', 'BUSD', 'TUSD', 'USDP', 'FRAX', 'LUSD', 'SUSD', 'GUSD', 'HUSD',
-      'USDN', 'USTC', 'LUNC',
-      
-      // 交易所代币
-      'CRO', 'KCS', 'LEO', 'HT', 'OKB', 'FTT', 'GT', 'CAKE', 'BAKE', 'SXP',
-      
-      // DeFi 代币
-      'LINK', 'UNI', 'AAVE', 'COMP', 'SNX', 'YFI', 'MKR', 'SUSHI', '1INCH', 'GRT',
-      'CRV', 'BAL', 'LDO', 'CVX', 'FXS', 'LQTY', 'RPL', 'APE', 'GMX',
-      
-      // 新兴代币
-      'PEPE', 'SHIB', 'DOGE', 'FLOKI', 'BONK', 'WIF', 'BOME', 'POPCAT', 'MEW',
-      'MYRO', 'SLERF', 'PNUT', 'ACT', 'GOAT',
-      
-      // AI 代币
-      'FET', 'AGIX', 'OCEAN', 'RLC', 'NMR', 'CTXC', 'DBC',
-      
-      // 跨链代币
-      'WETH', 'WBTC', 'WBNB', 'WMATIC', 'WAVAX', 'WFTM',
-      
-      // 其他热门代币
-      'BAT', 'RVN', 'WAVES', 'DGB', 'SC', 'QTUM', 'OMG', 'ZRX', 'BSV'
-    ];
-    
-    if (ENABLE_EXTRA_COINS) {
-      // 为额外代币获取实时价格
-      let id = extendedAssets.length + 1;
-      const existingSymbols = new Set(extendedAssets.map(a => a.symbol));
-      
-      // 预先导入价格服务，避免在循环中重复导入
-      let priceService: { getTokenPrice: (symbol: string, network: string) => Promise<number> } | null = null;
-      try {
-        priceService = await import('../services/price');
-      } catch (error) {
-        console.warn('无法加载价格服务，将仅使用WebSocket数据');
-      }
-      
-      for (const symbol of additionalCoinsList) {
-        if (existingSymbols.has(symbol)) continue;
-        
-        try {
-          // 优先从WebSocket价格服务获取实时价格
-          const wsPriceData = allWebSocketPrices.get(symbol.toUpperCase());
-          
-          if (wsPriceData && wsPriceData.price > 0) {
-            // 使用WebSocket实时数据
-            extendedAssets.push({
-              id: id.toString(),
-              symbol,
-              name: symbol,
-              icon: `/icons/${symbol.toLowerCase()}.png`,
-              price: wsPriceData.price.toFixed(2),
-              change24h: wsPriceData.change24h.toFixed(2),
-              change7d: (Math.random() * 40 - 20).toFixed(2),
-              volume: wsPriceData.volume24h ? (wsPriceData.volume24h / 1000000).toFixed(0) + 'M' : (Math.random() * 1000000000).toFixed(0),
-              marketCap: (Math.random() * 10000000000).toFixed(0)
-            });
-          } else if (priceService) {
-            // 如果WebSocket没有数据，尝试从价格服务获取
-            try {
-              const realTimePrice = await priceService.getTokenPrice(symbol, 'ETHEREUM');
-              
-              if (realTimePrice > 0) {
-                extendedAssets.push({
-                  id: id.toString(),
-                  symbol,
-                  name: symbol,
-                  icon: `/icons/${symbol.toLowerCase()}.png`,
-                  price: realTimePrice.toFixed(2),
-                  change24h: (Math.random() * 20 - 10).toFixed(2),
-                  change7d: (Math.random() * 40 - 20).toFixed(2),
-                  volume: (Math.random() * 1000000000).toFixed(0),
-                  marketCap: (Math.random() * 10000000000).toFixed(0)
-                });
-                console.log(`✅ ${symbol}: 从价格服务获取价格 $${realTimePrice.toFixed(2)}`);
-              } else {
-                // 即使没有价格数据，也显示币种（使用默认价格）
-                extendedAssets.push({
-                  id: id.toString(),
-                  symbol,
-                  name: symbol,
-                  icon: `/icons/${symbol.toLowerCase()}.png`,
-                  price: '0.00',
-                  change24h: '0.00',
-                  change7d: '0.00',
-                  volume: '0',
-                  marketCap: '0'
-                });
-                console.log(`⚠️ ${symbol}: 无法获取价格，使用默认值`);
-              }
-            } catch (priceError) {
-              // 价格服务也失败时，仍然显示币种
-              extendedAssets.push({
-                id: id.toString(),
-                symbol,
-                name: symbol,
-                icon: `/icons/${symbol.toLowerCase()}.png`,
-                price: '0.00',
-                change24h: '0.00',
-                change7d: '0.00',
-                volume: '0',
-                marketCap: '0'
-              });
-              console.warn(`⚠️ ${symbol}: 价格获取失败，使用默认值`);
-            }
-          } else {
-            // 如果价格服务不可用，仍然显示币种
-            extendedAssets.push({
-              id: id.toString(),
-              symbol,
-              name: symbol,
-              icon: `/icons/${symbol.toLowerCase()}.png`,
-              price: '0.00',
-              change24h: '0.00',
-              change7d: '0.00',
-              volume: '0',
-              marketCap: '0'
-            });
-            console.log(`⚠️ ${symbol}: 价格服务不可用，使用默认值`);
-          }
-        } catch (error) {
-          console.error(`❌ ${symbol}: 处理失败`, error);
-        }
-      
-        id++;
-      }
-    }
-    
-    // 缓存结果
     cryptoListCache.set(cacheKey, {
-      data: extendedAssets,
+      data,
       timestamp: Date.now()
     });
     
-    console.log(`✅ 市场数据已加载，共 ${extendedAssets.length} 个代币`);
-    return extendedAssets;
+    console.log(`✅ 市场数据已加载，共 ${data.length} 个代币`);
+    return data;
   } catch (error) {
     console.error('Error fetching crypto list:', error);
-    return assets;
+    // 降级：返回缓存或原始 mock 数据
+    return cached?.data || assets;
   }
 };
 
@@ -610,10 +644,12 @@ export const removePriceUpdateCallback = (callback: (data: WebSocketTickerData[]
   wsManager.removeTickerCallback(callback);
 };
 
-// 强制刷新市场数据（清除缓存）
+// 强制刷新市场数据（清除所有缓存）
 export const forceRefreshMarketData = () => {
   cryptoListCache.clear();
-  console.log('🔄 已清除市场数据缓存，下次获取将使用最新数据');
+  coinGeckoCache = null;
+  coinGeckoFetchPromise = null;
+  console.log('🔄 已清除所有市场数据缓存，下次获取将使用最新数据');
 };
 
 // 获取WebSocket价格服务状态
