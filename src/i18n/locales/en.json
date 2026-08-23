@@ -133,7 +133,8 @@
     "cryptocurrency": "Cryptocurrency",
     "amount": "Amount",
     "marketValue": "Market Value",
-    "noAssets": "No Assets"
+    "noAssets": "No Assets",
+    "exchange": "Exchange"
   },
   "exchange": {
     "from": "From",

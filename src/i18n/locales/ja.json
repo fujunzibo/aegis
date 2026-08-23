@@ -127,7 +127,8 @@
     "totalValue": "総資産",
     "cryptocurrency": "暗号通貨",
     "amount": "数量",
-    "marketValue": "時価"
+    "marketValue": "時価",
+    "exchange": "取引"
   },
   "exchange": {
     "from": "から",
