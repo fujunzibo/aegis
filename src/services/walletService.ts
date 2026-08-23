@@ -1,8 +1,8 @@
 import Web3 from 'web3';
 import store  from '../store';
-import { updateAsset } from '../store/slices/userSlice';
+import { updateAssets } from '../store/slices/userSlice';
 import { NETWORKS, TOKENS } from '../utils/constants';
-import { getTokenBalance, getBatchTokenBalances } from './balance';
+import { getTokenBalance, getBatchTokenBalances, clearBalanceCache } from './balance';
 import { fetchSolanaWalletBalances } from './solanaWalletService';
 import { fetchBTCWalletBalances } from './btcWalletService';
 import { fetchSuiWalletBalances } from './suiWalletService';
@@ -161,6 +161,9 @@ export const fetchWalletBalances = async (networkId: string = 'ETHEREUM') => {
     }
 
     console.log(`开始获取 ${networkId} 网络资产余额`);
+    // 清空余额缓存，确保获取最新链上数据
+    clearBalanceCache();
+    BALANCE_CACHE.clear();
     console.log(`🔍 调试信息: networkId = ${networkId}, upperNetworkId = ${upperNetworkId}`);
     console.log(`🔍 网络配置:`, networkConfig);
     console.log(`🔍 网络配置检查:`, {
@@ -298,7 +301,7 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
     console.warn('批量获取价格失败，使用默认价格', error);
   }
 
-  // Step 5: 一次性 dispatch 所有资产（批量更新，避免多次触发重渲染）
+  // Step 5: 一次性 dispatch 所有资产（立即执行，避免 rAF 延迟）
   const allAssets = assetsWithBalance.map(a => {
     const priceKey = `${a.symbol}_${upperNetworkId}`;
     const price = priceMap.get(priceKey) || 0;
@@ -314,23 +317,16 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
     };
   });
 
-  // 逐个 dispatch，但使用 requestAnimationFrame 合并到下一帧，减少重渲染次数
-  const dispatchBatches = async (assets: typeof allAssets, batchSize = 5) => {
-    for (let i = 0; i < assets.length; i += batchSize) {
-      const batch = assets.slice(i, i + batchSize);
-      await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
-      batch.forEach(asset => store.dispatch(updateAsset(asset)));
-    }
-  };
-
-  dispatchBatches(allAssets).then(() => {
-    console.log(`✅ ${upperNetworkId} 网络 ${allAssets.length} 个资产全部更新完成`);
-  });
+  // 一次性批量 dispatch 所有资产（单次 Redux 更新 + 单次 localStorage 持久化）
+  if (allAssets.length > 0) {
+    store.dispatch(updateAssets(allAssets));
+  }
+  console.log(`✅ ${upperNetworkId} 网络 ${allAssets.length} 个资产全部更新完成`);
 };
 
 // 添加余额缓存
 const BALANCE_CACHE = new Map<string, { balance: string; timestamp: number }>();
-const CACHE_DURATION = 300000; // 5分钟缓存
+const CACHE_DURATION = 30000; // 30秒缓存（原为5分钟，太长会导致余额不更新）
 const BATCH_SIZE = 20; // 增加批处理大小到20个代币
 const MAX_RETRIES = 3; // 最大重试次数
 const RETRY_DELAY = 1000; // 重试延迟（毫秒）
@@ -421,16 +417,18 @@ export const fetchAllNetworkAssets = async () => {
       return;
     }
 
-    console.log('开始分批获取所有网络的资产余额');
-    
-    // 限制并发数量，避免同时请求过多网络
-    const BATCH_SIZE = 3;
+    console.log('并行获取所有网络的资产余额');
+
+    // 清空 balance.ts 的余额缓存，防止跨钱包/过期数据污染
+    clearBalanceCache();
+    // 同时清空本文件的余额缓存
+    BALANCE_CACHE.clear();
+
     const networkIds = Object.keys(NETWORKS);
     
-    for (let i = 0; i < networkIds.length; i += BATCH_SIZE) {
-      const batch = networkIds.slice(i, i + BATCH_SIZE);
-      
-      const batchPromises = batch.map(async (networkId) => {
+    // 所有网络并行获取（使用 Promise.allSettled 避免单网络失败影响其他）
+    const results = await Promise.allSettled(
+      networkIds.map(async (networkId) => {
         const cacheKey = `${selectedWallet.address}_${networkId}`;
         const cachedBalance = getCachedBalance(cacheKey);
         
@@ -443,7 +441,6 @@ export const fetchAllNetworkAssets = async () => {
           const upperNetworkId = networkId.toUpperCase() as NetworkKeys;
           const networkConfig = NETWORKS[upperNetworkId] as NetworkConfig;
 
-          // 根据网络类型选择不同的处理方式
           switch (upperNetworkId) {
             case 'SOLANA':
               await fetchSolanaWalletBalances();
@@ -455,7 +452,6 @@ export const fetchAllNetworkAssets = async () => {
               await fetchSuiWalletBalances();
               break;
             default:
-              // EVM兼容网络（Ethereum, Polygon, Arbitrum等）
               await fetchEVMWalletBalances(upperNetworkId, networkConfig);
               break;
           }
@@ -463,20 +459,12 @@ export const fetchAllNetworkAssets = async () => {
           console.log(`${networkId} 网络资产余额获取成功`);
         } catch (error) {
           console.error(`获取${networkId}网络余额失败:`, error);
-          // 不抛出错误，继续处理其他网络
         }
-      });
+      })
+    );
 
-      // 等待当前批次完成
-      await Promise.all(batchPromises);
-      
-      // 批次间添加小延迟，避免过载
-      if (i + BATCH_SIZE < networkIds.length) {
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-    }
-    
-    console.log('所有网络资产余额获取完成');
+    const succeeded = results.filter(r => r.status === 'fulfilled').length;
+    console.log(`✅ 所有网络资产余额获取完成: ${succeeded}/${networkIds.length} 个网络成功`);
   } catch (error) {
     console.error('获取所有网络资产余额失败:', error);
     throw error;

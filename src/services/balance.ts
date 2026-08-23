@@ -231,35 +231,16 @@ export const getTokenBalance = async (
       }
     }
 
-    if (newBalance !== '0') {
-      const balanceHistory = cachedBalance?.history || [];
-      const smoothedBalance = smoothBalance(newBalance, balanceHistory);
-
-      if (!cachedBalance || isBalanceChangeSignificant(cachedBalance.balance, smoothedBalance)) {
-        const newHistory = [...(balanceHistory.slice(-BALANCE_HISTORY_LENGTH + 1)), smoothedBalance];
-        BALANCE_CACHE.set(cacheKey, {
-          balance: smoothedBalance,
-          timestamp: Date.now(),
-          history: newHistory
-        });
-        return smoothedBalance;
-      }
-
-      return cachedBalance.balance;
-    }
-
-    return cachedBalance?.balance || '0';
+    // 始终用链上最新数据更新缓存（包括余额为 0 的情况）
+    BALANCE_CACHE.set(cacheKey, {
+      balance: newBalance,
+      timestamp: Date.now(),
+      history: [newBalance]
+    });
+    return newBalance;
   } catch (error) {
     console.error(`获取代币余额失败 ${tokenAddress}:`, error);
-    const cachedBalance = BALANCE_CACHE.get(`${tokenAddress}_${walletAddress}_${network}`);
-    
-    // 如果有缓存余额，返回缓存值而不是 0
-    if (cachedBalance && cachedBalance.balance !== '0') {
-      console.log(`使用缓存的余额 ${tokenAddress}: ${cachedBalance.balance}`);
-      return cachedBalance.balance;
-    }
-    
-    // 如果没有缓存或缓存为 0，返回 0
+    // RPC 失败时不返回缓存的非零余额（可能是过期数据）
     return '0';
   }
 };
@@ -297,17 +278,8 @@ export const getBatchTokenBalances = async (
       
     } catch (error) {
       console.error(`获取${symbol}余额失败:`, error);
-      const cacheKey = `${tokenConfig?.address}_${address}_${network}`;
-      const cachedBalance = BALANCE_CACHE.get(cacheKey);
-      
-      // 如果有缓存余额且不为 0，使用缓存值
-      if (cachedBalance && cachedBalance.balance !== '0') {
-        console.log(`使用缓存的${symbol}余额: ${cachedBalance.balance}`);
-        balances.set(`${symbol}_${network}`, cachedBalance.balance);
-      } else {
-        // 否则返回 0
-        balances.set(`${symbol}_${network}`, '0');
-      }
+      // RPC 失败时返回 0，不使用过期缓存（避免显示不存在的余额）
+      balances.set(`${symbol}_${network}`, '0');
     }
   });
 

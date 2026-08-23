@@ -98,7 +98,6 @@ const userSlice = createSlice({
     },
     updateAsset: (state, action: PayloadAction<Asset>) => {
       const { symbol, network, ...assetData } = action.payload;
-      // 确保符号和网络都是大写的
       const normalizedSymbol = symbol.toUpperCase();
       const normalizedNetwork = network ? network.toUpperCase() : '';
       
@@ -122,7 +121,38 @@ const userSlice = createSlice({
         });
       }
       
-      console.log('Updated assets:', state.assets);
+      saveSessionState(state);
+    },
+    updateAssets: (state, action: PayloadAction<Asset[]>) => {
+      for (const asset of action.payload) {
+        const { symbol, network, ...assetData } = asset;
+        const normalizedSymbol = symbol.toUpperCase();
+        const normalizedNetwork = network ? network.toUpperCase() : '';
+        
+        const index = state.assets.findIndex(
+          a => a.symbol.toUpperCase() === normalizedSymbol && 
+               (a.network?.toUpperCase() === normalizedNetwork)
+        );
+        
+        if (index !== -1) {
+          state.assets[index] = { 
+            ...state.assets[index], 
+            ...assetData,
+            symbol: normalizedSymbol,
+            network: normalizedNetwork
+          };
+        } else {
+          state.assets.push({
+            symbol: normalizedSymbol,
+            network: normalizedNetwork,
+            ...assetData
+          });
+        }
+      }
+      saveSessionState(state);
+    },
+    clearAssets: (state) => {
+      state.assets = [];
       saveSessionState(state);
     },
     setError: (state, action: PayloadAction<string | null>) => {
@@ -145,7 +175,9 @@ export const {
   setWallets,
   addWallet,
   setSelectedWallet,
-  updateAsset, 
+  updateAsset,
+  updateAssets,
+  clearAssets,
   setError,
   clearError, 
   logout

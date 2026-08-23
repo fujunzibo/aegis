@@ -134,21 +134,21 @@ export const createWeb3InstanceWithFallback = async (network: keyof typeof NETWO
   }
 
   const rpcUrls = [config.primary, ...config.fallbacks];
+  // 限制最多尝试 3 个 RPC 节点（主 + 2 个备选），避免过多超时累积
+  const MAX_RPC_ATTEMPTS = Math.min(rpcUrls.length, 3);
   
-  for (let i = 0; i < rpcUrls.length; i++) {
+  for (let i = 0; i < MAX_RPC_ATTEMPTS; i++) {
     try {
-      console.log(`🔍 尝试RPC ${i + 1}/${rpcUrls.length}: ${rpcUrls[i]}`);
+      console.log(`🔍 尝试RPC ${i + 1}/${MAX_RPC_ATTEMPTS}: ${rpcUrls[i]}`);
       
-      // 创建带超时的HttpProvider
       const provider = new Web3.providers.HttpProvider(rpcUrls[i]);
-      
       const web3 = new Web3(provider);
       
-      // 测试连接，带超时控制
+      // 测试连接，带超时控制（3秒超时，避免长等待）
       const chainId = await Promise.race([
         web3.eth.getChainId(),
         new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Connection timeout')), 8000)
+          setTimeout(() => reject(new Error('Connection timeout')), 3000)
         )
       ]);
       
@@ -164,7 +164,7 @@ export const createWeb3InstanceWithFallback = async (network: keyof typeof NETWO
         console.log(`🔄 网络错误，尝试下一个RPC节点...`);
       }
       
-      if (i === rpcUrls.length - 1) {
+      if (i === MAX_RPC_ATTEMPTS - 1) {
         console.error(`🚨 所有RPC节点都连接失败: ${network}`);
         throw new Error(`所有RPC节点都连接失败: ${network}。请检查网络连接或稍后重试。`);
       }
@@ -226,7 +226,7 @@ export const getTokenBalance = async (
     const balance = await Promise.race([
       contract.methods.balanceOf(walletAddress).call(),
       new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Token balance call timeout')), 5000)
+        setTimeout(() => reject(new Error('Token balance call timeout')), 3000)
       )
     ]);
     
