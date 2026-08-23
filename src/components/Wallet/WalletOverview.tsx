@@ -232,15 +232,18 @@ const WalletOverview: React.FC = () => {
       .map(userAsset => {
         const normalizedSymbol = userAsset.symbol.toUpperCase();
         const marketInfo = marketData.find(market => market.symbol.toUpperCase() === normalizedSymbol);
-        const price = userAsset.price || '0';
-        const change24h = (userAsset as any).change24h || '0';
-        const value = (parseFloat(userAsset.balance || '0') * parseFloat(price || '0')).toFixed(2);
+        // 优先使用市场数据价格，其次才使用 userAsset 中的价格
+        const marketPrice = marketInfo?.price && parseFloat(marketInfo.price) > 0
+          ? marketInfo.price
+          : (userAsset.price || '0');
+        const change24h = marketInfo?.change24h || (userAsset as any).change24h || '0';
+        const value = (parseFloat(userAsset.balance || '0') * parseFloat(marketPrice || '0')).toFixed(2);
 
         return {
           symbol: normalizedSymbol,
           name: marketInfo?.name || userAsset.name,
           balance: userAsset.balance || '0',
-          price,
+          price: marketPrice,
           value,
           change24h,
           icon: marketInfo?.icon || userAsset.icon || networkIconMap[userAsset.network?.toUpperCase() || ''] || '',

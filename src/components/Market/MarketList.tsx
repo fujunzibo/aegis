@@ -281,6 +281,26 @@ const MarketList: React.FC = () => {
     }
   }, [allCryptoList, searchTerm, showWatchlistOnly, currentPage]);
 
+  // 格式化价格显示：0 或空值显示为 "N/A"
+  const formatPrice = (price: string) => {
+    const p = parseFloat(price);
+    if (!isFinite(p) || p <= 0) return <span className="text-gray-400">N/A</span>;
+    return `$${p.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 8 })}`;
+  };
+
+  const formatPercent = (val: string) => {
+    const v = parseFloat(val);
+    if (!isFinite(v) || v === 0) return <span className="text-gray-400">-</span>;
+    return <span className={v > 0 ? 'text-green-600' : 'text-red-600'}>{v.toFixed(2)}%</span>;
+  };
+
+  const formatLargeNumber = (val: string) => {
+    const v = parseFloat(val);
+    if (!isFinite(v) || v <= 0) return <span className="text-gray-400">N/A</span>;
+    return `$${v.toLocaleString()}`;
+  };
+
+  // 当价格数据为空时显示加载骨架
   if (isLoading && allCryptoList.length === 0) {
     return (
       <div className="flex justify-center items-center min-h-[400px]">
@@ -412,23 +432,19 @@ const MarketList: React.FC = () => {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
-                    ${parseFloat(crypto.price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 8 })}
+                    {formatPrice(crypto.price)}
                   </td>
-                  <td className={`px-6 py-4 whitespace-nowrap text-right text-sm ${
-                    parseFloat(crypto.change24h) > 0 ? 'text-green-600' : 'text-red-600'
-                  }`}>
-                    {parseFloat(crypto.change24h).toFixed(2)}%
+                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
+                    {formatPercent(crypto.change24h)}
                   </td>
-                  <td className={`px-6 py-4 whitespace-nowrap text-right text-sm ${
-                    parseFloat(crypto.change7d) > 0 ? 'text-green-600' : 'text-red-600'
-                  }`}>
-                    {parseFloat(crypto.change7d).toFixed(2)}%
+                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
+                    {formatPercent(crypto.change7d)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
-                    ${parseFloat(crypto.marketCap).toLocaleString()}
+                    {formatLargeNumber(crypto.marketCap)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
-                    ${parseFloat(crypto.volume).toLocaleString()}
+                    {formatLargeNumber(crypto.volume)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-center">
                     <button
