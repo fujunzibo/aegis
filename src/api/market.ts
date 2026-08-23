@@ -1,4 +1,3 @@
-import { assets } from './mockMarketData';
 import { websocketPriceService } from '../services/websocketPriceService';
 
 const API = {
@@ -446,9 +445,10 @@ const fetchWithFallback = async (primaryUrl: string, fallbackUrl: string, timeou
 };
 
 /**
- * 从 CoinGecko 批量获取市场数据
- * 优先直连（CoinGecko 支持 CORS），失败后走 Vite 代理
+ * 从 CoinGecko 批量获取多页市场数据
+ * 并行抓取 4 页 × 250 = ~1000 个代币
  */
+const COINGECKO_PAGES = 4;
 const fetchCoinGeckoMarkets = async (): Promise<any[]> => {
   const now = Date.now();
   if (coinGeckoCache && now - coinGeckoCache.timestamp < COINGECKO_CACHE_TTL) {
@@ -461,17 +461,30 @@ const fetchCoinGeckoMarkets = async (): Promise<any[]> => {
 
   coinGeckoFetchPromise = (async () => {
     try {
-      const path = '/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&sparkline=false&price_change_percentage=24h,7d';
-      const primaryUrl = `${API.COINGECKO}${path}`;
-      const fallbackUrl = `${API.COINGECKO_PROXY}${path}`;
-      console.log('📡 请求 CoinGecko 批量市场数据 (250 tokens)...');
+      console.log(`📡 请求 CoinGecko 批量市场数据 (${COINGECKO_PAGES} 页 x 250 = ${COINGECKO_PAGES * 250} tokens)...`);
       
-      const response = await fetchWithFallback(primaryUrl, fallbackUrl);
-      const data = await response.json();
-      console.log(`✅ CoinGecko 返回 ${data.length} 个代币的行情数据`);
+      // 并行获取多页数据
+      const pagePromises = [];
+      for (let page = 1; page <= COINGECKO_PAGES; page++) {
+        const path = `/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=${page}&sparkline=false&price_change_percentage=24h,7d`;
+        const primaryUrl = `${API.COINGECKO}${path}`;
+        const fallbackUrl = `${API.COINGECKO_PROXY}${path}`;
+        pagePromises.push(fetchWithFallback(primaryUrl, fallbackUrl).then(r => r.json()));
+      }
       
-      coinGeckoCache = { data, timestamp: now };
-      return data;
+      const allPages = await Promise.allSettled(pagePromises);
+      const combined: any[] = [];
+      
+      for (const result of allPages) {
+        if (result.status === 'fulfilled' && Array.isArray(result.value)) {
+          combined.push(...result.value);
+        }
+      }
+      
+      console.log(`✅ CoinGecko 返回 ${combined.length} 个代币的行情数据`);
+      
+      coinGeckoCache = { data: combined, timestamp: now };
+      return combined;
     } catch (error) {
       console.warn('CoinGecko API 请求失败:', error);
       return [];
@@ -522,124 +535,127 @@ const fetchBinanceTicker24h = async (): Promise<any[]> => {
 };
 
 /**
- * 将 CoinGecko 数据转换为资产格式
+ * 将 CoinGecko 代币转换为市场列表格式
+ * CoinGecko 返回字段: { id, symbol, name, image, current_price, 
+ *   price_change_percentage_24h, price_change_percentage_7d_in_currency, 
+ *   total_volume, market_cap }
  */
-const mapCoinGeckoToAsset = (cgData: any, baseAsset: any): any => {
-  const symbol = CG_ID_TO_SYMBOL[cgData.id] || baseAsset.symbol;
+const mapCoinGeckoCoinToMarket = (coin: any, wsData?: any): any => {
+  const price = wsData?.price ?? coin.current_price;
+  const change24h = wsData?.change24h ?? coin.price_change_percentage_24h;
+  
   return {
-    ...baseAsset,
-    symbol,
-    name: cgData.name || baseAsset.name,
-    icon: cgData.image || baseAsset.icon,
-    price: cgData.current_price != null ? cgData.current_price.toFixed(2) : '0',
-    change24h: cgData.price_change_percentage_24h != null ? cgData.price_change_percentage_24h.toFixed(2) : '0',
-    change7d: cgData.price_change_percentage_7d_in_currency != null ? cgData.price_change_percentage_7d_in_currency.toFixed(2) : '0',
-    volume: cgData.total_volume != null ? cgData.total_volume.toFixed(0) : '0',
-    marketCap: cgData.market_cap != null ? cgData.market_cap.toFixed(0) : '0'
+    id: coin.id,
+    symbol: (coin.symbol || '').toUpperCase(),
+    name: coin.name || '',
+    icon: coin.image || '',
+    price: price != null ? (typeof price === 'number' ? price.toFixed(2) : parseFloat(String(price)).toFixed(2)) : '0',
+    change24h: change24h != null ? (typeof change24h === 'number' ? change24h.toFixed(2) : parseFloat(String(change24h)).toFixed(2)) : '0',
+    change7d: coin.price_change_percentage_7d_in_currency != null ? coin.price_change_percentage_7d_in_currency.toFixed(2) : '0',
+    volume: coin.total_volume != null ? coin.total_volume.toFixed(0) : '0',
+    marketCap: coin.market_cap != null ? coin.market_cap.toFixed(0) : '0',
+    source: 'coingecko'
   };
 };
 
 /**
- * 将 Binance 24hr ticker 转换为资产格式
+ * 将 Binance 24hr ticker 转换为市场列表格式
  * Binance symbol 格式: BTCUSDT -> BTC
  */
-const mapBinanceToAsset = (binanceData: any, baseAsset: any): any => {
-  const symbol = baseAsset.symbol.toUpperCase();
+const mapBinanceTickerToMarket = (ticker: any, wsData?: any): any => {
+  const pairSymbol = ticker.symbol || '';
+  // 去除 USDT/USDC 后缀得到代币 symbol
+  let symbol = pairSymbol.replace(/USDT$|USDC$|BUSD$|TUSD$|FDUSD$/, '').toUpperCase();
+  
+  // 过滤掉过于复杂的交易对（如 BTCUSDTUSDT）
+  if (symbol.length < 2 || symbol.length > 12) {
+    symbol = pairSymbol.toUpperCase();
+  }
+  
+  const price = wsData?.price ?? parseFloat(ticker.lastPrice);
+  const change24h = wsData?.change24h ?? parseFloat(ticker.priceChangePercent);
+  
   return {
-    ...baseAsset,
-    price: parseFloat(binanceData.lastPrice).toFixed(2),
-    change24h: parseFloat(binanceData.priceChangePercent).toFixed(2),
+    id: `binance_${pairSymbol.toLowerCase()}`,
+    symbol,
+    name: symbol,
+    icon: '',
+    price: !isNaN(price) && price > 0 ? price.toFixed(2) : '0',
+    change24h: !isNaN(change24h) ? change24h.toFixed(2) : '0',
     change7d: '0',
-    volume: parseFloat(binanceData.volume).toFixed(0),
-    marketCap: '0'
+    volume: parseFloat(ticker.volume) > 0 ? parseFloat(ticker.volume).toFixed(0) : '0',
+    marketCap: '0',
+    source: 'binance'
   };
 };
 
 /**
  * 核心市场数据获取函数
- * 优先级：CoinGecko > Binance > WebSocket(已连接) > 空数据（永不返回 mock 假数据）
- * 
- * 注意：WebSocket mock 价格仅在连接真实建立后才会被使用，
- * 否则优先使用 CoinGecko/Binance 真实 API 数据。
+ * 数据源：CoinGecko（多页 ~1000 代币） + Binance（全交易对补充）
+ * 直接使用 API 返回数据构建市场列表，不再限制于 mock assets
  */
 export const getCryptoListFast = async (): Promise<any[]> => {
-  // 1. 并行尝试 CoinGecko 和 Binance
+  // 1. 并行获取 CoinGecko 和 Binance 数据
   const [cgData, binanceData] = await Promise.all([
     fetchCoinGeckoMarkets(),
     fetchBinanceTicker24h()
   ]);
 
-  // 2. 构建查找索引
-  const cgMap = new Map<string, any>();
-  for (const coin of cgData) {
-    const symbol = CG_ID_TO_SYMBOL[coin.id];
-    if (symbol) {
-      cgMap.set(symbol.toUpperCase(), coin);
-    }
-  }
-
+  // 2. 构建 Binance 查找索引（用于 WebSocket 价格覆盖）
   const binanceMap = new Map<string, any>();
   for (const ticker of binanceData) {
-    const symbol = ticker.symbol.replace('USDT', '').replace('USDC', '').toUpperCase();
-    if (symbol && symbol.length >= 2 && symbol.length <= 10) {
+    const symbol = ticker.symbol.replace(/USDT$|USDC$|BUSD$/, '').toUpperCase();
+    if (symbol && symbol.length >= 2 && symbol.length <= 12) {
       binanceMap.set(symbol, ticker);
     }
   }
 
-  // 3. 仅在 WebSocket 真实连接时才使用其价格（避免 mock 假数据覆盖真实 API 数据）
+  // 3. 构建 WebSocket 价格索引（仅在真实连接时使用）
   const wsStatus = websocketPriceService.getConnectionStatus();
   const wsPrices = (wsStatus.isConnected && wsStatus.lastUpdate > 0)
     ? websocketPriceService.getAllPrices()
     : new Map<string, any>();
 
-  // 4. 合并数据
-  const result: any[] = assets.map(baseAsset => {
-    const upperSymbol = baseAsset.symbol.toUpperCase();
-    const cgCoin = cgMap.get(upperSymbol);
-    const binanceTicker = binanceMap.get(upperSymbol);
-    const wsData = wsPrices.get(upperSymbol);
+  // 4. 先用 CoinGecko 数据构建市场列表（最完整的数据源）
+  const seenSymbols = new Set<string>();
+  const marketList: any[] = [];
 
-    if (cgCoin) {
-      // CoinGecko 数据最完整（含市值、7d 变化）
-      const mapped = mapCoinGeckoToAsset(cgCoin, baseAsset);
-      // 若 WebSocket 价格可用且更新，覆盖 CoinGecko 价格（更快）
-      if (wsData && wsData.price > 0) {
-        mapped.price = wsData.price.toFixed(2);
-        mapped.change24h = wsData.change24h?.toFixed(2) || mapped.change24h;
-      }
-      return mapped;
-    } else if (binanceTicker) {
-      // Binance 数据
-      const mapped = mapBinanceToAsset(binanceTicker, baseAsset);
-      if (wsData && wsData.price > 0) {
-        mapped.price = wsData.price.toFixed(2);
-        mapped.change24h = wsData.change24h?.toFixed(2) || mapped.change24h;
-      }
-      return mapped;
-    } else if (wsData && wsData.price > 0) {
-      // 仅 WebSocket 有真实数据（连接已建立）
-      return {
-        ...baseAsset,
-        price: wsData.price.toFixed(2),
-        change24h: wsData.change24h?.toFixed(2) || '0',
-        change7d: '0',
-        volume: wsData.volume24h ? wsData.volume24h.toFixed(0) : '0',
-        marketCap: '0'
-      };
-    } else {
-      // 没有任何真实数据源：返回空值
-      return {
-        ...baseAsset,
-        price: '0',
-        change24h: '0',
-        change7d: '0',
-        volume: '0',
-        marketCap: '0'
-      };
-    }
-  });
+  // 4a. CoinGecko 数据（按市值排序，包含市值、7d 变化、图标）
+  for (const coin of cgData) {
+    const symbol = (coin.symbol || '').toUpperCase();
+    if (!symbol) continue;
+    
+    seenSymbols.add(symbol);
+    const wsData = wsPrices.get(symbol);
+    marketList.push(mapCoinGeckoCoinToMarket(coin, wsData));
+  }
 
-  return result;
+  // 4b. Binance 数据补充（CoinGecko 未覆盖的交易对）
+  // 按 24h 成交量排序，取前 N 个
+  const sortedBinance = [...binanceData]
+    .filter(t => {
+      const symbol = t.symbol.replace(/USDT$|USDC$|BUSD$/, '').toUpperCase();
+      return symbol && !seenSymbols.has(symbol) && parseFloat(t.volume) > 0;
+    })
+    .sort((a, b) => parseFloat(b.quoteVolume || b.volume || 0) - parseFloat(a.quoteVolume || a.volume || 0));
+  
+  const BINANCE_EXTRA_LIMIT = 300; // 最多额外添加 300 个 Binance 代币
+  let binanceCount = 0;
+  for (const ticker of sortedBinance) {
+    if (binanceCount >= BINANCE_EXTRA_LIMIT) break;
+    
+    const symbol = ticker.symbol.replace(/USDT$|USDC$|BUSD$/, '').toUpperCase();
+    if (seenSymbols.has(symbol)) continue;
+    seenSymbols.add(symbol);
+    
+    const wsData = wsPrices.get(symbol);
+    marketList.push(mapBinanceTickerToMarket(ticker, wsData));
+    binanceCount++;
+  }
+
+  console.log(`📊 市场列表构建完成: CoinGecko ${cgData.length} + Binance 补充 ${binanceCount} = ${marketList.length} 个代币`);
+
+  return marketList;
 };
 
 export const getRealtimePrice = async (symbol: string) => {
