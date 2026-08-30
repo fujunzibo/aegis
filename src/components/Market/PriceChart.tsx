@@ -25,6 +25,7 @@ ChartJS.register(
 interface PriceChartProps {
   symbol: string;
   interval: string;
+  currentPrice?: number;
 }
 
 interface PriceData {
@@ -116,7 +117,7 @@ const calculatePriceAxisConfig = (prices: number[]) => {
   };
 };
 
-const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
+const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval, currentPrice }) => {
   const [data, setData] = useState<PriceData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [priceAxisConfig, setPriceAxisConfig] = useState<{
@@ -135,8 +136,8 @@ const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
     const fetchData = async () => {
       setIsLoading(true);
       try {
-        console.log(`📊 获取价格数据: ${symbol} ${interval}`);
-        const klineData = await getCryptoKlines(symbol, interval);
+        console.log(`📊 获取价格数据: ${symbol} ${interval}`, currentPrice);
+        const klineData = await getCryptoKlines(symbol, interval, currentPrice);
         const processedData = klineData.map((item: { time: number; close: number }) => ({
           timestamp: item.time,
           price: item.close
@@ -168,12 +169,20 @@ const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
     // 设置定时更新：降低为60秒，减少后台负载
     const intervalId = setInterval(fetchData, 60000);
     return () => clearInterval(intervalId);
-  }, [symbol, interval]);
+  }, [symbol, interval, currentPrice]);
 
   if (isLoading) {
     return (
       <div className="flex justify-center items-center h-64">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+      </div>
+    );
+  }
+
+  if (data.length === 0) {
+    return (
+      <div className="flex justify-center items-center h-64 text-gray-500">
+        暂无 {symbol} 的价格走势数据
       </div>
     );
   }
@@ -208,7 +217,14 @@ const PriceChart: React.FC<PriceChartProps> = ({ symbol, interval }) => {
         max: priceAxisConfig.max,
         ticks: {
           stepSize: priceAxisConfig.stepSize,
-          callback: (tickValue: string | number) => '$' + (tickValue as number).toFixed(priceAxisConfig.precision).toLocaleString(),
+          callback: (tickValue: string | number) => {
+            const n = typeof tickValue === 'number' ? tickValue : parseFloat(tickValue);
+            if (!Number.isFinite(n)) return '';
+            return '$' + n.toLocaleString(undefined, {
+              minimumFractionDigits: priceAxisConfig.precision,
+              maximumFractionDigits: priceAxisConfig.precision,
+            });
+          },
         }
       },
     },

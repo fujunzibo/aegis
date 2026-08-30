@@ -655,6 +655,11 @@ export const getCryptoListFast = async (): Promise<any[]> => {
 
   console.log(`📊 市场列表构建完成: CoinGecko ${cgData.length} + Binance 补充 ${binanceCount} = ${marketList.length} 个代币`);
 
+  cryptoListCache.set('crypto_list', {
+    data: marketList,
+    timestamp: Date.now()
+  });
+
   return marketList;
 };
 
@@ -715,10 +720,10 @@ export const getCryptoList = async () => {
   }
 };
 
-export const getCryptoKlines = async (symbol: string, interval: string) => {
+export const getCryptoKlines = async (symbol: string, interval: string, currentPrice?: number) => {
   // 使用最新价格生成K线数据
   console.log(`获取K线数据: ${symbol} ${interval}`);
-  return await generateMockKlineData(symbol, interval);
+  return await generateMockKlineData(symbol, interval, currentPrice);
 };
 
 export const setupWebSocket = (callback: (data: WebSocketTickerData[]) => void) => {
@@ -779,9 +784,85 @@ export const getWebSocketPriceStatus = () => {
   return websocketPriceService.getConnectionStatus();
 };
 
-const generateMockKlineData = async (symbol: string, interval: string) => {
+const parsePositivePrice = (value: unknown): number => {
+  const n = typeof value === 'number' ? value : parseFloat(String(value ?? ''));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+const matchesTokenIdentity = (query: string, symbol?: string, name?: string): boolean => {
+  const key = query.trim();
+  if (!key) return false;
+  const keyUpper = key.toUpperCase();
+  const keyLower = key.toLowerCase();
+  return (
+    (symbol || '').toUpperCase() === keyUpper ||
+    (name || '') === key ||
+    (name || '').toLowerCase() === keyLower
+  );
+};
+
+/** 从已加载的市场列表 / CoinGecko / Binance 缓存中解析真实价格，避免未知代币落到 $100 */
+const lookupCachedMarketPrice = (symbol: string): number => {
+  const cachedList = cryptoListCache.get('crypto_list');
+  if (cachedList?.data) {
+    const match = cachedList.data.find((item: any) => matchesTokenIdentity(symbol, item.symbol, item.name));
+    const price = parsePositivePrice(match?.price);
+    if (price > 0) return price;
+  }
+
+  if (coinGeckoCache?.data) {
+    const match = coinGeckoCache.data.find((coin: any) => matchesTokenIdentity(symbol, coin.symbol, coin.name));
+    const price = parsePositivePrice(match?.current_price);
+    if (price > 0) return price;
+  }
+
+  if (binanceCache?.data) {
+    const match = binanceCache.data.find((ticker: any) => {
+      const pair = ticker.symbol || '';
+      const base = pair.replace(/USDT$|USDC$|BUSD$|TUSD$|FDUSD$/, '');
+      return matchesTokenIdentity(symbol, base, pair);
+    });
+    const price = parsePositivePrice(match?.lastPrice);
+    if (price > 0) return price;
+  }
+
+  return 0;
+};
+
+const resolveKlineBasePrice = async (symbol: string, preferredPrice?: number): Promise<number> => {
+  const fromProp = parsePositivePrice(preferredPrice);
+  if (fromProp > 0) {
+    console.log(`✅ 使用行情列表价格 ${symbol}: $${fromProp}`);
+    return fromProp;
+  }
+
+  const fromCache = lookupCachedMarketPrice(symbol);
+  if (fromCache > 0) {
+    console.log(`✅ 使用市场缓存价格 ${symbol}: $${fromCache}`);
+    return fromCache;
+  }
+
+  try {
+    console.log(`📊 获取 ${symbol} 实时价格用于K线数据...`);
+    const { getTokenPrice } = await import('../services/price');
+    const latestPrice = await getTokenPrice(symbol, 'ETHEREUM');
+    if (latestPrice > 0) {
+      console.log(`✅ 使用实时价格 ${symbol}: $${latestPrice}`);
+      return latestPrice;
+    }
+  } catch (error) {
+    console.error(`❌ 获取 ${symbol} 实时价格失败:`, error);
+  }
+
+  console.warn(`⚠️ ${symbol}: 无法获取有效价格，不使用虚假默认价格`);
+  return 0;
+};
+
+const generateMockKlineData = async (symbol: string, interval: string, currentPrice?: number) => {
   const now = Date.now();
   const intervalMs = {
+    '1s': 1000,
+    '5s': 5000,
     '1m': 60000,
     '3m': 180000,
     '5m': 300000,
@@ -799,41 +880,28 @@ const generateMockKlineData = async (symbol: string, interval: string) => {
     '1M': 2592000000,
   }[interval] || 60000;
 
-  // 获取实时价格作为基础价格
-  let basePrice = 100; // 默认价格
-  try {
-    console.log(`📊 获取 ${symbol} 实时价格用于K线数据...`);
-    const { getTokenPrice } = await import('../services/price');
-    const latestPrice = await getTokenPrice(symbol, 'ETHEREUM');
-    if (latestPrice > 0) {
-      basePrice = latestPrice;
-      console.log(`✅ 使用实时价格 ${symbol}: $${basePrice}`);
-    } else {
-      console.warn(`⚠️ ${symbol}: 无法获取实时价格，使用默认价格`);
-      basePrice = 100;
-    }
-  } catch (error) {
-    console.error(`❌ 获取 ${symbol} 实时价格失败:`, error);
-    basePrice = 100;
+  const basePrice = await resolveKlineBasePrice(symbol, currentPrice);
+  if (basePrice <= 0) {
+    return [];
   }
 
   const volatility = basePrice * 0.002;
   const klines = [];
-  let currentPrice = basePrice;
+  let cursorPrice = basePrice;
 
   // 生成历史数据，从过去到现在
   for (let i = 0; i < 100; i++) {
     const time = now - (100 - i) * intervalMs;
     const change = (Math.random() - 0.5) * volatility;
-    currentPrice = Math.max(0, currentPrice + change);
+    cursorPrice = Math.max(0, cursorPrice + change);
 
     klines.push({
       time,
-      open: currentPrice,
-      high: currentPrice * (1 + Math.random() * 0.001),
-      low: currentPrice * (1 - Math.random() * 0.001),
-      close: currentPrice * (1 + (Math.random() - 0.5) * 0.0005),
-      volume: Math.floor(currentPrice * Math.random() * 100)
+      open: cursorPrice,
+      high: cursorPrice * (1 + Math.random() * 0.001),
+      low: cursorPrice * (1 - Math.random() * 0.001),
+      close: cursorPrice * (1 + (Math.random() - 0.5) * 0.0005),
+      volume: Math.floor(cursorPrice * Math.random() * 100)
     });
   }
 

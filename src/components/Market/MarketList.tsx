@@ -370,7 +370,15 @@ const MarketList: React.FC = () => {
                 ))}
               </div>
             </div>
-            <PriceChart symbol={selectedCrypto} interval={selectedInterval} />
+            <PriceChart
+              symbol={selectedCrypto}
+              interval={selectedInterval}
+              currentPrice={parseFloat(
+                allCryptoList.find(crypto =>
+                  crypto.symbol === selectedCrypto || crypto.name === selectedCrypto
+                )?.price || ''
+              )}
+            />
           </div>
         )}
 
