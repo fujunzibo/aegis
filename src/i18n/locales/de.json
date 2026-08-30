@@ -96,6 +96,7 @@
     "sell": "Verkaufen",
     "selectFiat": "Fiat-Währung auswählen",
     "selectCrypto": "Kryptowährung auswählen",
+    "selectStablecoin": "Stablecoin auswählen",
     "enterFiatAmount": "Fiat-Betrag eingeben",
     "enterCryptoAmount": "Kryptowährungsmenge eingeben",
     "estimatedCrypto": "Geschätzte Empfangsmenge",

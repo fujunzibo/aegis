@@ -773,7 +773,7 @@ export class DirectDexService implements IDexService {
   private async getTokenPrice(symbol: string, network: string = 'ETHEREUM'): Promise<string> {
     try {
       // 稳定币直接返回 1
-      if (symbol.toUpperCase() === 'USDT' || symbol.toUpperCase() === 'USDC') return '1';
+      if (symbol.toUpperCase() === 'USDT' || symbol.toUpperCase() === 'USDC' || symbol.toUpperCase() === 'DAI') return '1';
 
       // 使用多源价格服务（DEX报价优先，失败回退到 CoinGecko），带缓存与平滑
       const dynamic = await fetchDynamicPrice(symbol.toUpperCase(), network.toUpperCase() as any);

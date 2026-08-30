@@ -79,6 +79,13 @@ export const TOKENS: TokenConfigs = {
     decimals: 6,
     network: 'ETHEREUM'
   },
+  DAI_ETHEREUM: {
+    symbol: 'DAI',
+    name: 'Dai Stablecoin',
+    address: '0x6B175474E89094C44Da98b954EedeAC495271d0F',
+    decimals: 18,
+    network: 'ETHEREUM'
+  },
 
   // BSC Tokens
   BNB_BSC: {

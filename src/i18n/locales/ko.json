@@ -96,6 +96,7 @@
     "sell": "판매",
     "selectFiat": "법정화폐 선택",
     "selectCrypto": "암호화폐 선택",
+    "selectStablecoin": "스테이블코인 선택",
     "enterFiatAmount": "법정화폐 금액 입력",
     "enterCryptoAmount": "암호화폐 수량 입력",
     "estimatedCrypto": "예상 수신량",

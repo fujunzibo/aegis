@@ -166,6 +166,7 @@
     "buy": "購入",
     "sell": "売却",
     "selectCurrency": "通貨を選択",
+    "selectStablecoin": "ステーブルコインを選択",
     "selectPaymentMethod": "支払方法を選択",
     "creditCard": "クレジットカード",
     "debitCard": "デビットカード",

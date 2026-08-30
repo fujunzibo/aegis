@@ -96,6 +96,7 @@
     "sell": "بيع",
     "selectFiat": "اختر العملة النقدية",
     "selectCrypto": "اختر العملة المشفرة",
+    "selectStablecoin": "اختر العملة المستقرة",
     "enterFiatAmount": "أدخل مبلغ العملة النقدية",
     "enterCryptoAmount": "أدخل كمية العملة المشفرة",
     "estimatedCrypto": "الكمية المتوقعة",

@@ -203,6 +203,7 @@
     "sell": "出售",
     "selectFiat": "选择法币",
     "selectCrypto": "选择加密货币",
+    "selectStablecoin": "选择稳定币",
     "enterFiatAmount": "输入法币金额",
     "enterCryptoAmount": "输入加密货币数量",
     "estimatedCrypto": "预计获得",

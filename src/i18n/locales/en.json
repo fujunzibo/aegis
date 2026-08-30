@@ -172,6 +172,7 @@
     "buy": "Buy",
     "sell": "Sell",
     "selectCurrency": "Select Currency",
+    "selectStablecoin": "Select Stablecoin",
     "selectPaymentMethod": "Select Payment Method",
     "creditCard": "Credit Card",
     "debitCard": "Debit Card",

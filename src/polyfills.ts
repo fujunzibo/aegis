@@ -43,6 +43,7 @@ window.mockAssets = [
   { symbol: 'BNB', price: '500' },
   { symbol: 'USDT', price: '1' },
   { symbol: 'USDC', price: '1' },
+  { symbol: 'DAI', price: '1' },
   { symbol: 'XRP', price: '0.5' },
   { symbol: 'ADA', price: '0.4' },
   { symbol: 'SOL', price: '100' },
