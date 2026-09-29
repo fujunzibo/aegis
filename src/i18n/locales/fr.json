@@ -170,7 +170,8 @@
     "wallet": "Adresse du portefeuille",
     "noAssets": "Aucun actif",
     "noWalletSelected": "Veuillez sélectionner un portefeuille",
-    "errorFetchingBalances": "Échec de la récupération des soldes"
+    "errorFetchingBalances": "Échec de la récupération des soldes",
+    "rpcUnavailable": "Les nœuds du réseau sont temporairement injoignables. Les soldes n'ont pas pu être chargés. Veuillez réessayer plus tard."
   },
   "exchange": {
     "title": "Échange",

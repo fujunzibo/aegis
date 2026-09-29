@@ -6,7 +6,7 @@ import WalletList from './WalletList';
 import AssetsList from '../Assets/AssetsList';
 import NFTList from '../NFT/NFTList';
 import { getCryptoList, getCryptoListFast } from '../../api/market';
-import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets } from '../../services/walletService';
+import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets, BalanceFetchResult } from '../../services/walletService';
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
 import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
 import { logout, clearAssets } from '../../store/slices/userSlice';
@@ -109,6 +109,7 @@ const WalletOverview: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedNetwork, setSelectedNetwork] = useState<string>(ALL_NETWORKS_ID);
   const [activeTab, setActiveTab] = useState<'assets' | 'nfts'>('assets');
+  const [rpcUnavailable, setRpcUnavailable] = useState(false);
   const userAssets = useSelector((state: RootState) => state.user.assets);
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
 
@@ -272,22 +273,37 @@ const WalletOverview: React.FC = () => {
     requestIdRef.current++; // 使之前的所有请求失效
     setIsLoading(true);
     isLoadingRef.current = true;
+    setRpcUnavailable(false);
     setAssets([]);
     
     // 关键：切换钱包时清空旧钱包的资产，防止跨钱包污染
     store.dispatch(clearAssets());
-    
-    // 并行加载所有网络（fire-and-forget，不阻塞 UI）
-    if (selectedNetwork === ALL_NETWORKS_ID) {
-      fetchAllNetworkAssets();
-    } else {
-      fetchWalletBalances(selectedNetwork);
-    }
+
+    const applyBalanceResult = (result: BalanceFetchResult) => {
+      if (!isMounted) return;
+      setRpcUnavailable(result.rpcUnavailable);
+      if (isLoadingRef.current) {
+        isLoadingRef.current = false;
+        setIsLoading(false);
+      }
+    };
+
+    const loadBalances = () => (
+      selectedNetwork === ALL_NETWORKS_ID
+        ? fetchAllNetworkAssets()
+        : fetchWalletBalances(selectedNetwork)
+    );
+
+    loadBalances().then(applyBalanceResult).catch(() => {
+      applyBalanceResult({ rpcUnavailable: true, failedNetworks: [selectedNetwork] });
+    });
     
     intervalId = startBalanceUpdates({
       intervalMs: 3000000,
       networkId: selectedNetwork,
-      allNetworks: selectedNetwork === ALL_NETWORKS_ID
+      allNetworks: selectedNetwork === ALL_NETWORKS_ID,
+      immediate: false,
+      onResult: applyBalanceResult
     });
     
     // 5秒保底：无论如何关闭 loading
@@ -410,10 +426,44 @@ const WalletOverview: React.FC = () => {
                   </div>
                 )}
               </div>
+              {rpcUnavailable && (
+                <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-center justify-between gap-4">
+                  <span>{t('assets.rpcUnavailable')}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (assets.length === 0) {
+                        isLoadingRef.current = true;
+                        setIsLoading(true);
+                      }
+                      const retry = selectedNetwork === ALL_NETWORKS_ID
+                        ? fetchAllNetworkAssets()
+                        : fetchWalletBalances(selectedNetwork);
+                      retry.then((result) => {
+                        setRpcUnavailable(result.rpcUnavailable);
+                        if (isLoadingRef.current) {
+                          isLoadingRef.current = false;
+                          setIsLoading(false);
+                        }
+                      }).catch(() => {
+                        setRpcUnavailable(true);
+                        if (isLoadingRef.current) {
+                          isLoadingRef.current = false;
+                          setIsLoading(false);
+                        }
+                      });
+                    }}
+                    className="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
+                  >
+                    {t('common.retry')}
+                  </button>
+                </div>
+              )}
               <AssetsList 
                 assets={assets as any}
                 showNetworkColumn={selectedNetwork === ALL_NETWORKS_ID}
                 isLoading={isLoading}
+                hideEmptyState={rpcUnavailable}
               />
             </div>
           ) : (

@@ -6,7 +6,7 @@ import { getTokenBalance, getBatchTokenBalances, clearBalanceCache } from './bal
 import { fetchSolanaWalletBalances } from './solanaWalletService';
 import { fetchBTCWalletBalances } from './btcWalletService';
 import { fetchSuiWalletBalances } from './suiWalletService';
-import { createWeb3InstanceWithFallback, getNativeBalance, getTokenBalance as getTokenBalanceRobust } from '../utils/rpcUtils';
+import { createWeb3InstanceWithFallback, getNativeBalance, getTokenBalance as getTokenBalanceRobust, RpcConnectionError, isRpcConnectionError } from '../utils/rpcUtils';
 // duplicate Web3 import removed
 
 type SupportedNetworks = keyof typeof NETWORKS;
@@ -54,73 +54,27 @@ const createWeb3Instance = async (rpcUrl: string): Promise<Web3 | null> => {
   }
 };
 
-// 创建离线模式的Web3实例
-const createOfflineWeb3Instance = (networkId: string): Web3 => {
-  console.log(`🔌 创建离线模式Web3实例: ${networkId}`);
-  
-  // 创建一个模拟的Web3实例，用于离线模式
-  const mockWeb3 = new Web3();
-  
-  // 重写关键方法以返回模拟数据
-  (mockWeb3.eth as any).getBalance = async (address: string) => {
-    console.log(`📊 离线模式: 返回模拟余额 for ${address}`);
-    // 返回随机模拟余额（以wei为单位）
-    return Math.floor(Math.random() * 1000000000000000000).toString(); // 0-1 ETH
-  };
-  
-  (mockWeb3.eth as any).getChainId = async () => {
-    const chainIdMap: Record<string, number> = {
-      'ETHEREUM': 1,
-      'OPTIMISM': 10,
-      'ARBITRUM': 42161,
-      'POLYGON': 137,
-      'BASE': 8453,
-      'BSC': 56,
-      'AVALANCHE': 43114,
-      'CELO': 42220,
-      'ZKSYNC': 324,
-      'ZORA': 7777777,
-      'BLAST': 81457,
-      'MANTA': 169,
-      'ALIENX': 1001
-    };
-    return chainIdMap[networkId.toUpperCase()] || 1;
-  };
-  
-  (mockWeb3.eth as any).getBlockNumber = async () => {
-    console.log(`📊 离线模式: 返回模拟区块号`);
-    return Math.floor(Math.random() * 1000000) + 18000000; // 模拟区块号
-  };
-  
-  (mockWeb3.eth as any).call = async (callObject: any) => {
-    console.log(`📊 离线模式: 返回模拟call结果`);
-    // 返回模拟的ERC20余额（假设是18位小数）
-    return '0x' + Math.floor(Math.random() * 1000000000000000000).toString(16).padStart(64, '0');
-  };
-  
-  return mockWeb3;
-};
+export interface BalanceFetchResult {
+  rpcUnavailable: boolean;
+  failedNetworks: string[];
+}
+
+const OK_BALANCE_RESULT: BalanceFetchResult = { rpcUnavailable: false, failedNetworks: [] };
 
 export const getWeb3Instance = async (networkId: string = 'ETHEREUM'): Promise<Web3> => {
   const upperNetworkId = networkId.toUpperCase() as NetworkKeys;
-  
+
   if (web3Instances.has(upperNetworkId)) {
     return web3Instances.get(upperNetworkId)!;
   }
 
   try {
-    // 使用新的robust RPC utility
     const web3 = await createWeb3InstanceWithFallback(upperNetworkId);
     web3Instances.set(upperNetworkId, web3);
     return web3;
   } catch (error) {
     console.error(`获取Web3实例失败: ${upperNetworkId}`, error);
-    console.log(`🔄 网络连接失败，启用离线模式`);
-    
-    // 创建离线模式的Web3实例
-    const offlineWeb3 = createOfflineWeb3Instance(upperNetworkId);
-    web3Instances.set(upperNetworkId, offlineWeb3);
-    return offlineWeb3;
+    throw new RpcConnectionError(upperNetworkId);
   }
 };
 
@@ -144,20 +98,20 @@ const getNetworkTokens = (networkId: string): TokenConfig[] => {
   return networkTokens;
 };
 
-export const fetchWalletBalances = async (networkId: string = 'ETHEREUM') => {
+export const fetchWalletBalances = async (networkId: string = 'ETHEREUM'): Promise<BalanceFetchResult> => {
   try {
     const selectedWallet = store.getState().user.selectedWallet;
 
     if (!selectedWallet) {
       console.error('未选择钱包');
-      return;
+      return OK_BALANCE_RESULT;
     }
 
     const upperNetworkId = networkId.toUpperCase() as NetworkKeys;
     const networkConfig = NETWORKS[upperNetworkId] as NetworkConfig;
     if (!networkConfig) {
       console.error(`不支持的网络: ${networkId}`);
-      return;
+      return OK_BALANCE_RESULT;
     }
 
     console.log(`开始获取 ${networkId} 网络资产余额`);
@@ -194,9 +148,14 @@ export const fetchWalletBalances = async (networkId: string = 'ETHEREUM') => {
     }
 
     console.log(`${networkId} 网络资产余额获取完成`);
+    return OK_BALANCE_RESULT;
   } catch (error) {
     console.error('获取钱包余额失败:', error);
-    throw error;
+    if (isRpcConnectionError(error)) {
+      web3Instances.delete(networkId.toUpperCase());
+      return { rpcUnavailable: true, failedNetworks: [networkId.toUpperCase()] };
+    }
+    return OK_BALANCE_RESULT;
   }
 };
 
@@ -205,39 +164,10 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
   const selectedWallet = store.getState().user.selectedWallet;
   if (!selectedWallet) return;
 
-  let web3;
-  try {
-    web3 = await getWeb3Instance(upperNetworkId);
-  } catch (error) {
-    console.error(`获取Web3实例失败: ${upperNetworkId}`, error);
-    
-    if (error instanceof Error && error.message.includes('所有RPC节点都连接失败')) {
-      console.log(`🔍 开始健康检查 ${upperNetworkId} 网络的所有RPC节点...`);
-      try {
-        const { healthCheckAllRPCs } = await import('../utils/rpcUtils');
-        const healthResult = await healthCheckAllRPCs(upperNetworkId as keyof typeof NETWORKS);
-        console.log(`📊 健康检查结果:`, {
-          working: healthResult.working.length,
-          failed: healthResult.failed.length,
-          workingRPCs: healthResult.working,
-          failedRPCs: healthResult.failed
-        });
-      } catch (healthError) {
-        console.error(`健康检查失败:`, healthError);
-      }
-    }
-    
-    return;
-  }
+  const web3 = await getWeb3Instance(upperNetworkId);
 
-  // Step 1: 获取原生代币余额
-  let nativeBalance = '0';
-  try {
-    nativeBalance = await getNativeBalance(web3, selectedWallet.address, upperNetworkId as SupportedNetworks);
-    console.log(`${upperNetworkId} 原生代币余额:`, nativeBalance);
-  } catch (error) {
-    console.error(`获取原生代币余额失败: ${upperNetworkId}`, error);
-  }
+  const nativeBalance = await getNativeBalance(web3, selectedWallet.address, upperNetworkId as SupportedNetworks);
+  console.log(`${upperNetworkId} 原生代币余额:`, nativeBalance);
 
   // Step 2: 获取 ERC20 代币余额
   const networkTokens = getNetworkTokens(upperNetworkId);
@@ -408,13 +338,13 @@ const batchGetTokenBalances = async (
   return balances;
 };
 
-export const fetchAllNetworkAssets = async () => {
+export const fetchAllNetworkAssets = async (): Promise<BalanceFetchResult> => {
   try {
     const selectedWallet = store.getState().user.selectedWallet;
 
     if (!selectedWallet) {
       console.error('未选择钱包');
-      return;
+      return OK_BALANCE_RESULT;
     }
 
     console.log('并行获取所有网络的资产余额');
@@ -425,6 +355,7 @@ export const fetchAllNetworkAssets = async () => {
     BALANCE_CACHE.clear();
 
     const networkIds = Object.keys(NETWORKS);
+    const failedNetworks: string[] = [];
     
     // 所有网络并行获取（使用 Promise.allSettled 避免单网络失败影响其他）
     const results = await Promise.allSettled(
@@ -459,15 +390,26 @@ export const fetchAllNetworkAssets = async () => {
           console.log(`${networkId} 网络资产余额获取成功`);
         } catch (error) {
           console.error(`获取${networkId}网络余额失败:`, error);
+          if (isRpcConnectionError(error)) {
+            web3Instances.delete(networkId.toUpperCase());
+            failedNetworks.push(networkId);
+          }
         }
       })
     );
 
     const succeeded = results.filter(r => r.status === 'fulfilled').length;
     console.log(`✅ 所有网络资产余额获取完成: ${succeeded}/${networkIds.length} 个网络成功`);
+    return {
+      rpcUnavailable: failedNetworks.length > 0,
+      failedNetworks
+    };
   } catch (error) {
     console.error('获取所有网络资产余额失败:', error);
-    throw error;
+    if (isRpcConnectionError(error)) {
+      return { rpcUnavailable: true, failedNetworks: [] };
+    }
+    return OK_BALANCE_RESULT;
   }
 };
 
@@ -510,23 +452,30 @@ interface BalanceUpdateOptions {
   intervalMs?: number;
   networkId?: string;
   allNetworks?: boolean;
+  immediate?: boolean;
+  onResult?: (result: BalanceFetchResult) => void;
 }
 
 export const startBalanceUpdates = ({ 
   intervalMs = 3000000,
   networkId = 'ETHEREUM',
-  allNetworks = false 
+  allNetworks = false,
+  immediate = true,
+  onResult
 }: BalanceUpdateOptions = {}) => {
   console.log(`开始${allNetworks ? '所有' : networkId}网络余额更新，间隔: ${intervalMs}ms`);
   
-  const updateBalances = () => {
-    if (allNetworks) {
-      return fetchAllNetworkAssets();
-    }
-    return fetchWalletBalances(networkId);
+  const updateBalances = async () => {
+    const result = allNetworks
+      ? await fetchAllNetworkAssets()
+      : await fetchWalletBalances(networkId);
+    onResult?.(result);
+    return result;
   };
   
-  updateBalances(); // 初始获取
+  if (immediate) {
+    updateBalances();
+  }
   return setInterval(updateBalances, intervalMs);
 };
 

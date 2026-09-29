@@ -160,7 +160,8 @@
     "wallet": "钱包地址",
     "noAssets": "暂无资产",
     "noWalletSelected": "请选择钱包",
-    "errorFetchingBalances": "获取余额失败"
+    "errorFetchingBalances": "获取余额失败",
+    "rpcUnavailable": "网络节点暂时无法连接，余额未能获取。请稍后再试。"
   },
   "exchange": {
     "title": "币币兑换",

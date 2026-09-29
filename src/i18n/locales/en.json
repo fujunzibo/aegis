@@ -134,7 +134,8 @@
     "amount": "Amount",
     "marketValue": "Market Value",
     "noAssets": "No Assets",
-    "exchange": "Exchange"
+    "exchange": "Exchange",
+    "rpcUnavailable": "Network nodes are temporarily unavailable, so balances could not be loaded. Please try again later."
   },
   "exchange": {
     "from": "From",

@@ -53,7 +53,8 @@
     "wallet": "عنوان المحفظة",
     "noAssets": "لا توجد أصول",
     "noWalletSelected": "يرجى اختيار محفظة",
-    "errorFetchingBalances": "فشل في جلب الأرصدة"
+    "errorFetchingBalances": "فشل في جلب الأرصدة",
+    "rpcUnavailable": "تعذر الاتصال بعُقد الشبكة مؤقتًا، ولم يتم جلب الأرصدة. يُرجى المحاولة مرة أخرى لاحقًا."
   },
   "exchange": {
     "title": "تبادل العملات المشفرة",

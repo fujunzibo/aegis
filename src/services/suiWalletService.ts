@@ -1,6 +1,7 @@
 import store from '../store';
 import { updateAsset } from '../store/slices/userSlice';
 import { NETWORKS, TOKENS } from '../utils/constants';
+import { RpcConnectionError } from '../utils/rpcUtils';
 
 // Sui钱包服务类
 class SuiWalletService {
@@ -134,7 +135,6 @@ class SuiWalletService {
         console.warn('无效的 Sui 地址，跳过查询:', address);
         return '0';
       }
-      // 模拟API调用获取余额
       const response = await fetch(`${this.rpcUrl}`, {
         method: 'POST',
         headers: {
@@ -159,10 +159,19 @@ class SuiWalletService {
       }
 
       // 转换余额（从MIST到SUI，1 SUI = 10^9 MIST）
-      const balance = data.result?.totalBalance || data.result?.coinObjectCount || '0';
-      return (parseInt(balance) / 1000000000).toString();
+      const balance = data.result?.totalBalance || '0';
+      return (parseInt(balance, 10) / 1000000000).toString();
     } catch (error) {
       console.error('获取SUI余额失败:', error);
+      if (error instanceof RpcConnectionError) {
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : '';
+      const nodeUnreachable = error instanceof TypeError
+        || /failed to fetch|network|timeout|ECONN|HTTP error/i.test(message);
+      if (nodeUnreachable) {
+        throw new RpcConnectionError('SUI');
+      }
       return '0';
     }
   }

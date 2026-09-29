@@ -128,7 +128,8 @@
     "cryptocurrency": "暗号通貨",
     "amount": "数量",
     "marketValue": "時価",
-    "exchange": "取引"
+    "exchange": "取引",
+    "rpcUnavailable": "ネットワークノードに一時的に接続できません。残高を取得できませんでした。しばらくしてから再度お試しください。"
   },
   "exchange": {
     "from": "から",

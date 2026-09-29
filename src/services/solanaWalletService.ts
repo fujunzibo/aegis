@@ -4,6 +4,7 @@ import bs58 from 'bs58';
 import store  from '../store';
 import { updateAsset } from '../store/slices/userSlice';
 import { NETWORKS, TOKENS } from '../utils/constants';
+import { RpcConnectionError } from '../utils/rpcUtils';
 
 // Solana连接实例缓存
 const connectionCache = new Map<string, Connection>();
@@ -83,7 +84,7 @@ export const getSolanaBalance = async (address: string): Promise<string> => {
     return (balance / LAMPORTS_PER_SOL).toString();
   } catch (error) {
     console.error('获取SOL余额失败:', error);
-    return '0';
+    throw new RpcConnectionError('SOLANA');
   }
 };
 

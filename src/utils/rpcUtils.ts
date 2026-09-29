@@ -1,6 +1,25 @@
 import Web3 from 'web3';
 import { NETWORKS } from './constants';
 
+/** 所有候选 RPC 都无法连接时抛出。余额查询不得改用编造数据。 */
+export class RpcConnectionError extends Error {
+  readonly networkId: string;
+
+  constructor(networkId: string) {
+    super(`所有RPC节点都连接失败: ${networkId}`);
+    this.name = 'RpcConnectionError';
+    this.networkId = networkId;
+  }
+}
+
+export const isRpcConnectionError = (error: unknown): error is RpcConnectionError => {
+  if (error instanceof RpcConnectionError) return true;
+  return error instanceof Error && (
+    error.message.includes('所有RPC节点都连接失败') ||
+    error.message.includes('无法连接到网络')
+  );
+};
+
 // 网络特定的RPC配置
 const NETWORK_RPC_CONFIGS = {
   ETHEREUM: {
@@ -193,7 +212,7 @@ export const getNativeBalance = async (web3: Web3, address: string, network: key
     return web3.utils.fromWei(balance, 'ether');
   } catch (error) {
     console.error(`获取原生代币余额失败 (${network}):`, error);
-    return '0';
+    throw new RpcConnectionError(String(network));
   }
 };
 

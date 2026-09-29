@@ -28,6 +28,7 @@ interface AssetListProps {
   assets: CryptoAsset[];
   showNetworkColumn?: boolean;
   isLoading?: boolean;
+  hideEmptyState?: boolean;
 }
 
 interface AssetRowProps {
@@ -419,7 +420,8 @@ const ExchangeDialog = memo(({
 const AssetsList = memo(({
   assets, 
   showNetworkColumn = false, 
-  isLoading = false 
+  isLoading = false,
+  hideEmptyState = false
 }: AssetListProps) => {
   const [showExchangeDialog, setShowExchangeDialog] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
@@ -463,6 +465,10 @@ const AssetsList = memo(({
     );
   }, [assets, showNetworkColumn, isLoading, handleExchangeButtonClick]);
 
+  if (!isLoading && hideEmptyState && assets.length === 0) {
+    return null;
+  }
+
   return (
     <>
       {tableContent}
@@ -480,6 +486,7 @@ const AssetsList = memo(({
   // }
   return prevProps.isLoading === nextProps.isLoading &&
          prevProps.showNetworkColumn === nextProps.showNetworkColumn &&
+         prevProps.hideEmptyState === nextProps.hideEmptyState &&
          areAssetsEqual(prevProps.assets, nextProps.assets);
 });
 
