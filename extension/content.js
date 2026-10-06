@@ -1,11 +1,15 @@
 (function inject() {
-  try {
-    const script = document.createElement('script');
-    script.src = chrome.runtime.getURL('inpage.js');
-    script.onload = () => script.remove();
-    (document.head || document.documentElement).appendChild(script);
-  } catch (e) {
-    // ignore
+  const host = location.hostname;
+  const isOwnWalletApp = (host === 'localhost' || host === '127.0.0.1') && location.port === '5173';
+  if (!isOwnWalletApp) {
+    try {
+      const script = document.createElement('script');
+      script.src = chrome.runtime.getURL('inpage.js');
+      script.onload = () => script.remove();
+      (document.head || document.documentElement).appendChild(script);
+    } catch (e) {
+      // ignore
+    }
   }
 
   // Bridge messages between page and background

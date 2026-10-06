@@ -107,6 +107,287 @@
   });
 
   const desc = { configurable: false, enumerable: false, writable: false };
-  Object.defineProperty(window, 'wallet51', { value: provider, ...desc });
-  Object.defineProperty(window, 'ethereum', { value: provider, ...desc });
+  try {
+    Object.defineProperty(window, 'wallet51', { value: provider, ...desc });
+  } catch (_) {}
+  try {
+    if (!window.ethereum) {
+      Object.defineProperty(window, 'ethereum', { value: provider, ...desc });
+    }
+  } catch (_) {}
+})();
+
+/**
+ * Solana Wallet Standard provider.
+ * Raydium (and other Wallet Adapter dApps) discover this via
+ * window "wallet-standard:register-wallet" / "wallet-standard:app-ready".
+ * The page only receives the public key and signatures. Signing happens
+ * in the extension service worker after an approval popup.
+ */
+(() => {
+  if (window.__wallet51SolanaRegistered) return;
+  window.__wallet51SolanaRegistered = true;
+
+  const ORIGIN = location.origin;
+  const SOLANA_CHAINS = ['solana:mainnet', 'solana:devnet', 'solana:testnet'];
+  const SOLANA_FEATURES = [
+    'solana:signAndSendTransaction',
+    'solana:signTransaction',
+    'solana:signMessage'
+  ];
+  const ICON =
+    'data:image/svg+xml;base64,' +
+    btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#6d28d9"/><path fill="#fff" d="M16 22h32v6H28v4h16v6H28v8h20v6H16z"/></svg>');
+
+  const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+  function decodeBase58(str) {
+    const map = Object.create(null);
+    for (let i = 0; i < B58.length; i++) map[B58[i]] = i;
+    const bytes = [0];
+    for (const char of str) {
+      const value = map[char];
+      if (value === undefined) throw new Error('无效的 Solana 地址');
+      let carry = value;
+      for (let j = 0; j < bytes.length; j++) {
+        carry += bytes[j] * 58;
+        bytes[j] = carry & 0xff;
+        carry >>= 8;
+      }
+      while (carry > 0) {
+        bytes.push(carry & 0xff);
+        carry >>= 8;
+      }
+    }
+    let leading = 0;
+    while (leading < str.length && str[leading] === '1') leading++;
+    const out = new Uint8Array(leading + bytes.length);
+    for (let i = 0; i < bytes.length; i++) out[out.length - 1 - i] = bytes[i];
+    return out;
+  }
+
+  function bytesToBase64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function callBackground(payload) {
+    const id = Math.random().toString(36).slice(2);
+    return new Promise((resolve) => {
+      function handler(e) {
+        if (e.source !== window) return;
+        const d = e.data;
+        if (!d || !d.__wallet51 || d.type !== 'BG_RES' || d.id !== id) return;
+        window.removeEventListener('message', handler);
+        resolve(d.resp);
+      }
+      window.addEventListener('message', handler);
+      window.postMessage({ __wallet51: true, type: 'BG', id, payload }, '*');
+    });
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function userRejected() {
+    const err = new Error('User rejected the request.');
+    err.code = 4001;
+    return err;
+  }
+
+  function toAccount(address) {
+    const publicKey = decodeBase58(address);
+    if (publicKey.length !== 32) throw new Error('无效的 Solana 地址');
+    return {
+      address,
+      publicKey,
+      chains: SOLANA_CHAINS.slice(),
+      features: SOLANA_FEATURES.slice(),
+      label: 'Wallet51'
+    };
+  }
+
+  class Wallet51Solana {
+    #accounts = [];
+    #listeners = new Set();
+    #features = null;
+
+    get version() { return '1.0.0'; }
+    get name() { return 'Wallet51'; }
+    get icon() { return ICON; }
+    get chains() { return SOLANA_CHAINS.slice(); }
+    get accounts() { return this.#accounts.slice(); }
+    get features() {
+      if (!this.#features) {
+        this.#features = {
+          'standard:connect': {
+            version: '1.0.0',
+            connect: this.#connect.bind(this)
+          },
+          'standard:disconnect': {
+            version: '1.0.0',
+            disconnect: this.#disconnect.bind(this)
+          },
+          'standard:events': {
+            version: '1.0.0',
+            on: this.#on.bind(this)
+          },
+          'solana:signTransaction': {
+            version: '1.0.0',
+            supportedTransactionVersions: ['legacy', 0],
+            signTransaction: this.#signTransaction.bind(this)
+          },
+          'solana:signAndSendTransaction': {
+            version: '1.0.0',
+            supportedTransactionVersions: ['legacy', 0],
+            signAndSendTransaction: this.#signAndSendTransaction.bind(this)
+          },
+          'solana:signMessage': {
+            version: '1.0.0',
+            signMessage: this.#signMessage.bind(this)
+          }
+        };
+      }
+      return this.#features;
+    }
+
+    #emit() {
+      const payload = { accounts: this.accounts };
+      this.#listeners.forEach((listener) => {
+        try { listener(payload); } catch (_) {}
+      });
+    }
+
+    #setAccounts(address) {
+      this.#accounts = address ? [toAccount(address)] : [];
+      this.#emit();
+      return this.accounts;
+    }
+
+    #on(event, listener) {
+      if (event !== 'change') throw new Error(`不支持的事件: ${event}`);
+      this.#listeners.add(listener);
+      return () => this.#listeners.delete(listener);
+    }
+
+    async #waitForAccount(since) {
+      const started = Date.now();
+      let popupOpened = false;
+      while (Date.now() - started < 120000) {
+        const status = await callBackground({ type: 'WALLET51_SOLANA_STATUS', origin: ORIGIN, since });
+        if (status?.denied) throw userRejected();
+        const approved = since ? status?.approvedNow : status?.alreadyAuthorized;
+        if (approved && status?.address) return status.address;
+        if (approved && !status?.address && !popupOpened) {
+          popupOpened = true;
+          await callBackground({ type: 'WALLET51_OPEN_POPUP' });
+        }
+        await sleep(400);
+      }
+      throw new Error('连接超时。请打开 Wallet 扩展，登录并选择 Solana 钱包后再试。');
+    }
+
+    async #connect(input) {
+      const silent = !!input?.silent;
+      const status = await callBackground({ type: 'WALLET51_SOLANA_STATUS', origin: ORIGIN, since: 0 });
+      if (status?.alreadyAuthorized && status?.address) {
+        return { accounts: this.#setAccounts(status.address) };
+      }
+      if (silent) return { accounts: this.#setAccounts(null) };
+      if (!status?.alreadyAuthorized) {
+        const since = Date.now();
+        await callBackground({ type: 'WALLET51_REQUEST_AUTH', origin: ORIGIN });
+        const address = await this.#waitForAccount(since);
+        return { accounts: this.#setAccounts(address) };
+      }
+      const address = await this.#waitForAccount(0);
+      return { accounts: this.#setAccounts(address) };
+    }
+
+    async #disconnect() {
+      this.#setAccounts(null);
+    }
+
+    async #requestSignatures(kind, inputs, bytesOf) {
+      if (!this.#accounts.length) throw new Error('钱包未连接');
+      const address = this.#accounts[0].address;
+      for (const input of inputs) {
+        if (input?.account?.address && input.account.address !== address) {
+          throw new Error('请求的账户与已连接的 Wallet51 账户不一致');
+        }
+      }
+      const payloads = inputs.map((input) => bytesToBase64(bytesOf(input)));
+      const started = await callBackground({
+        type: 'WALLET51_SOLANA_SIGN_REQUEST',
+        origin: ORIGIN,
+        address,
+        kind,
+        payloads
+      });
+      if (!started?.ok || !started.id) {
+        throw new Error(started?.error || '无法发起签名');
+      }
+      const startedAt = Date.now();
+      while (Date.now() - startedAt < 180000) {
+        const polled = await callBackground({ type: 'WALLET51_SOLANA_SIGN_POLL', id: started.id });
+        if (polled?.status === 'pending' || polled?.status === 'missing') {
+          await sleep(400);
+          continue;
+        }
+        if (polled?.status === 'denied') throw userRejected();
+        if (polled?.status === 'error') throw new Error(polled.error || '签名失败');
+        if (polled?.status === 'approved' && Array.isArray(polled.results)) {
+          return polled.results.map(base64ToBytes);
+        }
+        await sleep(400);
+      }
+      throw new Error('签名超时');
+    }
+
+    async #signTransaction(...inputs) {
+      const signed = await this.#requestSignatures('transaction', inputs, (input) => input.transaction);
+      return signed.map((signedTransaction) => ({ signedTransaction }));
+    }
+
+    async #signAndSendTransaction(...inputs) {
+      const signatures = await this.#requestSignatures('send', inputs, (input) => input.transaction);
+      return signatures.map((signature) => ({ signature }));
+    }
+
+    async #signMessage(...inputs) {
+      const signatures = await this.#requestSignatures('message', inputs, (input) => input.message);
+      return inputs.map((input, index) => ({
+        signedMessage: input.message,
+        signature: signatures[index]
+      }));
+    }
+  }
+
+  function registerWallet(wallet) {
+    const callback = (api) => {
+      try { api.register(wallet); } catch (_) {}
+    };
+    try {
+      window.dispatchEvent(new CustomEvent('wallet-standard:register-wallet', { detail: callback }));
+    } catch (_) {}
+    try {
+      window.addEventListener('wallet-standard:app-ready', (event) => callback(event.detail));
+    } catch (_) {}
+    try {
+      const nav = window.navigator;
+      const wallets = nav.wallets || (nav.wallets = []);
+      wallets.push(callback);
+    } catch (_) {}
+  }
+
+  registerWallet(new Wallet51Solana());
 })();

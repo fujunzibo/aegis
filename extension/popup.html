@@ -18,7 +18,7 @@
         const bundledAppUrl = chrome.runtime.getURL('app/index.html');
 
         function setAppSrc(url) {
-          app.src = url || 'http://localhost:5173/';
+          app.src = url || 'https://localhost:5173/';
         }
 
         if (target) {
@@ -26,13 +26,19 @@
         } else {
           // 优先使用扩展内打包的 app（安装即用，像 Phantom）；若无则回退到本地开发地址
           fetch(bundledAppUrl, { method: 'HEAD' })
-            .then(function (r) { setAppSrc(r.ok ? bundledAppUrl : 'http://localhost:5173/'); })
-            .catch(function () { setAppSrc('http://localhost:5173/'); });
+            .then(function (r) { setAppSrc(r.ok ? bundledAppUrl : 'https://localhost:5173/'); })
+            .catch(function () { setAppSrc('https://localhost:5173/'); });
         }
 
         window.addEventListener('message', function (e) {
-          if (!e.data || (e.data.type !== 'WALLET51_SET_ACCOUNTS' && e.data.type !== 'WALLET51_SET_CHAIN_ID')) return;
-          chrome.runtime.sendMessage({ type: e.data.type, accounts: e.data.accounts, chainId: e.data.chainId });
+          if (!e.data || e.source !== app.contentWindow) return;
+          if (e.data.type !== 'WALLET51_SET_ACCOUNTS' && e.data.type !== 'WALLET51_SET_CHAIN_ID' && e.data.type !== 'WALLET51_SET_SOLANA_ACCOUNT') return;
+          chrome.runtime.sendMessage({
+            type: e.data.type,
+            accounts: e.data.accounts,
+            chainId: e.data.chainId,
+            account: e.data.account
+          });
         });
       })();
     </script>

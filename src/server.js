@@ -109,6 +109,8 @@ app.use(cors({
     'http://localhost:5174', 
     'https://localhost:5173',
     'https://localhost:5174',
+    'http://127.0.0.1:5173',
+    'https://127.0.0.1:5173',
     'http://localhost:3003', 
     'https://localhost:3003',
     'http://localhost:3001',

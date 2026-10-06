@@ -98,6 +98,6 @@ export default defineConfig({
             }
         },
         open: true,
-        host: 'localhost'
+        host: '127.0.0.1'
     }
 });

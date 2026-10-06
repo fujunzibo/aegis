@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Wallet Connector",
   "version": "0.1.0",
-  "description": "Web3 wallet extension. Provides EIP-1193 provider (window.ethereum) for dApp connection and identity auth.",
+  "description": "Web3 wallet extension. Ethereum provider plus Solana Wallet Standard, so dApps such as Raydium can connect.",
   "permissions": [
     "storage",
     "scripting",

@@ -8,6 +8,7 @@ import AppPage from './pages/AppPage';
 import ExchangePage from './pages/ExchangePage';
 import MultiChainPage from './pages/MultiChainPage';
 import SendAssetPage from './pages/SendAssetPage';
+import ExtensionSolanaBridge from './components/Wallet/ExtensionSolanaBridge';
 
 // 内部组件，用于处理路由和 App 状态
 function AppRoutes() {
@@ -118,6 +119,7 @@ function App() {
 
   return (
     <Router>
+      <ExtensionSolanaBridge />
       <AppRoutes />
     </Router>
   );
