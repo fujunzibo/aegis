@@ -299,17 +299,15 @@
     async #connect(input) {
       const silent = !!input?.silent;
       const status = await callBackground({ type: 'WALLET51_SOLANA_STATUS', origin: ORIGIN, since: 0 });
-      if (status?.alreadyAuthorized && status?.address) {
-        return { accounts: this.#setAccounts(status.address) };
+      if (silent) {
+        if (status?.alreadyAuthorized && status?.address) {
+          return { accounts: this.#setAccounts(status.address) };
+        }
+        return { accounts: this.#setAccounts(null) };
       }
-      if (silent) return { accounts: this.#setAccounts(null) };
-      if (!status?.alreadyAuthorized) {
-        const since = Date.now();
-        await callBackground({ type: 'WALLET51_REQUEST_AUTH', origin: ORIGIN });
-        const address = await this.#waitForAccount(since);
-        return { accounts: this.#setAccounts(address) };
-      }
-      const address = await this.#waitForAccount(0);
+      const since = Date.now();
+      await callBackground({ type: 'WALLET51_REQUEST_AUTH', origin: ORIGIN });
+      const address = await this.#waitForAccount(since);
       return { accounts: this.#setAccounts(address) };
     }
 
@@ -389,5 +387,8 @@
     } catch (_) {}
   }
 
-  registerWallet(new Wallet51Solana());
+  const wallet = new Wallet51Solana();
+  registerWallet(wallet);
+  document.addEventListener('DOMContentLoaded', () => registerWallet(wallet));
+  window.addEventListener('load', () => registerWallet(wallet));
 })();

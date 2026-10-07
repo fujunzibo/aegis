@@ -1,18 +1,13 @@
 (function inject() {
-  const host = location.hostname;
-  const isOwnWalletApp = (host === 'localhost' || host === '127.0.0.1') && location.port === '5173';
-  if (!isOwnWalletApp) {
-    try {
-      const script = document.createElement('script');
-      script.src = chrome.runtime.getURL('inpage.js');
-      script.onload = () => script.remove();
-      (document.head || document.documentElement).appendChild(script);
-    } catch (e) {
-      // ignore
+  // inpage.js runs in the page world via manifest world:MAIN.
+  // A <script> tag is blocked by Raydium's content security policy.
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type === 'WALLET51_PAGE_SYNC_SOLANA') {
+      window.postMessage({ type: 'WALLET51_REQUEST_SOLANA_ACCOUNTS' }, '*');
+      sendResponse({ ok: true });
     }
-  }
+  });
 
-  // Bridge messages between page and background
   window.addEventListener('message', async (event) => {
     if (event.source !== window) return;
     const data = event.data;

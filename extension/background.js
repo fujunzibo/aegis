@@ -12,6 +12,7 @@ const ACCOUNTS_KEY = 'wallet51_accounts';
 const CHAIN_ID_KEY = 'wallet51_chainId';
 const USERS_KEY = 'wallet51_users';
 const SOLANA_ACCOUNT_KEY = 'wallet51_solana_account';
+const SOLANA_ACCOUNTS_KEY = 'wallet51_solana_accounts';
 const WALLET_APP_URL = 'https://localhost:5173/';
 const DEFAULT_CHAIN_ID = '0x1';
 const SOLANA_RPC = 'https://api.mainnet-beta.solana.com';
@@ -53,6 +54,41 @@ async function setSolanaAccount(account) {
   await chrome.storage.local.set({
     [SOLANA_ACCOUNT_KEY]: { address: account.address, secretKeyHex: account.secretKeyHex }
   });
+}
+
+async function setSolanaAccountList(accounts, preferredAddress) {
+  const clean = [];
+  for (const item of Array.isArray(accounts) ? accounts : []) {
+    if (!item?.address || !item?.secretKeyHex) continue;
+    await assertSecretMatchesAddress(item.address, item.secretKeyHex);
+    clean.push({
+      name: item.name || 'Solana',
+      address: item.address,
+      secretKeyHex: item.secretKeyHex
+    });
+  }
+  if (!clean.length) {
+    await chrome.storage.local.remove([SOLANA_ACCOUNT_KEY, SOLANA_ACCOUNTS_KEY]);
+    return;
+  }
+  await chrome.storage.local.set({ [SOLANA_ACCOUNTS_KEY]: clean });
+  const current = await getSolanaAccount();
+  const preferred = clean.find((item) => item.address === preferredAddress)
+    || clean.find((item) => item.address === current?.address)
+    || clean[0];
+  await setSolanaAccount(preferred);
+}
+
+async function selectSolanaAccount(address) {
+  const { [SOLANA_ACCOUNTS_KEY]: stored } = await chrome.storage.local.get(SOLANA_ACCOUNTS_KEY);
+  const list = Array.isArray(stored) ? stored : [];
+  let chosen = list.find((item) => item.address === address);
+  if (!chosen) {
+    const current = await getSolanaAccount();
+    if (current?.address === address) chosen = current;
+  }
+  if (!chosen) throw new Error('请选择一个 Solana 地址');
+  await setSolanaAccount(chosen);
 }
 
 function signStorageKey(id) {
@@ -185,10 +221,63 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       try {
-        await setSolanaAccount(message.account);
+        if (Array.isArray(message.accounts)) {
+          await setSolanaAccountList(message.accounts, message.preferredAddress);
+        } else {
+          await setSolanaAccount(message.account);
+        }
         sendResponse({ ok: true });
       } catch (error) {
         sendResponse({ ok: false, error: error instanceof Error ? error.message : '无效的 Solana 账户' });
+      }
+      return;
+    }
+    if (message?.type === 'WALLET51_REFRESH_SOLANA_ACCOUNTS') {
+      if (!isExtensionSender(sender)) {
+        sendResponse({ ok: false });
+        return;
+      }
+      const tabs = await chrome.tabs.query({
+        url: ['https://localhost:5173/*', 'https://127.0.0.1:5173/*', 'http://localhost:5173/*', 'http://127.0.0.1:5173/*']
+      });
+      await Promise.all(tabs.map(async (tab) => {
+        if (tab.id == null) return;
+        try {
+          await chrome.tabs.sendMessage(tab.id, { type: 'WALLET51_PAGE_SYNC_SOLANA' });
+        } catch (_) {}
+      }));
+      sendResponse({ ok: true, tabs: tabs.length });
+      return;
+    }
+    if (message?.type === 'WALLET51_LIST_SOLANA_ACCOUNTS') {
+      if (!isExtensionSender(sender)) {
+        sendResponse({ ok: false, accounts: [] });
+        return;
+      }
+      const { [SOLANA_ACCOUNTS_KEY]: stored } = await chrome.storage.local.get(SOLANA_ACCOUNTS_KEY);
+      const current = await getSolanaAccount();
+      const list = Array.isArray(stored) ? stored : [];
+      const accounts = list.map((item) => ({ name: item.name, address: item.address }));
+      if (current?.address && !accounts.some((item) => item.address === current.address)) {
+        accounts.unshift({ name: 'Solana', address: current.address });
+      }
+      sendResponse({
+        ok: true,
+        accounts,
+        selected: current?.address || accounts[0]?.address || null
+      });
+      return;
+    }
+    if (message?.type === 'WALLET51_SELECT_SOLANA_ACCOUNT') {
+      if (!isExtensionSender(sender)) {
+        sendResponse({ ok: false, error: 'rejected' });
+        return;
+      }
+      try {
+        await selectSolanaAccount(message.address);
+        sendResponse({ ok: true });
+      } catch (error) {
+        sendResponse({ ok: false, error: error instanceof Error ? error.message : '无法选择该地址' });
       }
       return;
     }

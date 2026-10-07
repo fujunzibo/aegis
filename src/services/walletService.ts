@@ -61,6 +61,10 @@ export interface BalanceFetchResult {
 
 const OK_BALANCE_RESULT: BalanceFetchResult = { rpcUnavailable: false, failedNetworks: [] };
 
+export const resetWeb3Connections = () => {
+  web3Instances.clear();
+};
+
 export const getWeb3Instance = async (networkId: string = 'ETHEREUM'): Promise<Web3> => {
   const upperNetworkId = networkId.toUpperCase() as NetworkKeys;
 
@@ -401,7 +405,7 @@ export const fetchAllNetworkAssets = async (): Promise<BalanceFetchResult> => {
     const succeeded = results.filter(r => r.status === 'fulfilled').length;
     console.log(`✅ 所有网络资产余额获取完成: ${succeeded}/${networkIds.length} 个网络成功`);
     return {
-      rpcUnavailable: failedNetworks.length > 0,
+      rpcUnavailable: networkIds.length > 0 && failedNetworks.length === networkIds.length,
       failedNetworks
     };
   } catch (error) {

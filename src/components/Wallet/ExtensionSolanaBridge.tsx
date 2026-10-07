@@ -50,27 +50,34 @@ function secretKeyHex(privateKey: string): string | null {
   return null;
 }
 
-function pickSolanaWallet(wallets: WalletInfo[], selected: WalletInfo | null): { address: string; secretKeyHex: string } | null {
+function listSolanaWallets(wallets: WalletInfo[], selected: WalletInfo | null) {
   const ordered = selected ? [selected, ...wallets.filter((w) => w.address !== selected.address)] : wallets;
+  const seen = new Set<string>();
+  const accounts: { name: string; address: string; secretKeyHex: string }[] = [];
   for (const wallet of ordered) {
-    if (!wallet?.address || !isSolanaAddress(wallet.address)) continue;
+    if (!wallet?.address || seen.has(wallet.address) || !isSolanaAddress(wallet.address)) continue;
     const secret = secretKeyHex(wallet.privateKey);
     if (!secret) continue;
-    return { address: wallet.address, secretKeyHex: secret };
+    seen.add(wallet.address);
+    accounts.push({ name: wallet.name || 'Solana', address: wallet.address, secretKeyHex: secret });
   }
-  return null;
+  const preferredAddress = selected && accounts.some((item) => item.address === selected.address)
+    ? selected.address
+    : accounts[0]?.address;
+  return { accounts, preferredAddress };
 }
 
-function pushAccount(account: { address: string; secretKeyHex: string } | null) {
+function pushAccounts(accounts: { name: string; address: string; secretKeyHex: string }[], preferredAddress?: string) {
+  const payload = { type: 'WALLET51_SET_SOLANA_ACCOUNT', accounts, preferredAddress };
   const chromeRuntime = window.chrome?.runtime;
   if (chromeRuntime?.id && chromeRuntime.sendMessage) {
-    chromeRuntime.sendMessage({ type: 'WALLET51_SET_SOLANA_ACCOUNT', account }, () => {
+    chromeRuntime.sendMessage(payload, () => {
       void chromeRuntime.lastError;
     });
     return;
   }
   if (isExtensionParent()) {
-    window.parent.postMessage({ type: 'WALLET51_SET_SOLANA_ACCOUNT', account }, '*');
+    window.parent.postMessage(payload, '*');
     return;
   }
   const host = window.location.hostname;
@@ -79,7 +86,7 @@ function pushAccount(account: { address: string; secretKeyHex: string } | null) 
     __wallet51: true,
     type: 'BG',
     id: Math.random().toString(36).slice(2),
-    payload: { type: 'WALLET51_SET_SOLANA_ACCOUNT', account }
+    payload
   }, '*');
 }
 
@@ -94,10 +101,23 @@ export default function ExtensionSolanaBridge() {
 
   useEffect(() => {
     if (!isAuthenticated) {
-      pushAccount(null);
+      pushAccounts([]);
       return;
     }
-    pushAccount(pickSolanaWallet(wallets, selectedWallet));
+    if (!wallets.length) return;
+    const { accounts, preferredAddress } = listSolanaWallets(wallets, selectedWallet);
+    pushAccounts(accounts, preferredAddress);
+  }, [isAuthenticated, wallets, selectedWallet]);
+
+  useEffect(() => {
+    const onRequest = (event: MessageEvent) => {
+      if (event.source !== window || event.data?.type !== 'WALLET51_REQUEST_SOLANA_ACCOUNTS') return;
+      if (!isAuthenticated || !wallets.length) return;
+      const { accounts, preferredAddress } = listSolanaWallets(wallets, selectedWallet);
+      pushAccounts(accounts, preferredAddress);
+    };
+    window.addEventListener('message', onRequest);
+    return () => window.removeEventListener('message', onRequest);
   }, [isAuthenticated, wallets, selectedWallet]);
 
   return null;

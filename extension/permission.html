@@ -9,9 +9,17 @@
       .card{max-width:520px;margin:40px auto;background:#111827;border:1px solid #1f2937;border-radius:12px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
       h1{font-size:18px;margin:0 0 8px}
       p{opacity:.9}
-      .origin{font-family:monospace;background:#0b1220;padding:8px 10px;border-radius:8px;display:inline-block}
+      .origin{font-family:monospace;background:#0b1220;padding:8px 10px;border-radius:8px;display:inline-block;word-break:break-all}
+      .hint{margin:16px 0 8px;font-size:14px;color:#cbd5e1}
+      .accounts{display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto}
+      .account{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid #334155;border-radius:10px;background:#0b1220;cursor:pointer}
+      .account input{margin-top:4px}
+      .account b{display:block;font-size:14px}
+      .account span{display:block;font-family:monospace;font-size:12px;word-break:break-all;color:#94a3b8}
+      .empty{font-size:14px;color:#fbbf24}
       .actions{display:flex;gap:12px;margin-top:20px}
       button{flex:1;padding:10px 14px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#e2e8f0;cursor:pointer}
+      button:disabled{opacity:.5;cursor:default}
       button.primary{background:#2563eb;border-color:#1d4ed8}
     </style>
   </head>
@@ -20,23 +28,15 @@
       <h1>连接请求</h1>
       <p>以下站点请求连接您的 Wallet 钱包：</p>
       <div id="origin" class="origin"></div>
+      <p class="hint">Raydium 在 Solana 网络上。请选择要连接的 Solana 地址。以太坊地址不会出现在这里。</p>
+      <div id="accounts" class="accounts"></div>
+      <p id="empty" class="empty" hidden>还没有读到 Solana 地址。请先打开并登录钱包页面 https://localhost:5173/ ，登录后这里会列出名称以 SOLANA 结尾的地址，选中其中一个再点同意。</p>
       <div class="actions">
         <button id="deny">拒绝</button>
         <button id="approve" class="primary">同意</button>
       </div>
     </div>
-    <script>
-      const origin = decodeURIComponent(location.hash.slice(1));
-      document.getElementById('origin').textContent = origin || '未知来源';
-      document.getElementById('approve').onclick = async () => {
-        await chrome.runtime.sendMessage({ type: 'WALLET51_SET_AUTH', origin, allowed: true });
-        window.close();
-      };
-      document.getElementById('deny').onclick = async () => {
-        await chrome.runtime.sendMessage({ type: 'WALLET51_SET_AUTH', origin, allowed: false });
-        window.close();
-      };
-    </script>
+    <script src="permission.js"></script>
   </body>
   </html>
 

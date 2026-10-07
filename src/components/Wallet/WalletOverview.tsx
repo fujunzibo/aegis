@@ -6,7 +6,7 @@ import WalletList from './WalletList';
 import AssetsList from '../Assets/AssetsList';
 import NFTList from '../NFT/NFTList';
 import { getCryptoList, getCryptoListFast } from '../../api/market';
-import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets, BalanceFetchResult } from '../../services/walletService';
+import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets, resetWeb3Connections, BalanceFetchResult } from '../../services/walletService';
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
 import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
 import { logout, clearAssets } from '../../store/slices/userSlice';
@@ -110,6 +110,7 @@ const WalletOverview: React.FC = () => {
   const [selectedNetwork, setSelectedNetwork] = useState<string>(ALL_NETWORKS_ID);
   const [activeTab, setActiveTab] = useState<'assets' | 'nfts'>('assets');
   const [rpcUnavailable, setRpcUnavailable] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const userAssets = useSelector((state: RootState) => state.user.assets);
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
 
@@ -431,31 +432,33 @@ const WalletOverview: React.FC = () => {
                   <span>{t('assets.rpcUnavailable')}</span>
                   <button
                     type="button"
+                    disabled={retrying}
                     onClick={() => {
+                      if (retrying) return;
+                      setRetrying(true);
                       if (assets.length === 0) {
                         isLoadingRef.current = true;
                         setIsLoading(true);
                       }
+                      resetWeb3Connections();
                       const retry = selectedNetwork === ALL_NETWORKS_ID
                         ? fetchAllNetworkAssets()
                         : fetchWalletBalances(selectedNetwork);
                       retry.then((result) => {
                         setRpcUnavailable(result.rpcUnavailable);
-                        if (isLoadingRef.current) {
-                          isLoadingRef.current = false;
-                          setIsLoading(false);
-                        }
                       }).catch(() => {
                         setRpcUnavailable(true);
+                      }).finally(() => {
                         if (isLoadingRef.current) {
                           isLoadingRef.current = false;
                           setIsLoading(false);
                         }
+                        setRetrying(false);
                       });
                     }}
-                    className="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
+                    className="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-60 disabled:cursor-wait"
                   >
-                    {t('common.retry')}
+                    {retrying ? t('common.loading') : t('common.retry')}
                   </button>
                 </div>
               )}
