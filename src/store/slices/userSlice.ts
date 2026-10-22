@@ -17,18 +17,18 @@ const initialState: UserState = {
 const loadPersistedState = (): UserState => {
   try {
     const sessionState = loadSessionState();
-    if (sessionState) {
-      if (sessionState.loginTimestamp && Date.now() - sessionState.loginTimestamp < 24 * 60 * 60 * 1000) {
-        // 确保加载的状态中的网络和符号都是大写的
-        if (sessionState.assets) {
-          sessionState.assets = sessionState.assets.map(asset => ({
-            ...asset,
-            symbol: asset.symbol.toUpperCase(),
-            network: (asset.network ? asset.network.toUpperCase() : '').toString()
-          }));
-        }
-        return sessionState;
+    if (sessionState?.isAuthenticated) {
+      if (sessionState.assets) {
+        sessionState.assets = sessionState.assets.map(asset => ({
+          ...asset,
+          symbol: asset.symbol.toUpperCase(),
+          network: (asset.network ? asset.network.toUpperCase() : '').toString()
+        }));
       }
+      if (!sessionState.selectedWallet && sessionState.wallets?.length) {
+        sessionState.selectedWallet = sessionState.wallets[0];
+      }
+      return sessionState;
     }
   } catch (error) {
     console.error('Error loading persisted state:', error);
@@ -41,13 +41,11 @@ const userSlice = createSlice({
   initialState: loadPersistedState(),
   reducers: {
     setUser: (state, action: PayloadAction<{ username: string }>) => {
-      return {
-        ...state,
-        username: action.payload.username,
-        isAuthenticated: true,
-        loginTimestamp: Date.now(),
-        error: null
-      };
+      state.username = action.payload.username;
+      state.isAuthenticated = true;
+      state.loginTimestamp = state.loginTimestamp || Date.now();
+      state.error = null;
+      saveSessionState(state);
     },
     setWallets: (state, action: PayloadAction<WalletInfo[]>) => {
       console.log('🔍 setWallets action:', {
@@ -64,13 +62,14 @@ const userSlice = createSlice({
         } : null
       });
       
-      return {
-        ...state,
-        wallets: action.payload,
-        selectedWallet: !state.selectedWallet && action.payload.length > 0 
-          ? action.payload[0] 
-          : state.selectedWallet
-      };
+      state.wallets = action.payload;
+      if (!state.selectedWallet && action.payload.length > 0) {
+        state.selectedWallet = action.payload[0];
+      } else if (state.selectedWallet) {
+        const match = action.payload.find(wallet => wallet.address === state.selectedWallet?.address);
+        if (match) state.selectedWallet = match;
+      }
+      saveSessionState(state);
     },
     addWallet: (state, action: PayloadAction<WalletInfo>) => {
       const newWallet = action.payload;

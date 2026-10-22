@@ -32,12 +32,13 @@
 
         window.addEventListener('message', function (e) {
           if (!e.data || e.source !== app.contentWindow) return;
-          if (e.data.type !== 'WALLET51_SET_ACCOUNTS' && e.data.type !== 'WALLET51_SET_CHAIN_ID' && e.data.type !== 'WALLET51_SET_SOLANA_ACCOUNT') return;
+          if (e.data.type !== 'WALLET51_SET_ACCOUNTS' && e.data.type !== 'WALLET51_SET_CHAIN_ID' && e.data.type !== 'WALLET51_SET_SOLANA_ACCOUNT' && e.data.type !== 'WALLET51_SET_ETH_ACCOUNTS') return;
           chrome.runtime.sendMessage({
             type: e.data.type,
             accounts: e.data.accounts,
             chainId: e.data.chainId,
-            account: e.data.account
+            account: e.data.account,
+            preferredAddress: e.data.preferredAddress
           });
         });
       })();

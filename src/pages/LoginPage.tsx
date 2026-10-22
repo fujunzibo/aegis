@@ -181,7 +181,7 @@ const LoginPage: React.FC = () => {
             console.log('Mnemonic UI should be visible now');
             return; // 不继续执行登录，等待用户确认助记词
           } else {
-            alert('注册成功！欢迎使用 Wallet 钱包！');
+            alert('注册成功！欢迎使用 aegis 钱包！');
             await login(formData.username, formData.password);
             dispatch(setUser({ username: formData.username }));
             const wallets = await getWallets(formData.username);

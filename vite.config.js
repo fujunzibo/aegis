@@ -82,8 +82,8 @@ export default defineConfig({
             '^/api/.*': {
                 target: 'https://localhost:3003',
                 changeOrigin: true,
-                secure: false, // 允许自签名证书
-                ws: true, // 支持 WebSockets
+                secure: false,
+                ws: true,
                 configure: function (proxy, _options) {
                     proxy.on('error', function (err, _req, _res) {
                         console.log('❌ Proxy error:', err);
@@ -95,6 +95,24 @@ export default defineConfig({
                         console.log('✅ [Vite Proxy]', proxyRes.statusCode, req.url);
                     });
                 },
+            },
+            '/coingecko': {
+                target: 'https://api.coingecko.com',
+                changeOrigin: true,
+                secure: true,
+                rewrite: function (path) { return path.replace(/^\/coingecko/, '/api/v3'); },
+                headers: {
+                    'Accept': 'application/json'
+                }
+            },
+            '/binance-api': {
+                target: 'https://api.binance.com',
+                changeOrigin: true,
+                secure: true,
+                rewrite: function (path) { return path.replace(/^\/binance-api/, '/api/v3'); },
+                headers: {
+                    'Accept': 'application/json'
+                }
             }
         },
         open: true,

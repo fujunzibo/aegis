@@ -33,19 +33,8 @@ const AppPage: React.FC = () => {
   useEffect(() => {
     if (!user.isAuthenticated) {
       navigate('/login');
-      return;
     }
-
-    // 检查登录是否过期（24小时）
-    if (user.loginTimestamp) {
-      const loginAge = Date.now() - user.loginTimestamp;
-      if (loginAge > 24 * 60 * 60 * 1000) {
-        console.log('Login expired, logging out...');
-        dispatch(logout());
-        navigate('/login');
-      }
-    }
-  }, [user.isAuthenticated, user.loginTimestamp, dispatch, navigate]);
+  }, [user.isAuthenticated, navigate]);
 
   // 初始化市场数据（实时）
   useEffect(() => {

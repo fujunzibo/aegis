@@ -8,6 +8,7 @@ export const saveSessionState = (state: UserState): void => {
       isAuthenticated: state.isAuthenticated,
       loginTimestamp: state.loginTimestamp,
       wallets: state.wallets,
+      selectedWallet: state.selectedWallet,
       assets: state.assets,
       error: state.error
     }));

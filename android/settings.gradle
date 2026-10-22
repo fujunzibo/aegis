@@ -5,8 +5,10 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
-
 // Foojay 自动下载 JDK 已禁用：其服务器常返回 502，导致构建失败。
+// plugins {
+//     id 'org.gradle.toolchains.foojay-resolver-convention' version '0.10.0'
+// }
 // 请在本机安装 JDK 17，并在 android/gradle.properties 中设置 org.gradle.java.home。
 // plugins {
 //     id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'

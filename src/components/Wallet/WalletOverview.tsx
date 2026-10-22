@@ -9,7 +9,7 @@ import { getCryptoList, getCryptoListFast } from '../../api/market';
 import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets, resetWeb3Connections, BalanceFetchResult } from '../../services/walletService';
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
 import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
-import { logout, clearAssets } from '../../store/slices/userSlice';
+import { clearAssets, setSelectedWallet } from '../../store/slices/userSlice';
 
 interface CryptoAsset {
   symbol: string;
@@ -111,8 +111,16 @@ const WalletOverview: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'assets' | 'nfts'>('assets');
   const [rpcUnavailable, setRpcUnavailable] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const dispatch = useDispatch();
   const userAssets = useSelector((state: RootState) => state.user.assets);
+  const wallets = useSelector((state: RootState) => state.user.wallets);
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
+
+  useEffect(() => {
+    if (!selectedWallet && wallets.length > 0) {
+      dispatch(setSelectedWallet(wallets[0]));
+    }
+  }, [selectedWallet, wallets, dispatch]);
 
   // 请求竞态保护：每次 userAssets 变化递增，只有最新请求的结果才被采纳
   const requestIdRef = useRef(0);
@@ -181,13 +189,6 @@ const WalletOverview: React.FC = () => {
   //     });
   //   }
   // }, [updatePriceCache, getPriceFromCache]);
-
-  // When embedded in extension iframe: push accounts and chainId to parent for EIP-1193 provider
-  useEffect(() => {
-    if (typeof window === 'undefined' || window.parent === window) return;
-    const accounts = selectedWallet ? [selectedWallet.address] : [];
-    window.parent.postMessage({ type: 'WALLET51_SET_ACCOUNTS', accounts }, '*');
-  }, [selectedWallet]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || window.parent === window) return;
@@ -342,13 +343,7 @@ const WalletOverview: React.FC = () => {
     ? null 
     : SUPPORTED_NETWORKS.find(n => n.id === selectedNetwork);
 
-  const dispatch = useDispatch();
-  if (!selectedWallet) {
-    dispatch(logout());
-    return null;
-  }
-
-  if (isLoading && assets.length === 0) {
+  if (isLoading && assets.length === 0 && selectedWallet) {
     return (
       <div className="text-center py-12">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>

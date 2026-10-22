@@ -21,15 +21,73 @@
     });
   }
 
-  async function ensureAuthorized() {
-    if (authorized) return true;
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function rejectedByUser() {
+    const err = new Error('User rejected the request.');
+    err.code = 4001;
+    return err;
+  }
+
+  async function ethereumAccounts() {
+    const res = await callBackground({ type: 'WALLET51_GET_ACCOUNTS' });
+    return (res?.accounts || []).filter(isEthAddress);
+  }
+
+  async function requestEthereumAccounts() {
+    const existing = await ethereumAccounts();
     const check = await callBackground({ type: 'WALLET51_CHECK_AUTH', origin: ORIGIN });
-    if (check?.allowed) {
+    if (check?.allowed && existing.length) {
       authorized = true;
-      return true;
+      return existing;
     }
+    const since = Date.now();
     await callBackground({ type: 'WALLET51_REQUEST_AUTH', origin: ORIGIN });
-    return false;
+    const started = Date.now();
+    while (Date.now() - started < 180000) {
+      const status = await callBackground({ type: 'WALLET51_SOLANA_STATUS', origin: ORIGIN, since });
+      if (status?.denied) throw rejectedByUser();
+      if (status?.approvedNow) {
+        if (status.choiceChain === 'ethereum' && isEthAddress(status.choiceAddress)) {
+          authorized = true;
+          return [status.choiceAddress];
+        }
+        const chosen = await ethereumAccounts();
+        if (chosen.length) {
+          authorized = true;
+          return chosen;
+        }
+        throw new Error('请选择一个以太坊地址后再同意。');
+      }
+      await sleep(400);
+    }
+    throw new Error('连接超时。请在弹出的 aegis 窗口中登录，并选择以太坊地址。');
+  }
+
+  function isEthAddress(value) {
+    return typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value);
+  }
+
+  function utf8ToHex(text) {
+    const bytes = new TextEncoder().encode(text);
+    let hex = '0x';
+    for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, '0');
+    return hex;
+  }
+
+  function parsePersonalSign(params) {
+    const list = Array.isArray(params) ? params : [];
+    let message = list[0];
+    let address = list[1];
+    if (isEthAddress(list[0]) && !isEthAddress(list[1])) {
+      address = list[0];
+      message = list[1];
+    }
+    if (typeof message !== 'string' || !message) return null;
+    const messageHex = message.startsWith('0x') ? message : utf8ToHex(message);
+    return { address: isEthAddress(address) ? address : null, messageHex };
   }
 
   const listeners = { accountsChanged: [], chainChanged: [], connect: [] };
@@ -38,6 +96,7 @@
   }
 
   const provider = {
+    isAegis: true,
     isWallet51: true,
     selectedAddress: null,
     chainId: null,
@@ -54,14 +113,10 @@
 
     request: async ({ method, params = [] }) => {
       if (method === 'eth_requestAccounts') {
-        const ok = await ensureAuthorized();
-        if (!ok) throw new Error('User approval required');
-        const { accounts } = await callBackground({ type: 'WALLET51_GET_ACCOUNTS' });
-        if (accounts && accounts.length) {
-          provider.selectedAddress = accounts[0];
-          return accounts;
-        }
-        throw new Error('No accounts available. Open the wallet extension and select an account.');
+        const accounts = await requestEthereumAccounts();
+        provider.selectedAddress = accounts[0];
+        emit('accountsChanged', accounts);
+        return accounts;
       }
       if (method === 'eth_accounts') {
         const { accounts } = await callBackground({ type: 'WALLET51_GET_ACCOUNTS' });
@@ -87,8 +142,36 @@
         return null;
       }
       if (method === 'personal_sign') {
-        emit('personal_sign_request', { method, params });
-        throw new Error('Sign in wallet app: open the extension and confirm the request.');
+        const parsed = parsePersonalSign(params);
+        if (!parsed) throw new Error('无效的签名请求');
+        const unlocked = await ethereumAccounts();
+        if (!unlocked.length) await requestEthereumAccounts();
+        const started = await callBackground({
+          type: 'WALLET51_ETH_SIGN_REQUEST',
+          origin: ORIGIN,
+          address: parsed.address,
+          messageHex: parsed.messageHex
+        });
+        if (!started?.ok || !started.id) {
+          throw new Error(started?.error || '无法发起签名');
+        }
+        const startedAt = Date.now();
+        while (Date.now() - startedAt < 180000) {
+          const polled = await callBackground({ type: 'WALLET51_ETH_SIGN_POLL', id: started.id });
+          if (polled?.status === 'pending' || polled?.status === 'missing') {
+            await sleep(400);
+            continue;
+          }
+          if (polled?.status === 'denied') {
+            const err = new Error('User rejected the request.');
+            err.code = 4001;
+            throw err;
+          }
+          if (polled?.status === 'error') throw new Error(polled.error || '签名失败');
+          if (polled?.status === 'approved' && polled.signature) return polled.signature;
+          await sleep(400);
+        }
+        throw new Error('签名超时。请在弹出的窗口中确认签名。');
       }
       if (method === 'eth_sendTransaction') {
         emit('eth_sendTransaction_request', { method, params });
@@ -106,15 +189,101 @@
     provider.selectedAddress = accounts && accounts[0] ? accounts[0] : null;
   });
 
-  const desc = { configurable: false, enumerable: false, writable: false };
-  try {
-    Object.defineProperty(window, 'wallet51', { value: provider, ...desc });
-  } catch (_) {}
-  try {
-    if (!window.ethereum) {
-      Object.defineProperty(window, 'ethereum', { value: provider, ...desc });
+  // dApps that show "浏览器钱包" read window.ethereum. Phantom injects the same
+  // property, and whichever extension runs first used to keep the address.
+  // Stay on this object: later assignments and defineProperty calls are ignored.
+  const nativeDefineProperty = Object.defineProperty;
+  let define = (target, prop, descriptor) => nativeDefineProperty.call(Object, target, prop, descriptor);
+  function ethereumAccessor() {
+    return {
+      configurable: false,
+      enumerable: true,
+      get() { return provider; },
+      set() {}
+    };
+  }
+  function holdsEthereum() {
+    try { return window.ethereum === provider; } catch (_) { return false; }
+  }
+  function claimEthereum() {
+    if (holdsEthereum()) return true;
+    let descriptor = null;
+    try { descriptor = Object.getOwnPropertyDescriptor(window, 'ethereum'); } catch (_) {}
+    if (descriptor && descriptor.configurable === false) {
+      try { window.ethereum = provider; } catch (_) {}
+      return holdsEthereum();
     }
-  } catch (_) {}
+    try {
+      define(window, 'ethereum', ethereumAccessor());
+      return holdsEthereum();
+    } catch (_) {
+      try { window.ethereum = provider; } catch (_) {}
+      return holdsEthereum();
+    }
+  }
+  function claimAlias(name) {
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(window, name);
+      if (descriptor && descriptor.configurable === false && window[name] === provider) return;
+      define(window, name, {
+        configurable: false,
+        enumerable: true,
+        get() { return provider; },
+        set() {}
+      });
+    } catch (_) {}
+  }
+  function installEthereumGuard() {
+    define = (target, prop, descriptor) => nativeDefineProperty.call(Object, target, prop, descriptor);
+    try {
+      nativeDefineProperty.call(Object, Object, 'defineProperty', {
+        configurable: true,
+        writable: true,
+        value(target, prop, descriptor) {
+          if (target === window && (prop === 'ethereum' || prop === 'wallet51' || prop === 'aegis')) {
+            if (prop === 'ethereum' && !holdsEthereum()) {
+              try { nativeDefineProperty.call(Object, window, 'ethereum', ethereumAccessor()); } catch (_) {}
+            }
+            return target;
+          }
+          return nativeDefineProperty.call(Object, target, prop, descriptor);
+        }
+      });
+    } catch (_) {}
+  }
+
+  const ICON =
+    'data:image/svg+xml;base64,' +
+    btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#6d28d9"/><text x="32" y="42" text-anchor="middle" font-size="32" fill="#fff" font-family="sans-serif">A</text></svg>');
+  const EIP6963_INFO = Object.freeze({
+    uuid: 'f0a9c1e5-51a2-4e91-9c51-a3915a390001',
+    name: 'aegis',
+    icon: ICON,
+    rdns: 'app.aegis.wallet'
+  });
+  function announceProvider() {
+    try {
+      window.dispatchEvent(new CustomEvent('eip6963:announceProvider', {
+        detail: Object.freeze({ info: EIP6963_INFO, provider })
+      }));
+    } catch (_) {}
+  }
+
+  claimAlias('wallet51');
+  claimAlias('aegis');
+  claimEthereum();
+  installEthereumGuard();
+  window.addEventListener('eip6963:requestProvider', announceProvider);
+  announceProvider();
+
+  let claims = 0;
+  const reclaimTimer = setInterval(() => {
+    claims += 1;
+    claimEthereum();
+    if (claims >= 40) clearInterval(reclaimTimer);
+  }, 50);
+  window.addEventListener('DOMContentLoaded', claimEthereum);
+  window.addEventListener('load', claimEthereum);
 })();
 
 /**
@@ -287,6 +456,9 @@
         if (status?.denied) throw userRejected();
         const approved = since ? status?.approvedNow : status?.alreadyAuthorized;
         if (approved && status?.address) return status.address;
+        if (approved && status?.choiceChain === 'ethereum') {
+          throw new Error('请选择一个 Solana 地址后再同意。');
+        }
         if (approved && !status?.address && !popupOpened) {
           popupOpened = true;
           await callBackground({ type: 'WALLET51_OPEN_POPUP' });

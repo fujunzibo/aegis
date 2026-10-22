@@ -130,10 +130,10 @@ const WalletList: React.FC = () => {
                   : 'border-gray-200 hover:border-gray-300'
               }`}
             >
-              <div className="flex justify-between items-start">
-                <div className="flex-1">
-                  <div className="flex items-center space-x-2 mb-2">
-                    <h3 className="text-lg font-medium text-gray-800">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="truncate text-base font-medium text-gray-800">
                       {wallet.name}
                     </h3>
                     {selectedWallet?.address === wallet.address && (
@@ -143,10 +143,10 @@ const WalletList: React.FC = () => {
                     )}
                   </div>
                 </div>
-                <div className="flex space-x-2 ml-4">
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => selectWallet(wallet)}
-                    className={`px-3 py-1 text-sm rounded ${
+                    className={`whitespace-nowrap px-3 py-1 text-sm rounded ${
                       selectedWallet?.address === wallet.address
                         ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
                         : 'bg-blue-500 text-white hover:bg-blue-600'
@@ -157,13 +157,13 @@ const WalletList: React.FC = () => {
                   </button>
                   <button
                     onClick={() => copyAddress(wallet.address)}
-                    className="px-3 py-1 text-sm bg-gray-500 text-white rounded hover:bg-gray-600"
+                    className="whitespace-nowrap px-3 py-1 text-sm bg-gray-500 text-white rounded hover:bg-gray-600"
                   >
                     {t('common.copyAddress')}
                   </button>
                   <button
                     onClick={() => sendAssets(wallet)}
-                    className="px-3 py-1 text-sm bg-green-500 text-white rounded hover:bg-green-600"
+                    className="whitespace-nowrap px-3 py-1 text-sm bg-green-500 text-white rounded hover:bg-green-600"
                   >
                     {t('common.sendAsset')}
                   </button>

@@ -1,8 +1,21 @@
 import { useEffect } from 'react';
 import { useSelector } from 'react-redux';
+import { Wallet } from 'ethers';
 import bs58 from 'bs58';
 import { RootState } from '../../store';
 import { WalletInfo } from '../../types/auth';
+
+let extensionParentOrigin: string | null = null;
+let latestAccounts: { wallets: WalletInfo[]; selected: WalletInfo | null; authenticated: boolean } | null = null;
+
+window.addEventListener('message', (event) => {
+  if (event.source !== window.parent || window.parent === window) return;
+  if (!String(event.origin || '').startsWith('chrome-extension://')) return;
+  if (event.data?.type !== 'WALLET51_EMBED_READY') return;
+  extensionParentOrigin = event.origin;
+  if (!latestAccounts) return;
+  publishAccounts(latestAccounts.wallets, latestAccounts.selected, latestAccounts.authenticated);
+});
 
 function isExtensionParent(): boolean {
   if (typeof window === 'undefined' || window.parent === window) return false;
@@ -12,6 +25,10 @@ function isExtensionParent(): boolean {
     // 扩展弹窗把 localhost 应用嵌进来时，父页面跨域，读不到 location。
   }
   return document.referrer.startsWith('chrome-extension://');
+}
+
+function isEthereumAddress(address: string): boolean {
+  return /^0x[0-9a-fA-F]{40}$/.test(address || '');
 }
 
 function isSolanaAddress(address: string): boolean {
@@ -67,8 +84,34 @@ function listSolanaWallets(wallets: WalletInfo[], selected: WalletInfo | null) {
   return { accounts, preferredAddress };
 }
 
+function listEthereumWallets(wallets: WalletInfo[], selected: WalletInfo | null) {
+  const ordered = selected ? [selected, ...wallets.filter((w) => w.address !== selected.address)] : wallets;
+  const seen = new Set<string>();
+  const accounts: { name: string; address: string }[] = [];
+  for (const wallet of ordered) {
+    if (!wallet?.address || !isEthereumAddress(wallet.address)) continue;
+    const key = wallet.address.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    accounts.push({ name: wallet.name || '以太坊', address: wallet.address });
+  }
+  const preferredAddress = selected && accounts.some((item) => item.address.toLowerCase() === selected.address.toLowerCase())
+    ? selected.address
+    : accounts[0]?.address;
+  return { accounts, preferredAddress };
+}
+
+function postToExtension(payload: { type: string; accounts?: unknown; preferredAddress?: string; account?: unknown; chainId?: string }) {
+  if (extensionParentOrigin && window.parent !== window) {
+    window.parent.postMessage(payload, extensionParentOrigin);
+    return true;
+  }
+  return false;
+}
+
 function pushAccounts(accounts: { name: string; address: string; secretKeyHex: string }[], preferredAddress?: string) {
   const payload = { type: 'WALLET51_SET_SOLANA_ACCOUNT', accounts, preferredAddress };
+  if (postToExtension(payload)) return;
   const chromeRuntime = window.chrome?.runtime;
   if (chromeRuntime?.id && chromeRuntime.sendMessage) {
     chromeRuntime.sendMessage(payload, () => {
@@ -90,6 +133,43 @@ function pushAccounts(accounts: { name: string; address: string; secretKeyHex: s
   }, '*');
 }
 
+function pushEthAccounts(accounts: { name: string; address: string }[], preferredAddress?: string) {
+  const payload = { type: 'WALLET51_SET_ETH_ACCOUNTS', accounts, preferredAddress };
+  if (postToExtension(payload)) return;
+  const chromeRuntime = window.chrome?.runtime;
+  if (chromeRuntime?.id && chromeRuntime.sendMessage) {
+    chromeRuntime.sendMessage(payload, () => {
+      void chromeRuntime.lastError;
+    });
+    return;
+  }
+  if (isExtensionParent()) {
+    window.parent.postMessage(payload, '*');
+    return;
+  }
+  const host = window.location.hostname;
+  if (host !== 'localhost' && host !== '127.0.0.1') return;
+  window.postMessage({
+    __wallet51: true,
+    type: 'BG',
+    id: Math.random().toString(36).slice(2),
+    payload
+  }, '*');
+}
+
+function publishAccounts(wallets: WalletInfo[], selected: WalletInfo | null, authenticated: boolean) {
+  latestAccounts = { wallets, selected, authenticated };
+  if (!authenticated || !wallets.length) return;
+  pushWalletAccounts(wallets, selected);
+}
+
+function pushWalletAccounts(wallets: WalletInfo[], selected: WalletInfo | null) {
+  const solana = listSolanaWallets(wallets, selected);
+  const ethereum = listEthereumWallets(wallets, selected);
+  pushAccounts(solana.accounts, solana.preferredAddress);
+  pushEthAccounts(ethereum.accounts, ethereum.preferredAddress);
+}
+
 /**
  * 扩展弹窗打开时，把当前 Solana 账户交给扩展后台。
  * 私钥只进入扩展自身，不会注入到 Raydium 页面。
@@ -100,25 +180,55 @@ export default function ExtensionSolanaBridge() {
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      pushAccounts([]);
-      return;
-    }
-    if (!wallets.length) return;
-    const { accounts, preferredAddress } = listSolanaWallets(wallets, selectedWallet);
-    pushAccounts(accounts, preferredAddress);
+    publishAccounts(wallets, selectedWallet, isAuthenticated);
   }, [isAuthenticated, wallets, selectedWallet]);
 
   useEffect(() => {
     const onRequest = (event: MessageEvent) => {
       if (event.source !== window || event.data?.type !== 'WALLET51_REQUEST_SOLANA_ACCOUNTS') return;
       if (!isAuthenticated || !wallets.length) return;
-      const { accounts, preferredAddress } = listSolanaWallets(wallets, selectedWallet);
-      pushAccounts(accounts, preferredAddress);
+      pushWalletAccounts(wallets, selectedWallet);
     };
     window.addEventListener('message', onRequest);
     return () => window.removeEventListener('message', onRequest);
   }, [isAuthenticated, wallets, selectedWallet]);
+
+  useEffect(() => {
+    const onSign = (event: MessageEvent) => {
+      if (event.source !== window || event.data?.type !== 'WALLET51_ETH_SIGN') return;
+      const { id, messageHex, address } = event.data as { id?: string; messageHex?: string; address?: string };
+      const reply = (ok: boolean, signature?: string, error?: string) => {
+        window.postMessage({ type: 'WALLET51_ETH_SIGN_RESULT', id, ok, signature: signature || null, error: error || null }, '*');
+      };
+      if (!id || !messageHex || !address) {
+        reply(false, undefined, '无效的签名请求');
+        return;
+      }
+      if (!isAuthenticated) {
+        reply(false, undefined, 'not-ready');
+        return;
+      }
+      const walletInfo = wallets.find((item) => item.address?.toLowerCase() === address.toLowerCase());
+      if (!walletInfo?.privateKey) {
+        reply(false, undefined, '没有找到这个以太坊地址，请先在钱包页面登录');
+        return;
+      }
+      const hex = messageHex.startsWith('0x') ? messageHex.slice(2) : messageHex;
+      if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) {
+        reply(false, undefined, '无效的签名内容');
+        return;
+      }
+      const bytes = new Uint8Array(hex.length / 2);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+      new Wallet(walletInfo.privateKey).signMessage(bytes).then((signature) => {
+        reply(true, signature);
+      }).catch(() => {
+        reply(false, undefined, '签名失败');
+      });
+    };
+    window.addEventListener('message', onSign);
+    return () => window.removeEventListener('message', onSign);
+  }, [isAuthenticated, wallets]);
 
   return null;
 }

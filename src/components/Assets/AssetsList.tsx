@@ -73,11 +73,11 @@ const areAssetsEqual = (prevAssets: CryptoAsset[], nextAssets: CryptoAsset[]): b
 
 // 提取资产信息组件以优化重渲染
 const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => (
-  <div className="flex items-center">
+  <div className="flex items-center min-w-0">
     <img
       src={asset.icon}
       alt={asset.symbol}
-      className="w-6 h-6 mr-2"
+      className="w-6 h-6 mr-2 shrink-0"
       onError={(e) => {
         const img = e.currentTarget as HTMLImageElement;
         if (img.dataset.fallbackApplied === 'true') return;
@@ -99,8 +99,10 @@ const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => (
         img.src = networkFallback[network] || '/icons/eth.svg';
       }}
     />
-    <span>{asset.name}</span>
-    <span className="ml-2 text-gray-500">({asset.symbol})</span>
+    <div className="min-w-0">
+      <div className="whitespace-nowrap text-sm font-medium text-gray-900">{asset.symbol}</div>
+      <div className="whitespace-nowrap text-xs text-gray-500">{asset.name}</div>
+    </div>
   </div>
 ));
 
@@ -120,7 +122,7 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
   
   return (
     <tr className="hover:bg-gray-50">
-      <td className="whitespace-nowrap text-sm font-medium text-gray-900">
+      <td className="text-sm font-medium text-gray-900">
         <AssetInfo asset={asset} />
       </td>
       {showNetwork && (
@@ -140,7 +142,7 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
       <td className="col-actions whitespace-nowrap text-center">
         <button
           onClick={handleAssetExchangeClick}
-          className="inline-flex items-center justify-center w-28 px-4 py-2 border border-transparent text-sm font-medium rounded-md text-green-500 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 shadow-md hover:shadow-lg transition-all duration-200 ease-in-out hover:scale-105"
+          className="inline-flex items-center justify-center px-2 py-1 border border-transparent text-xs font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
         >
           {t('assets.exchange')}
         </button>
@@ -163,24 +165,24 @@ const TableHeader = memo(({ showNetworkColumn }: { showNetworkColumn: boolean })
   return (
     <thead className="bg-gray-50">
       <tr>
-        <th scope="col" className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th scope="col" className="text-left text-xs font-medium text-gray-500">
           {t('assets.cryptocurrency')}
         </th>
         {showNetworkColumn && (
-          <th scope="col" className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+          <th scope="col" className="text-left text-xs font-medium text-gray-500">
             {t('assets.network')}
           </th>
         )}
-        <th scope="col" className="text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th scope="col" className="text-right text-xs font-medium text-gray-500">
           {t('assets.amount')}
         </th>
-        <th scope="col" className="text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th scope="col" className="text-right text-xs font-medium text-gray-500">
           {t('assets.price')} (USD)
         </th>
-        <th scope="col" className="text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th scope="col" className="text-right text-xs font-medium text-gray-500">
           {t('assets.marketValue')}
         </th>
-        <th scope="col" className="col-actions text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th scope="col" className="col-actions text-center text-xs font-medium text-gray-500">
           {t('assets.actions')}
         </th>
       </tr>
@@ -363,8 +365,8 @@ const Table = memo(({ assets, showNetworkColumn, onExchange }: {
   showNetworkColumn: boolean;
   onExchange: (asset: CryptoAsset) => void;
 }) => (
-  <div className="overflow-x-auto">
-    <table className="assets-table-layout min-w-full divide-y divide-gray-200">
+  <div className="table-scroll">
+    <table className="assets-table-layout divide-y divide-gray-200">
       <TableHeader showNetworkColumn={showNetworkColumn} />
       <TableBody 
         assets={assets} 

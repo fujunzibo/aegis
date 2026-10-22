@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Wallet Connector",
+  "name": "aegis",
   "version": "0.1.0",
   "description": "Web3 wallet extension. Ethereum provider plus Solana Wallet Standard, so dApps such as Raydium can connect.",
   "permissions": [
     "storage",
     "scripting",
     "notifications",
-    "tabs"
+    "tabs",
+    "windows"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -44,7 +45,7 @@
     }
   ],
   "action": {
-    "default_title": "Wallet Connector"
+    "default_title": "aegis"
   }
 }
 

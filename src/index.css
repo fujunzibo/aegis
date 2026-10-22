@@ -29,11 +29,34 @@ body {
   @apply bg-gray-50;
 }
 
+/* 手机上左右滑动查看完整表格，页面本身仍可上下滑动 */
+.table-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+}
+.table-scroll table {
+  width: max-content;
+  min-width: 100%;
+}
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f9fafb;
+}
+
 /* Assets 表格使用上面变量，便于按页面或 Android 单独调整 */
+.assets-table-layout {
+  table-layout: auto;
+}
 .assets-table-layout th,
 .assets-table-layout td {
   padding-left: var(--assets-cell-px);
   padding-right: var(--assets-cell-px);
+  white-space: nowrap;
 }
 .assets-table-layout th {
   padding-top: var(--assets-header-py);
