@@ -32,11 +32,16 @@ function parseSelection(value) {
   return { chain: value.slice(0, splitAt), address: value.slice(splitAt + 1) };
 }
 
+const loginTarget = {
+  url: chrome.runtime.getURL('app/index.html#/login'),
+  origin: new URL(chrome.runtime.getURL('app/index.html')).origin
+};
+
 function showLogin() {
   document.body.classList.add('login-mode');
   document.title = 'aegis - 登录';
   if (!walletFrame.src || walletFrame.src === 'about:blank') {
-    walletFrame.src = 'https://localhost:5173/login';
+    walletFrame.src = loginTarget.url;
   }
   loginPanel.hidden = false;
   authPanel.hidden = true;
@@ -94,7 +99,7 @@ accountsEl.addEventListener('change', () => {
 
 function pingWalletFrame() {
   if (loginPanel.hidden || !walletFrame.contentWindow || !walletFrame.src || walletFrame.src === 'about:blank') return;
-  walletFrame.contentWindow.postMessage({ type: 'WALLET51_EMBED_READY' }, 'https://localhost:5173');
+  walletFrame.contentWindow.postMessage({ type: 'WALLET51_EMBED_READY' }, loginTarget.origin);
 }
 
 walletFrame.addEventListener('load', pingWalletFrame);

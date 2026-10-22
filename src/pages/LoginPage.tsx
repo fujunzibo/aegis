@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { register, login, getWallets } from '../api/auth';
+import { isInExtension } from '../api/extensionApiBridge';
 import { setUser, setError, setWallets } from '../store/slices/userSlice';
 import { setCurrentWallet } from '../store/slices/walletSlice';
 import { loadCurrentWallet } from '../utils/storage';
@@ -157,13 +158,15 @@ const LoginPage: React.FC = () => {
       setIsLoading(true);
       dispatch(setError(null)); // 清除之前的错误信息
       
-      // 测试网络连接
-      try {
-        const healthResponse = await fetch(`${apiUrl}/api/health`);
-        console.log('Health check response:', healthResponse.status);
-      } catch (healthError) {
-        console.error('Health check failed:', healthError);
-        throw new Error('无法连接到服务器，请检查网络连接');
+      // 扩展内账户存在 chrome.storage，不访问本机 HTTP 服务
+      if (!(isInExtension() || window.location.protocol === 'chrome-extension:')) {
+        try {
+          const healthResponse = await fetch(`${apiUrl}/api/health`);
+          console.log('Health check response:', healthResponse.status);
+        } catch (healthError) {
+          console.error('Health check failed:', healthError);
+          throw new Error('无法连接到服务器，请检查网络连接');
+        }
       }
 
       if (authMode === 'register') {
@@ -231,6 +234,8 @@ const LoginPage: React.FC = () => {
       if (err instanceof Error) {
         if (err.message.includes('无法连接到服务器')) {
           errorMessage = '无法连接到服务器，请检查网络连接';
+        } else if (err.message.includes('Invalid credentials')) {
+          errorMessage = '用户名或密码不正确';
         } else if (err.message.includes('Network Error')) {
           errorMessage = '网络连接失败，请检查网络设置';
         } else if (err.message.includes('timeout')) {

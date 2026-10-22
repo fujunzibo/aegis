@@ -1,26 +1,19 @@
-const fs = require('fs');
-const path = require('path');
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-const distDir = path.join(__dirname, '..', 'dist');
-const outDir = path.join(__dirname, '..', 'extension', 'app');
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const distDir = path.join(root, 'dist');
+const outDir = path.join(root, 'extension', 'app');
 
 if (!fs.existsSync(distDir)) {
   console.error('dist/ not found. Run npm run build first.');
   process.exit(1);
 }
 
-function copyRecursive(src, dest) {
-  if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
-  fs.readdirSync(src).forEach((f) => {
-    const srcPath = path.join(src, f);
-    const destPath = path.join(dest, f);
-    if (fs.statSync(srcPath).isDirectory()) {
-      copyRecursive(srcPath, destPath);
-    } else {
-      fs.copyFileSync(srcPath, destPath);
-    }
-  });
-}
+fs.cpSync(distDir, outDir, { recursive: true });
 
-copyRecursive(distDir, outDir);
+const indexPath = path.join(outDir, 'index.html');
+const html = fs.readFileSync(indexPath, 'utf8').replace(/\s*<meta http-equiv="Content-Security-Policy"[^>]*>\s*/i, '\n    ');
+fs.writeFileSync(indexPath, html);
 console.log('Copied dist/ to extension/app/');

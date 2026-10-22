@@ -194,41 +194,57 @@ export default function ExtensionSolanaBridge() {
   }, [isAuthenticated, wallets, selectedWallet]);
 
   useEffect(() => {
+    const sign = async (messageHex?: string, address?: string) => {
+      if (!messageHex || !address) return { ok: false, error: '无效的签名请求' };
+      if (!isAuthenticated) return { ok: false, error: 'not-ready' };
+      const walletInfo = wallets.find((item) => item.address?.toLowerCase() === address.toLowerCase());
+      if (!walletInfo?.privateKey) return { ok: false, error: '没有找到这个以太坊地址，请先在钱包页面登录' };
+      const hex = messageHex.startsWith('0x') ? messageHex.slice(2) : messageHex;
+      if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) return { ok: false, error: '无效的签名内容' };
+      const bytes = new Uint8Array(hex.length / 2);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+      try {
+        const signature = await new Wallet(walletInfo.privateKey).signMessage(bytes);
+        return { ok: true, signature };
+      } catch {
+        return { ok: false, error: '签名失败' };
+      }
+    };
+
     const onSign = (event: MessageEvent) => {
       if (event.source !== window || event.data?.type !== 'WALLET51_ETH_SIGN') return;
       const { id, messageHex, address } = event.data as { id?: string; messageHex?: string; address?: string };
-      const reply = (ok: boolean, signature?: string, error?: string) => {
-        window.postMessage({ type: 'WALLET51_ETH_SIGN_RESULT', id, ok, signature: signature || null, error: error || null }, '*');
-      };
-      if (!id || !messageHex || !address) {
-        reply(false, undefined, '无效的签名请求');
-        return;
-      }
-      if (!isAuthenticated) {
-        reply(false, undefined, 'not-ready');
-        return;
-      }
-      const walletInfo = wallets.find((item) => item.address?.toLowerCase() === address.toLowerCase());
-      if (!walletInfo?.privateKey) {
-        reply(false, undefined, '没有找到这个以太坊地址，请先在钱包页面登录');
-        return;
-      }
-      const hex = messageHex.startsWith('0x') ? messageHex.slice(2) : messageHex;
-      if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) {
-        reply(false, undefined, '无效的签名内容');
-        return;
-      }
-      const bytes = new Uint8Array(hex.length / 2);
-      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-      new Wallet(walletInfo.privateKey).signMessage(bytes).then((signature) => {
-        reply(true, signature);
-      }).catch(() => {
-        reply(false, undefined, '签名失败');
+      sign(messageHex, address).then((result) => {
+        window.postMessage({
+          type: 'WALLET51_ETH_SIGN_RESULT',
+          id,
+          ok: result.ok,
+          signature: result.signature || null,
+          error: result.error || null
+        }, '*');
       });
     };
+
+    type RuntimeListener = (message: { type?: string; messageHex?: string; address?: string }, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void;
+    const chromeRuntime = window.chrome?.runtime as { id?: string; onMessage?: { addListener: (fn: RuntimeListener) => void; removeListener: (fn: RuntimeListener) => void } } | undefined;
+    const onRuntime: RuntimeListener = (message, _sender, sendResponse) => {
+      if (message?.type === 'WALLET51_PAGE_SYNC_SOLANA') {
+        if (isAuthenticated && wallets.length) pushWalletAccounts(wallets, selectedWallet);
+        sendResponse({ ok: true });
+        return true;
+      }
+      if (message?.type !== 'WALLET51_PAGE_ETH_SIGN') return;
+      sign(message.messageHex, message.address).then(sendResponse);
+      return true;
+    };
+
     window.addEventListener('message', onSign);
-    return () => window.removeEventListener('message', onSign);
-  }, [isAuthenticated, wallets]);
+    chromeRuntime?.onMessage?.addListener(onRuntime);
+    return () => {
+      window.removeEventListener('message', onSign);
+      chromeRuntime?.onMessage?.removeListener(onRuntime);
+    };
+  }, [isAuthenticated, wallets, selectedWallet]);
 
   return null;
 }

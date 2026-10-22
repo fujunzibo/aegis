@@ -16,8 +16,9 @@ const SOLANA_ACCOUNT_KEY = 'wallet51_solana_account';
 const SOLANA_ACCOUNTS_KEY = 'wallet51_solana_accounts';
 const ETH_ACCOUNTS_KEY = 'wallet51_eth_accounts';
 const CONNECT_CHOICE_KEY = 'wallet51_connect_choice';
-const WALLET_APP_URL = 'https://localhost:5173/';
+const BUNDLED_APP_URL = chrome.runtime.getURL('app/index.html');
 const WALLET_TAB_URLS = [
+  `${chrome.runtime.getURL('app/')}*`,
   'https://localhost:5173/*',
   'https://127.0.0.1:5173/*',
   'http://localhost:5173/*',
@@ -135,10 +136,18 @@ async function openEthApproval(id) {
 }
 
 async function requestEthSignatureFromWallet(messageHex, address) {
-  const urls = ['https://localhost:5173/*', 'https://127.0.0.1:5173/*', 'http://localhost:5173/*', 'http://127.0.0.1:5173/*'];
   let lastError = '';
   const ask = async () => {
-    const tabs = await chrome.tabs.query({ url: urls });
+    try {
+      const direct = await chrome.runtime.sendMessage({
+        type: 'WALLET51_PAGE_ETH_SIGN',
+        messageHex,
+        address
+      });
+      if (direct?.ok && direct.signature) return direct.signature;
+      if (direct?.error && direct.error !== 'not-ready') lastError = direct.error;
+    } catch (_) {}
+    const tabs = await chrome.tabs.query({ url: WALLET_TAB_URLS });
     for (const tab of tabs) {
       if (tab.id == null) continue;
       try {
@@ -162,12 +171,12 @@ async function requestEthSignatureFromWallet(messageHex, address) {
     const signature = await ask();
     if (signature) return signature;
   }
-  throw new Error(lastError || '请先打开并登录钱包页面 https://localhost:5173/ ，登录后再签名');
+  throw new Error(lastError || '请先打开并登录钱包后再签名');
 }
 
 async function openExtensionPopup() {
   await chrome.windows.create({
-    url: WALLET_APP_URL,
+    url: BUNDLED_APP_URL,
     type: 'normal',
     focused: true,
     width: 420,
@@ -473,6 +482,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       await syncWalletAccountsFromSession();
+      try {
+        await chrome.runtime.sendMessage({ type: 'WALLET51_PAGE_SYNC_SOLANA' });
+      } catch (_) {}
       const tabs = await chrome.tabs.query({ url: WALLET_TAB_URLS });
       await Promise.all(tabs.map(async (tab) => {
         if (tab.id == null) return;

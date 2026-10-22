@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { useSelector } from 'react-redux';
 import { RootState } from './store';
@@ -19,7 +19,7 @@ function AppRoutes() {
   useEffect(() => {
     // 检查路由和登录状态的函数
     const checkRouteAndAuth = () => {
-      const currentPath = window.location.pathname;
+      const currentPath = location.pathname;
       
       // 如果不在 React Router 管理的路径上，重定向到登录页
       const validPaths = ['/login', '/app', '/exchange', '/multichain', '/send'];
@@ -82,7 +82,7 @@ function AppRoutes() {
         document.removeEventListener('resume', resumeHandler);
       }
     };
-  }, [navigate, user.isAuthenticated]);
+  }, [navigate, user.isAuthenticated, location.pathname]);
 
   // 确保路由正确初始化
   useEffect(() => {
@@ -108,6 +108,10 @@ function AppRoutes() {
   );
 }
 
+function isExtensionDocument(): boolean {
+  return typeof window !== 'undefined' && window.location.protocol === 'chrome-extension:';
+}
+
 function App() {
   // 在 Android 上为 body 添加 class，便于 CSS 单独调整（如 assets 页字段宽度/间距）
   useEffect(() => {
@@ -116,6 +120,8 @@ function App() {
     }
     return () => document.body.classList.remove('platform-android');
   }, []);
+
+  const Router = isExtensionDocument() ? HashRouter : BrowserRouter;
 
   return (
     <Router>

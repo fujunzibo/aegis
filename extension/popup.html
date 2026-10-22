@@ -21,14 +21,7 @@
           app.src = url || 'https://localhost:5173/';
         }
 
-        if (target) {
-          setAppSrc(target);
-        } else {
-          // 优先使用扩展内打包的 app（安装即用，像 Phantom）；若无则回退到本地开发地址
-          fetch(bundledAppUrl, { method: 'HEAD' })
-            .then(function (r) { setAppSrc(r.ok ? bundledAppUrl : 'https://localhost:5173/'); })
-            .catch(function () { setAppSrc('https://localhost:5173/'); });
-        }
+        setAppSrc(target || bundledAppUrl);
 
         window.addEventListener('message', function (e) {
           if (!e.data || e.source !== app.contentWindow) return;
