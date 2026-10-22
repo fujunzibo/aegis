@@ -133,12 +133,6 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
       <td className="whitespace-nowrap text-sm text-gray-500 text-right">
         {formattedBalance}
       </td>
-      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
-        ${formattedPrice}
-      </td>
-      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
-        ${formattedValue}
-      </td>
       <td className="col-actions whitespace-nowrap text-center">
         <button
           onClick={handleAssetExchangeClick}
@@ -146,6 +140,12 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
         >
           {t('assets.exchange')}
         </button>
+      </td>
+      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
+        ${formattedPrice}
+      </td>
+      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
+        ${formattedValue}
       </td>
     </tr>
   );
@@ -176,14 +176,14 @@ const TableHeader = memo(({ showNetworkColumn }: { showNetworkColumn: boolean })
         <th scope="col" className="text-right text-xs font-medium text-gray-500">
           {t('assets.amount')}
         </th>
+        <th scope="col" className="col-actions text-center text-xs font-medium text-gray-500">
+          {t('assets.actions')}
+        </th>
         <th scope="col" className="text-right text-xs font-medium text-gray-500">
           {t('assets.price')} (USD)
         </th>
         <th scope="col" className="text-right text-xs font-medium text-gray-500">
           {t('assets.marketValue')}
-        </th>
-        <th scope="col" className="col-actions text-center text-xs font-medium text-gray-500">
-          {t('assets.actions')}
         </th>
       </tr>
     </thead>

@@ -1,11 +1,15 @@
-import { useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { RootState } from '../../store';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
-import { changePassword } from '../../api/auth';
+import { changePassword, deleteAccount } from '../../api/auth';
 import { exportUsersJson } from '../../services/exportService';
+import { logout } from '../../store/slices/userSlice';
+import { clearWallets } from '../../store/slices/walletSlice';
+import { saveCurrentWallet } from '../../utils/storage';
 
 type Props = {
   isOpen: boolean;
@@ -14,6 +18,8 @@ type Props = {
 
 function UserOptionsDialog({ isOpen, onClose }: Props) {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
   const [mode, setMode] = useState('menu');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -24,6 +30,14 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
   const [isExporting, setIsExporting] = useState(false);
   //const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
   const username = useSelector((state: RootState) => state.user.username);
+
+  useEffect(() => {
+    if (isOpen) return;
+    setMode('menu');
+    setCurrentPassword('');
+    setError('');
+    setSuccess('');
+  }, [isOpen]);
 
   const selectedWalletAddress = useSelector((state: RootState) => state.user.selectedWallet?.address);
   const wallets = useSelector((state: RootState) => state.user.wallets);
@@ -109,6 +123,86 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
         </Button>
         {error && <div className="text-red-500 text-sm">{error}</div>}
         {success && <div className="text-green-500 text-sm">{success}</div>}
+        <div className="border-t border-gray-200 pt-3">
+          <button
+            type="button"
+            onClick={() => {
+              setError('');
+              setSuccess('');
+              setCurrentPassword('');
+              setMode('delete');
+            }}
+            className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
+          >
+            {t('userOptions.deleteAccount')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const handleDeleteAccount = async () => {
+    if (!username || !currentPassword) return;
+    setError('');
+    setIsLoading(true);
+    try {
+      await deleteAccount(username, currentPassword);
+      saveCurrentWallet(username, null);
+      dispatch(clearWallets());
+      dispatch(logout());
+      onClose();
+      navigate('/login');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      const wrongPassword = message === 'Invalid credentials' || message === 'Invalid current password';
+      setError(wrongPassword ? t('userOptions.wrongPassword') : (message || t('userOptions.deleteAccountFailed')));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const renderDeleteAccount = () => (
+    <div>
+      <DialogHeader>
+        <DialogTitle>{t('userOptions.deleteAccount')}</DialogTitle>
+      </DialogHeader>
+      <div className="space-y-4 p-4">
+        <p className="text-sm text-red-600">{t('userOptions.deleteAccountWarning')}</p>
+        {username && <p className="text-sm text-gray-700">{username}</p>}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            {t('userOptions.currentPassword')}
+          </label>
+          <input
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            placeholder={t('userOptions.enterCurrentPassword')}
+          />
+        </div>
+        {error && <div className="text-red-500 text-sm">{error}</div>}
+        <div className="flex space-x-2">
+          <Button
+            onClick={() => {
+              setMode('menu');
+              setError('');
+              setCurrentPassword('');
+            }}
+            variant="outline"
+            className="flex-1"
+          >
+            {t('common.back')}
+          </Button>
+          <button
+            type="button"
+            onClick={handleDeleteAccount}
+            disabled={isLoading || !currentPassword}
+            className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700 disabled:opacity-50"
+          >
+            {isLoading ? t('userOptions.submitting') : t('userOptions.confirmDelete')}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -229,6 +323,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
       <DialogContent className="!max-w-md">
         {mode === 'menu' && renderMenu()}
         {mode === 'password' && renderPasswordChange()}
+        {mode === 'delete' && renderDeleteAccount()}
         {(mode === 'privateKey' || mode === 'privateKeyDisplay') && renderPrivateKey()}
       </DialogContent>
     </Dialog>

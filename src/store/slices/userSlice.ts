@@ -67,7 +67,7 @@ const userSlice = createSlice({
         state.selectedWallet = action.payload[0];
       } else if (state.selectedWallet) {
         const match = action.payload.find(wallet => wallet.address === state.selectedWallet?.address);
-        if (match) state.selectedWallet = match;
+        state.selectedWallet = match || action.payload[0] || null;
       }
       saveSessionState(state);
     },

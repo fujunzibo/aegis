@@ -2,41 +2,8 @@
 <html>
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Wallet</title>
-    <style>
-      html, body { height: 100%; margin: 0; background: #0b1220; }
-      .frame { width: 100%; height: 100%; border: 0; }
-    </style>
+    <title>aegis</title>
+    <script src="popup.js"></script>
   </head>
-  <body>
-    <iframe id="app" class="frame" src="about:blank" allow="clipboard-write clipboard-read" />
-    <script>
-      (function () {
-        const app = document.getElementById('app');
-        const target = decodeURIComponent(location.hash.slice(1) || '');
-        const bundledAppUrl = chrome.runtime.getURL('app/index.html');
-
-        function setAppSrc(url) {
-          app.src = url || 'https://localhost:5173/';
-        }
-
-        setAppSrc(target || bundledAppUrl);
-
-        window.addEventListener('message', function (e) {
-          if (!e.data || e.source !== app.contentWindow) return;
-          if (e.data.type !== 'WALLET51_SET_ACCOUNTS' && e.data.type !== 'WALLET51_SET_CHAIN_ID' && e.data.type !== 'WALLET51_SET_SOLANA_ACCOUNT' && e.data.type !== 'WALLET51_SET_ETH_ACCOUNTS') return;
-          chrome.runtime.sendMessage({
-            type: e.data.type,
-            accounts: e.data.accounts,
-            chainId: e.data.chainId,
-            account: e.data.account,
-            preferredAddress: e.data.preferredAddress
-          });
-        });
-      })();
-    </script>
-  </body>
-  </html>
-
-
+  <body></body>
+</html>

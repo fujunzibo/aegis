@@ -9,7 +9,20 @@ async function closePage() {
   window.close();
 }
 
-const id = decodeURIComponent(location.hash.slice(1));
+async function approvalId() {
+  const fromHash = decodeURIComponent(location.hash.slice(1) || '');
+  if (fromHash) return fromHash;
+  const stored = await chrome.storage.session.get('wallet51_docked_approval');
+  return stored.wallet51_docked_approval?.id || '';
+}
+
+function restoreOnLeave() {
+  chrome.runtime.sendMessage({ type: 'WALLET51_RESTORE_MAIN_POPUP' }).catch(() => {});
+}
+
+window.addEventListener('pagehide', restoreOnLeave);
+
+let id = '';
 const desc = document.getElementById('desc');
 const originEl = document.getElementById('origin');
 const addressEl = document.getElementById('address');
@@ -23,6 +36,7 @@ function lock() {
 }
 
 async function load() {
+  id = await approvalId();
   const res = await chrome.runtime.sendMessage({ type: 'WALLET51_ETH_SIGN_INFO', id });
   if (!res || !res.ok) {
     desc.textContent = '请求已失效。请回到网页重新发起签名。';
@@ -43,6 +57,11 @@ approve.addEventListener('click', async () => {
     approve.textContent = '签名';
     approve.disabled = false;
     deny.disabled = false;
+    return;
+  }
+  if (res.handoff) {
+    window.removeEventListener('pagehide', restoreOnLeave);
+    location.replace(chrome.runtime.getURL('app/index.html'));
     return;
   }
   await closePage();

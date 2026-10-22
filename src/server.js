@@ -628,6 +628,47 @@ app.post('/api/auth/change-password', (req, res) => {
   }
 });
 
+app.post('/api/auth/delete-account', (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    const users = readUsers();
+    const user = users[username];
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    if (user.password !== password) {
+      return res.status(401).json({ error: 'Invalid current password' });
+    }
+    delete users[username];
+    writeUsers(users);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Delete account error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.post('/api/wallets/:username/delete', (req, res) => {
+  try {
+    const { username } = req.params;
+    const walletIndex = Number(req.body?.index);
+    const users = readUsers();
+    const user = users[username];
+    if (!user || !Array.isArray(user.wallets)) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    if (!Number.isInteger(walletIndex) || walletIndex < 0 || walletIndex >= user.wallets.length) {
+      return res.status(404).json({ error: 'Wallet not found' });
+    }
+    user.wallets.splice(walletIndex, 1);
+    writeUsers(users);
+    res.json({ success: true, wallets: user.wallets });
+  } catch (error) {
+    console.error('Delete wallet error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // 导入已有钱包
 app.post('/api/wallets/:username/import', (req, res) => {
   console.log('Import wallet endpoint hit');

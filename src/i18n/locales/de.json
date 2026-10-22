@@ -3,6 +3,7 @@
     "register": "Registrieren",
     "login": "Anmelden",
     "logout": "Abmelden",
+    "expandWindow": "Fenster vergrößern",
     "username": "Benutzername",
     "password": "Passwort",
     "walletName": "Wallet-Name",
@@ -226,6 +227,8 @@
     "selected": "Ausgewählt",
     "copyAddress": "Adresse kopieren",
     "sendAsset": "Vermögen senden",
+    "deleteWallet": "Wallet löschen",
+    "confirmDeleteWallet": "Löschen bestätigen",
     "back": "Zurück",
     "multiChainWalletManager": "Multi-Chain-Wallet-Manager",
     "manageMultiChainWallets": "Verwalten Sie Ihre Multi-Chain-Wallets, unterstützt Ethereum, Bitcoin, Solana, Sui und andere Blockchain-Netzwerke",
@@ -264,7 +267,12 @@
     "passwordChangeSuccess": "Passwort erfolgreich geändert",
     "passwordChangeFailed": "Passwortänderung fehlgeschlagen",
     "exportSuccess": "Benutzerdaten erfolgreich exportiert!",
-    "exportFailed": "Export fehlgeschlagen, bitte versuchen Sie es später erneut"
+    "exportFailed": "Export fehlgeschlagen, bitte versuchen Sie es später erneut",
+    "deleteAccount": "Konto löschen",
+    "deleteAccountWarning": "Dadurch werden Konto, Wallets und private Schlüssel auf diesem Gerät gelöscht. Ohne die Wiederherstellungsphrase können die Vermögenswerte nicht wiederhergestellt werden.",
+    "confirmDelete": "Löschen bestätigen",
+    "deleteAccountFailed": "Konto konnte nicht gelöscht werden",
+    "wrongPassword": "Falsches Passwort"
   },
   "errors": {
     "pleaseLoginFirst": "Bitte zuerst anmelden",

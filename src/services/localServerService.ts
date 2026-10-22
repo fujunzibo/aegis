@@ -256,17 +256,23 @@ class LocalServer {
       } else if (path.startsWith('/api/wallets/') && method === 'GET') {
         const username = path.split('/').pop();
         return await this.handleGetWallets(username || '');
-      } else if (path.startsWith('/api/wallets/') && method === 'POST') {
-        const username = path.split('/').pop();
-        return await this.handleCreateWallet(username || '', body);
+      } else if (path.startsWith('/api/wallets/') && path.endsWith('/delete') && method === 'POST') {
+        const parts = path.split('/');
+        const username = parts[parts.length - 2];
+        return await this.handleDeleteWallet(username || '', body);
       } else if (path.startsWith('/api/wallets/') && path.endsWith('/import') && method === 'POST') {
         const parts = path.split('/');
         const username = parts[parts.length - 2];
         return await this.handleImportWallet(username || '', body);
+      } else if (path.startsWith('/api/wallets/') && method === 'POST') {
+        const username = path.split('/').pop();
+        return await this.handleCreateWallet(username || '', body);
       } else if (path === '/api/health' && method === 'GET') {
         return { status: 'ok', message: 'Local server is running' };
       } else if (path === '/api/auth/change-password' && method === 'POST') {
         return await this.handleChangePassword(body);
+      } else if (path === '/api/auth/delete-account' && method === 'POST') {
+        return await this.handleDeleteAccount(body);
       }
 
       throw new Error(`Unknown route: ${method} ${path}`);
@@ -516,6 +522,21 @@ class LocalServer {
     return wallet;
   }
 
+  private async handleDeleteWallet(username: string, body: any): Promise<any> {
+    const walletIndex = Number(body?.index);
+    const users = await this.storage.loadUsers();
+    const user = users[username];
+    if (!user || !Array.isArray(user.wallets)) {
+      throw new Error('User not found');
+    }
+    if (!Number.isInteger(walletIndex) || walletIndex < 0 || walletIndex >= user.wallets.length) {
+      throw new Error('Wallet not found');
+    }
+    user.wallets.splice(walletIndex, 1);
+    await this.storage.saveUsers(users);
+    return { success: true, wallets: user.wallets };
+  }
+
   /**
    * 导入钱包
    */
@@ -567,6 +588,21 @@ class LocalServer {
     await this.storage.saveUsers(users);
 
     return { message: 'Password changed successfully' };
+  }
+
+  private async handleDeleteAccount(body: any): Promise<any> {
+    const { username, password } = body || {};
+    if (!username || !password) {
+      throw new Error('Username and password are required');
+    }
+    const users = await this.storage.loadUsers();
+    const user = users[username];
+    if (!user || user.password !== password) {
+      throw new Error('Invalid current password');
+    }
+    delete users[username];
+    await this.storage.saveUsers(users);
+    return { success: true };
   }
 
   /**

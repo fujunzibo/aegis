@@ -16,7 +16,8 @@ const SOLANA_ACCOUNT_KEY = 'wallet51_solana_account';
 const SOLANA_ACCOUNTS_KEY = 'wallet51_solana_accounts';
 const ETH_ACCOUNTS_KEY = 'wallet51_eth_accounts';
 const CONNECT_CHOICE_KEY = 'wallet51_connect_choice';
-const BUNDLED_APP_URL = chrome.runtime.getURL('app/index.html');
+const DOCKED_APPROVAL_KEY = 'wallet51_docked_approval';
+const MAIN_POPUP = 'app/index.html';
 const WALLET_TAB_URLS = [
   `${chrome.runtime.getURL('app/')}*`,
   'https://localhost:5173/*',
@@ -125,14 +126,31 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function openEthApproval(id) {
-  await chrome.windows.create({
-    url: `${chrome.runtime.getURL('eth-approve.html')}#${encodeURIComponent(id)}`,
-    type: 'popup',
-    focused: true,
-    width: 480,
-    height: 560
+async function restoreMainPopup() {
+  try {
+    await chrome.action.setPopup({ popup: MAIN_POPUP });
+  } catch (error) {
+    console.warn('restore main popup:', error);
+  }
+}
+
+async function openDockedApproval(page, id) {
+  await chrome.storage.session.set({
+    [DOCKED_APPROVAL_KEY]: { page, id, at: Date.now() }
   });
+  await chrome.action.setPopup({ popup: page });
+  try {
+    await chrome.runtime.sendMessage({ type: 'WALLET51_SHOW_APPROVAL', page });
+  } catch (_) {}
+  try {
+    await chrome.action.openPopup();
+  } catch (error) {
+    console.warn('open toolbar popup:', error);
+  }
+}
+
+async function openEthApproval(id) {
+  await openDockedApproval('eth-approve.html', id);
 }
 
 async function requestEthSignatureFromWallet(messageHex, address) {
@@ -175,23 +193,15 @@ async function requestEthSignatureFromWallet(messageHex, address) {
 }
 
 async function openExtensionPopup() {
-  await chrome.windows.create({
-    url: BUNDLED_APP_URL,
-    type: 'normal',
-    focused: true,
-    width: 420,
-    height: 760
-  });
+  try {
+    await chrome.action.openPopup();
+  } catch (e) {
+    console.warn('open toolbar popup:', e);
+  }
 }
 
 async function openSolanaApproval(id) {
-  await chrome.windows.create({
-    url: `${chrome.runtime.getURL('solana-approve.html')}#${encodeURIComponent(id)}`,
-    type: 'popup',
-    focused: true,
-    width: 440,
-    height: 340
-  });
+  await openDockedApproval('solana-approve.html', id);
 }
 
 async function sendSolanaTransaction(signedBytes) {
@@ -569,6 +579,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       return;
     }
+    if (message?.type === 'WALLET51_RESTORE_MAIN_POPUP') {
+      if (!isExtensionSender(sender)) {
+        sendResponse({ ok: false });
+        return;
+      }
+      await restoreMainPopup();
+      sendResponse({ ok: true });
+      return;
+    }
     if (message?.type === 'WALLET51_ETH_SIGN_REQUEST') {
       const origin = senderOrigin(sender);
       if (!origin || origin !== message.origin || origin.startsWith('chrome-extension://')) {
@@ -641,17 +660,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       if (!message.approved) {
         await chrome.storage.session.set({ [key]: { ...req, status: 'denied' } });
+        await restoreMainPopup();
         sendResponse({ ok: true });
         return;
       }
+      await restoreMainPopup();
+      sendResponse({ ok: true, handoff: true });
       try {
         const signature = await requestEthSignatureFromWallet(req.messageHex, req.address);
         await chrome.storage.session.set({ [key]: { ...req, status: 'approved', signature } });
-        sendResponse({ ok: true });
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : '签名失败';
         await chrome.storage.session.set({ [key]: { ...req, status: 'error', error: errorMessage } });
-        sendResponse({ ok: false, error: errorMessage });
       }
       return;
     }
@@ -735,6 +755,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       if (!message.approved) {
         await chrome.storage.session.set({ [key]: { ...req, status: 'denied' } });
+        await restoreMainPopup();
         sendResponse({ ok: true });
         return;
       }
@@ -758,10 +779,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
         }
         await chrome.storage.session.set({ [key]: { ...req, status: 'approved', results } });
+        await restoreMainPopup();
         sendResponse({ ok: true });
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : '签名失败';
         await chrome.storage.session.set({ [key]: { ...req, status: 'error', error: errorMessage } });
+        await restoreMainPopup();
         sendResponse({ ok: false, error: errorMessage });
       }
       return;
@@ -864,6 +887,47 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ success: true });
       return;
     }
+    if (message?.type === 'API_DELETE_WALLET') {
+      const { username, index } = message.payload || {};
+      const users = await getUsers();
+      const user = users[username];
+      if (!user) {
+        sendResponse({ error: 'User not found' });
+        return;
+      }
+      const wallets = Array.isArray(user.wallets) ? user.wallets : [];
+      const walletIndex = Number(index);
+      if (!Number.isInteger(walletIndex) || walletIndex < 0 || walletIndex >= wallets.length) {
+        sendResponse({ error: 'Wallet not found' });
+        return;
+      }
+      const removed = wallets[walletIndex];
+      wallets.splice(walletIndex, 1);
+      user.wallets = wallets;
+      await setUsers(users);
+      const removedAddress = String(removed?.address || '');
+      const stillExists = wallets.some((item) => String(item?.address || '').toLowerCase() === removedAddress.toLowerCase());
+      if (removedAddress && !stillExists) {
+        const ethAccounts = await getEthAccountList();
+        const nextEth = ethAccounts.filter((item) => String(item?.address || '').toLowerCase() !== removedAddress.toLowerCase());
+        await chrome.storage.local.set({ [ETH_ACCOUNTS_KEY]: nextEth });
+        const accounts = await getStoredAccounts();
+        await setStoredAccounts(accounts.filter((address) => String(address).toLowerCase() !== removedAddress.toLowerCase()));
+        const solana = await getSolanaAccount();
+        if (solana && String(solana.address).toLowerCase() === removedAddress.toLowerCase()) {
+          await chrome.storage.local.remove(SOLANA_ACCOUNT_KEY);
+        }
+        const storedSolana = await chrome.storage.local.get(SOLANA_ACCOUNTS_KEY);
+        const solanaList = storedSolana[SOLANA_ACCOUNTS_KEY];
+        if (Array.isArray(solanaList)) {
+          await chrome.storage.local.set({
+            [SOLANA_ACCOUNTS_KEY]: solanaList.filter((item) => String(item?.address || '').toLowerCase() !== removedAddress.toLowerCase())
+          });
+        }
+      }
+      sendResponse({ success: true, wallets });
+      return;
+    }
     if (message?.type === 'API_RECOVER_WALLETS') {
       const { username, mnemonic, wallets } = message.payload || {};
       const users = await getUsers();
@@ -891,17 +955,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ success: true });
       return;
     }
+    if (message?.type === 'API_DELETE_ACCOUNT') {
+      const { username, password } = message.payload || {};
+      const users = await getUsers();
+      const user = users[username];
+      if (!user || user.password !== password) {
+        sendResponse({ error: 'Invalid credentials' });
+        return;
+      }
+      delete users[username];
+      await setUsers(users);
+      await chrome.storage.local.remove([
+        ACCOUNTS_KEY,
+        SOLANA_ACCOUNT_KEY,
+        SOLANA_ACCOUNTS_KEY,
+        ETH_ACCOUNTS_KEY
+      ]);
+      sendResponse({ success: true });
+      return;
+    }
   })();
   return true;
-});
-
-// Open the app when clicking the extension icon（优先打开扩展内打包的 app，安装即用）
-chrome.action.onClicked.addListener(async () => {
-  try {
-    await openExtensionPopup();
-  } catch (e) {
-    console.warn('Failed to open app popup window:', e);
-  }
 });
 
 

@@ -3,6 +3,7 @@
     "register": "التسجيل",
     "login": "تسجيل الدخول",
     "logout": "تسجيل الخروج",
+    "expandWindow": "تكبير النافذة",
     "username": "اسم المستخدم",
     "password": "كلمة المرور",
     "walletName": "اسم المحفظة",
@@ -226,6 +227,8 @@
     "selected": "محدد",
     "copyAddress": "نسخ العنوان",
     "sendAsset": "إرسال الأصل",
+    "deleteWallet": "حذف المحفظة",
+    "confirmDeleteWallet": "تأكيد الحذف",
     "back": "رجوع",
     "multiChainWalletManager": "مدير المحافظ متعددة السلاسل",
     "manageMultiChainWallets": "إدارة محافظك متعددة السلاسل، يدعم شبكات Ethereum و Bitcoin و Solana و Sui وغيرها من شبكات البلوك تشين",
@@ -264,7 +267,12 @@
     "passwordChangeSuccess": "تم تغيير كلمة المرور بنجاح",
     "passwordChangeFailed": "فشل تغيير كلمة المرور",
     "exportSuccess": "تم تصدير بيانات المستخدم بنجاح!",
-    "exportFailed": "فشل التصدير، يرجى المحاولة مرة أخرى لاحقاً"
+    "exportFailed": "فشل التصدير، يرجى المحاولة مرة أخرى لاحقاً",
+    "deleteAccount": "حذف الحساب",
+    "deleteAccountWarning": "سيؤدي الحذف إلى مسح الحساب والمحافظ والمفاتيح الخاصة من هذا الجهاز. لا يمكن استعادة الأصول بدون عبارة الاسترداد.",
+    "confirmDelete": "تأكيد الحذف",
+    "deleteAccountFailed": "تعذر حذف الحساب",
+    "wrongPassword": "كلمة المرور غير صحيحة"
   },
   "errors": {
     "pleaseLoginFirst": "يرجى تسجيل الدخول أولاً",

@@ -29,6 +29,188 @@ body {
   @apply bg-gray-50;
 }
 
+/* 贴在浏览器工具栏上的钱包面板，点到面板外由浏览器自动收起 */
+html.extension-popup,
+html.extension-popup body {
+  width: 380px;
+  height: 600px;
+  min-width: 380px;
+  min-height: 600px;
+  max-height: 600px;
+  margin: 0;
+  overflow: hidden;
+}
+html.extension-popup #root {
+  height: 100%;
+  overflow: auto;
+}
+html.extension-popup .min-h-screen {
+  min-height: 100%;
+}
+html.extension-popup .extension-expand-button {
+  position: fixed;
+  top: 9px;
+  left: 8px;
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111827;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+html.extension-popup .extension-expand-button svg {
+  width: 15px;
+  height: 15px;
+}
+html.extension-popup .extension-expand-button:hover {
+  background: #fff;
+}
+html.extension-popup nav .max-w-7xl > .flex {
+  padding-left: 42px;
+}
+
+.wallet-card-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.wallet-card-actions button {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  max-width: 7.5rem;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+  text-align: center;
+}
+html.extension-popup .wallet-card-actions button {
+  max-width: none;
+  height: 22px;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 22px;
+}
+html.extension-popup .wallet-list > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 6px;
+}
+html.extension-popup .wallet-list-items > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 4px;
+}
+html.extension-popup .wallet-card {
+  padding: 5px 8px;
+}
+html.extension-popup .wallet-card-head,
+html.extension-popup .wallet-card-head span {
+  line-height: 1.15;
+}
+html.extension-popup .wallet-name {
+  font-size: 12px;
+  line-height: 1.15;
+}
+html.extension-popup .wallet-selected-badge {
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 10px;
+  line-height: 1.15;
+}
+html.extension-popup .wallet-card-actions {
+  margin-top: 4px;
+  gap: 4px;
+}
+
+/* 工具栏面板参照 Phantom：标题、按钮、输入框和留白收一档，放大后的窗口保持原尺寸 */
+html.extension-popup h1.text-3xl {
+  font-size: 1.35rem;
+  line-height: 1.3;
+}
+html.extension-popup h1.text-xl,
+html.extension-popup h2.text-xl,
+html.extension-popup h2.text-2xl {
+  font-size: 1rem;
+  line-height: 1.3;
+}
+html.extension-popup h2.text-lg {
+  font-size: 0.95rem;
+}
+html.extension-popup h2.wallet-list-heading {
+  font-size: 13px;
+  line-height: 1.15;
+}
+html.extension-popup .h-16 {
+  height: 2.75rem;
+}
+html.extension-popup .h-16.w-16 {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+html.extension-popup .h-16.w-16 > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+html.extension-popup main.max-w-7xl {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+html.extension-popup main .py-6 {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+html.extension-popup .mt-8 {
+  margin-top: 0.75rem;
+}
+html.extension-popup .mb-8 {
+  margin-bottom: 0.75rem;
+}
+html.extension-popup .mb-6,
+html.extension-popup .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.7rem;
+}
+html.extension-popup .mb-6 {
+  margin-bottom: 0.7rem;
+}
+html.extension-popup .space-y-8 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.85rem;
+}
+html.extension-popup .py-8 {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+html.extension-popup .p-6 {
+  padding: 0.85rem;
+}
+html.extension-popup .px-6 {
+  padding-left: 0.85rem;
+  padding-right: 0.85rem;
+}
+html.extension-popup .py-4 {
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+html.extension-popup button {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+html.extension-popup input,
+html.extension-popup select,
+html.extension-popup textarea {
+  font-size: 13px !important;
+  padding-top: 0.4rem !important;
+  padding-bottom: 0.4rem !important;
+}
+
 /* 手机上左右滑动查看完整表格，页面本身仍可上下滑动 */
 .table-scroll {
   overflow-x: auto;
@@ -46,6 +228,61 @@ body {
   top: 0;
   z-index: 1;
   background: #f9fafb;
+}
+
+.table-scroll table.market-table {
+  width: max-content;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+.market-table.resizing {
+  user-select: none;
+}
+.market-table th,
+.market-table td {
+  box-sizing: border-box;
+}
+.market-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.market-table tbody tr,
+.market-table tbody td {
+  height: var(--market-row-height, 2em);
+  max-height: var(--market-row-height, 2em);
+}
+.market-table tbody td {
+  padding-top: 0;
+  padding-bottom: 0;
+  vertical-align: middle;
+  line-height: 1.15;
+}
+.market-col-resizer,
+.market-row-resizer {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+.market-col-resizer {
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: calc(100% - 6px);
+  cursor: col-resize;
+}
+.market-row-resizer {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  cursor: row-resize;
+}
+.market-col-resizer:hover,
+.market-row-resizer:hover {
+  background: rgba(37, 99, 235, 0.35);
 }
 
 /* Assets 表格使用上面变量，便于按页面或 Android 单独调整 */

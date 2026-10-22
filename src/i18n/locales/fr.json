@@ -4,6 +4,7 @@
     "register": "S'inscrire",
     "login": "Connexion",
     "logout": "Déconnexion",
+    "expandWindow": "Agrandir la fenêtre",
     "username": "Nom d'utilisateur",
     "password": "Mot de passe",
     "confirmPassword": "Confirmer le mot de passe",
@@ -49,6 +50,8 @@
     "selected": "Sélectionné",
     "copyAddress": "Copier l'adresse",
     "sendAsset": "Envoyer l'actif",
+    "deleteWallet": "Supprimer le portefeuille",
+    "confirmDeleteWallet": "Confirmer",
     "back": "Retour",
     "multiChainWalletManager": "Gestionnaire de portefeuilles multi-chaînes",
     "manageMultiChainWallets": "Gérez vos portefeuilles multi-chaînes (Ethereum, Bitcoin, Solana, Sui, etc.)",
@@ -88,7 +91,12 @@
     "passwordChangeSuccess": "Mot de passe modifié avec succès",
     "passwordChangeFailed": "Échec du changement de mot de passe",
     "exportSuccess": "Données utilisateur exportées avec succès !",
-    "exportFailed": "Échec de l'exportation, veuillez réessayer plus tard"
+    "exportFailed": "Échec de l'exportation, veuillez réessayer plus tard",
+    "deleteAccount": "Supprimer le compte",
+    "deleteAccountWarning": "Cela efface le compte, les portefeuilles et les clés privées de cet appareil. Sans la phrase secrète, les fonds ne peuvent pas être récupérés.",
+    "confirmDelete": "Confirmer la suppression",
+    "deleteAccountFailed": "Impossible de supprimer le compte",
+    "wrongPassword": "Mot de passe incorrect"
   },
   "errors": {
     "usernameTaken": "Ce nom d'utilisateur est déjà utilisé",

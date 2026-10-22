@@ -419,6 +419,29 @@ export const createCustomWallet = async (username: string, walletInfo: WalletInf
   }
 };
 
+export const deleteAccount = async (username: string, password: string): Promise<void> => {
+  if (isInExtension()) {
+    await extensionApiSend('API_DELETE_ACCOUNT', { username, password });
+    return;
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/auth/delete-account`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  if (!response.ok) {
+    let message = '删除账号失败';
+    try {
+      const data = await response.json();
+      if (data?.error) message = data.error;
+    } catch {
+      // 保留默认错误
+    }
+    throw new Error(message);
+  }
+};
+
 export const changePassword = async (username: string, currentPassword: string, newPassword: string): Promise<void> => {
   logDebug('Changing password', { username });
 
@@ -468,6 +491,31 @@ export const changePassword = async (username: string, currentPassword: string, 
     });
     throw new Error((err.response?.data as { error: string })?.error || err.message || '修改密码失败');
   }
+};
+
+export const deleteWallet = async (username: string, index: number): Promise<WalletInfo[]> => {
+  if (isInExtension()) {
+    const result = await extensionApiSend<{ wallets?: WalletInfo[] }>('API_DELETE_WALLET', { username, index });
+    return result.wallets || [];
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/wallets/${encodeURIComponent(username)}/delete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ index })
+  });
+  if (!response.ok) {
+    let message = 'Failed to delete wallet';
+    try {
+      const data = await response.json();
+      if (data?.error) message = data.error;
+    } catch {
+      // 保留默认错误
+    }
+    throw new Error(message);
+  }
+  const data = await response.json();
+  return data.wallets || [];
 };
 
 export const importWallet = async (username: string, walletName: string, privateKey: string): Promise<WalletInfo> => {

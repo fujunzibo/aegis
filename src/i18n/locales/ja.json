@@ -3,6 +3,8 @@
     "register": "登録",
     "login": "ログイン",
     "logout": "ログアウト",
+    "expandWindow": "ウィンドウを拡大",
+    "expandWindow": "ウィンドウを拡大",
     "username": "ユーザー名",
     "password": "パスワード",
     "walletName": "ウォレット名",
@@ -41,6 +43,8 @@
     "selected": "選択済み",
     "copyAddress": "アドレスをコピー",
     "sendAsset": "資産を送信",
+    "deleteWallet": "ウォレットを削除",
+    "confirmDeleteWallet": "削除を確認",
     "back": "戻る",
     "multiChainWalletManager": "マルチチェーンウォレットマネージャー",
     "manageMultiChainWallets": "マルチチェーンウォレットを管理します。Ethereum、Bitcoin、Solana、Suiなどのブロックチェーンネットワークをサポート",
@@ -80,7 +84,12 @@
     "passwordChangeSuccess": "パスワードが正常に変更されました",
     "passwordChangeFailed": "パスワードの変更に失敗しました",
     "exportSuccess": "ユーザーデータのエクスポートに成功しました！",
-    "exportFailed": "エクスポートに失敗しました。後でもう一度お試しください"
+    "exportFailed": "エクスポートに失敗しました。後でもう一度お試しください",
+    "deleteAccount": "アカウントを削除",
+    "deleteAccountWarning": "削除すると、このデバイス上のアカウント、ウォレット、秘密鍵が消去されます。シークレットリカバリーフレーズがないと資産は復元できません。",
+    "confirmDelete": "削除を確認",
+    "deleteAccountFailed": "アカウントを削除できませんでした",
+    "wrongPassword": "パスワードが正しくありません"
   },
   "errors": {
     "pleaseLoginFirst": "まずログインしてください",

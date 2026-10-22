@@ -45,7 +45,8 @@
     }
   ],
   "action": {
-    "default_title": "aegis"
+    "default_title": "aegis",
+    "default_popup": "app/index.html"
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"

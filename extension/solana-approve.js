@@ -9,7 +9,18 @@ async function closePage() {
   window.close();
 }
 
-const id = decodeURIComponent(location.hash.slice(1));
+async function approvalId() {
+  const fromHash = decodeURIComponent(location.hash.slice(1) || '');
+  if (fromHash) return fromHash;
+  const stored = await chrome.storage.session.get('wallet51_docked_approval');
+  return stored.wallet51_docked_approval?.id || '';
+}
+
+window.addEventListener('pagehide', () => {
+  chrome.runtime.sendMessage({ type: 'WALLET51_RESTORE_MAIN_POPUP' }).catch(() => {});
+});
+
+let id = '';
 const title = document.getElementById('title');
 const desc = document.getElementById('desc');
 const originEl = document.getElementById('origin');
@@ -29,6 +40,7 @@ function lock() {
 }
 
 async function load() {
+  id = await approvalId();
   const res = await chrome.runtime.sendMessage({ type: 'WALLET51_SOLANA_SIGN_INFO', id });
   if (!res || !res.ok) {
     title.textContent = '请求已失效';

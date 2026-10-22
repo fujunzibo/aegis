@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart';
 import { getCryptoListFast, WebSocketTickerData, setupWebSocket } from '../../api/market';
@@ -17,6 +17,18 @@ interface CryptoData {
 }
 
 const ITEMS_PER_PAGE = 100;
+
+type MarketColumnKey = 'name' | 'price' | 'change24h' | 'change7d' | 'marketCap' | 'volume' | 'watchlist';
+
+const DEFAULT_COLUMN_WIDTH: Record<MarketColumnKey, string> = {
+  name: '10em',
+  price: '9em',
+  change24h: '7em',
+  change7d: '7em',
+  marketCap: '12em',
+  volume: '12em',
+  watchlist: '5em',
+};
 // const UPDATE_INTERVAL = 5000;
 
 const MarketList: React.FC = () => {
@@ -34,6 +46,66 @@ const MarketList: React.FC = () => {
     key: keyof CryptoData;
     direction: 'asc' | 'desc';
   }>({ key: 'marketCap', direction: 'desc' });
+  const [columnWidths, setColumnWidths] = useState(DEFAULT_COLUMN_WIDTH);
+  const [rowHeight, setRowHeight] = useState('2em');
+  const [isResizing, setIsResizing] = useState(false);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const resizeRef = useRef<{ kind: 'col' | 'row'; key?: MarketColumnKey; start: number; size: number } | null>(null);
+  const suppressHeaderClick = useRef(false);
+
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      const drag = resizeRef.current;
+      if (!drag) return;
+      if (drag.kind === 'col' && drag.key) {
+        if (Math.abs(event.clientX - drag.start) > 3) suppressHeaderClick.current = true;
+        const next = Math.max(32, drag.size + event.clientX - drag.start);
+        const key = drag.key;
+        setColumnWidths((prev) => ({ ...prev, [key]: `${Math.round(next)}px` }));
+        return;
+      }
+      if (Math.abs(event.clientY - drag.start) > 3) suppressHeaderClick.current = true;
+      const next = Math.max(16, drag.size + event.clientY - drag.start);
+      setRowHeight(`${Math.round(next)}px`);
+    };
+    const onUp = () => {
+      resizeRef.current = null;
+      setIsResizing(false);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, []);
+
+  const beginColumnResize = (key: MarketColumnKey, event: React.PointerEvent<HTMLSpanElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const header = event.currentTarget.parentElement;
+    if (!header) return;
+    resizeRef.current = {
+      kind: 'col',
+      key,
+      start: event.clientX,
+      size: header.getBoundingClientRect().width,
+    };
+    setIsResizing(true);
+  };
+
+  const beginRowResize = (event: React.PointerEvent<HTMLSpanElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const row = tableRef.current?.querySelector('tbody tr');
+    const fontSize = tableRef.current ? parseFloat(getComputedStyle(tableRef.current).fontSize) || 16 : 16;
+    resizeRef.current = {
+      kind: 'row',
+      start: event.clientY,
+      size: row ? row.getBoundingClientRect().height : fontSize * 2,
+    };
+    setIsResizing(true);
+  };
   // const [priceUpdateCounter, setPriceUpdateCounter] = useState(0);
   // const PRICE_UPDATE_THRESHOLD = 2000; // 2秒内的更新限制
 
@@ -205,6 +277,10 @@ const MarketList: React.FC = () => {
   const filteredCryptoList = filteredAndSortedList.slice(start, end);
 
   const handleSort = (key: keyof CryptoData) => {
+    if (suppressHeaderClick.current) {
+      suppressHeaderClick.current = false;
+      return;
+    }
     setSortConfig(prevConfig => ({
       key,
       direction: prevConfig.key === key && prevConfig.direction === 'asc' ? 'desc' : 'asc',
@@ -383,29 +459,44 @@ const MarketList: React.FC = () => {
         )}
 
         <div className="table-scroll">
-          <table className="divide-y divide-gray-200">
+          <table
+            ref={tableRef}
+            className={`market-table divide-y divide-gray-200 ${isResizing ? 'resizing' : ''}`}
+            style={{
+              ['--market-row-height' as string]: rowHeight,
+              width: `calc(${Object.values(columnWidths).join(' + ')})`,
+            }}
+          >
+            <colgroup>
+              {(Object.keys(DEFAULT_COLUMN_WIDTH) as MarketColumnKey[]).map((key) => (
+                <col key={key} style={{ width: columnWidths[key] }} />
+              ))}
+            </colgroup>
             <thead className="bg-gray-50">
               <tr>
-                <th scope="col" className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('name')}>
-                  {t('market.pair')} {getSortIcon('name')}
-                </th>
-                <th scope="col" className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('price')}>
-                  {t('market.price')} {getSortIcon('price')}
-                </th>
-                <th scope="col" className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('change24h')}>
-                  24h {getSortIcon('change24h')}
-                </th>
-                <th scope="col" className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('change7d')}>
-                  7d {getSortIcon('change7d')}
-                </th>
-                <th scope="col" className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('marketCap')}>
-                  {t('market.marketCap')} {getSortIcon('marketCap')}
-                </th>
-                <th scope="col" className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('volume')}>
-                  {t('market.volume')} {getSortIcon('volume')}
-                </th>
-                <th scope="col" className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                {([
+                  ['name', 'text-left', `${t('market.pair')} ${getSortIcon('name')}`],
+                  ['price', 'text-right', `${t('market.price')} ${getSortIcon('price')}`],
+                  ['change24h', 'text-right', `24h ${getSortIcon('change24h')}`],
+                  ['change7d', 'text-right', `7d ${getSortIcon('change7d')}`],
+                  ['marketCap', 'text-right', `${t('market.marketCap')} ${getSortIcon('marketCap')}`],
+                  ['volume', 'text-right', `${t('market.volume')} ${getSortIcon('volume')}`],
+                ] as Array<[MarketColumnKey, string, string]>).map(([key, align, label]) => (
+                  <th
+                    key={key}
+                    scope="col"
+                    className={`relative px-2 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer ${align}`}
+                    onClick={() => handleSort(key)}
+                  >
+                    {label}
+                    <span className="market-col-resizer" title="拖动调整列宽" onPointerDown={(event) => beginColumnResize(key, event)} />
+                    <span className="market-row-resizer" title="拖动调整行高" onPointerDown={beginRowResize} />
+                  </th>
+                ))}
+                <th scope="col" className="relative px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                   {t('market.watchlist')}
+                  <span className="market-col-resizer" title="拖动调整列宽" onPointerDown={(event) => beginColumnResize('watchlist', event)} />
+                  <span className="market-row-resizer" title="拖动调整行高" onPointerDown={beginRowResize} />
                 </th>
               </tr>
             </thead>
@@ -416,12 +507,12 @@ const MarketList: React.FC = () => {
                   onClick={() => handleRowClick(crypto.symbol)}
                   className="hover:bg-gray-50 cursor-pointer"
                 >
-                  <td className="px-3 py-3 whitespace-nowrap">
-                    <div className="flex items-center">
+                  <td className="px-2">
+                    <div className="flex items-center min-w-0 overflow-hidden">
                       <img
                         src={crypto.icon}
-                        alt={crypto.name}
-                        className="w-6 h-6 mr-2"
+                        alt=""
+                        className="h-[1.3em] w-[1.3em] mr-1 shrink-0"
                         onError={(e) => {
                           const img = e.currentTarget as HTMLImageElement;
                           if (img.dataset.fallbackApplied === 'true') return;
@@ -429,42 +520,38 @@ const MarketList: React.FC = () => {
                           img.src = '/icons/eth.svg';
                         }}
                       />
-                      <div>
-                        <div className="text-sm font-medium text-gray-900">
-                          {crypto.symbol}
-                        </div>
-                        <div className="text-sm text-gray-500">
-                          {crypto.name}
-                        </div>
-                      </div>
+                      <span className="min-w-0 truncate text-sm font-medium text-gray-900">
+                        {crypto.symbol}
+                        <span className="ml-1 font-normal text-gray-500">{crypto.name}</span>
+                      </span>
                     </div>
                   </td>
-                  <td className="px-3 py-3 whitespace-nowrap text-right text-sm text-gray-900">
+                  <td className="px-2 whitespace-nowrap text-right text-sm text-gray-900">
                     {formatPrice(crypto.price)}
                   </td>
-                  <td className="px-3 py-3 whitespace-nowrap text-right text-sm">
+                  <td className="px-2 whitespace-nowrap text-right text-sm">
                     {formatPercent(crypto.change24h)}
                   </td>
-                  <td className="px-3 py-3 whitespace-nowrap text-right text-sm">
+                  <td className="px-2 whitespace-nowrap text-right text-sm">
                     {formatPercent(crypto.change7d)}
                   </td>
-                  <td className="px-3 py-3 whitespace-nowrap text-right text-sm text-gray-900">
+                  <td className="px-2 whitespace-nowrap text-right text-sm text-gray-900">
                     {formatLargeNumber(crypto.marketCap)}
                   </td>
-                  <td className="px-3 py-3 whitespace-nowrap text-right text-sm text-gray-900">
+                  <td className="px-2 whitespace-nowrap text-right text-sm text-gray-900">
                     {formatLargeNumber(crypto.volume)}
                   </td>
-                  <td className="px-3 py-3 whitespace-nowrap text-center">
+                  <td className="px-2 whitespace-nowrap text-center">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         toggleWatchlist(crypto.id);
                       }}
-                      className={`p-1 rounded-full focus:outline-none ${
+                      className={`rounded-full focus:outline-none ${
                         crypto.isWatchlisted ? 'text-yellow-500' : 'text-gray-400 hover:text-gray-500'
                       }`}
                     >
-                      <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                      <svg className="h-[1.2em] w-[1.2em] mx-auto" fill="currentColor" viewBox="0 0 20 20">
                         <path
                           fillRule="evenodd"
                           d="M10 2l2.5 5 5.5.8-4 3.9.9 5.3-4.9-2.6L5.1 17l.9-5.3-4-3.9 5.5-.8L10 2z"
