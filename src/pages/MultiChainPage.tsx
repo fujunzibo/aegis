@@ -10,6 +10,7 @@ import {
   MultiChainWallet 
 } from '../services/multiChainWalletService';
 import { setSelectedWallet, setWallets } from '../store/slices/userSlice';
+import { getWallets } from '../api/auth';
 import { RootState } from '../store';
 
 const MultiChainPage: React.FC = () => {
@@ -45,14 +46,8 @@ const MultiChainPage: React.FC = () => {
     try {
       const allWallets = await getAllWallets(user.username);
       setWalletsState(allWallets);
-      
-      // 更新Redux状态
-      const walletInfos = allWallets.map(wallet => ({
-        name: wallet.name,
-        address: Object.values(wallet.networks)[0]?.address || '',
-        privateKey: Object.values(wallet.networks)[0]?.privateKey || ''
-      }));
-      dispatch(setWallets(walletInfos));
+      const rawWallets = await getWallets(user.username);
+      dispatch(setWallets(rawWallets));
       
     } catch (error) {
       console.error('加载钱包失败:', error);

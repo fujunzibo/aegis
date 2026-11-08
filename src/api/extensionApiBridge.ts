@@ -37,3 +37,21 @@ export function extensionApiSend<T = unknown>(type: string, payload?: unknown): 
     });
   });
 }
+
+export type ExtensionLockState = {
+  unlocked: boolean;
+  username: string | null;
+  autoLockMinutes: number;
+};
+
+export function getExtensionLockState(): Promise<ExtensionLockState> {
+  return extensionApiSend<ExtensionLockState>('WALLET51_GET_LOCK_STATE');
+}
+
+export function pingExtensionActivity(): Promise<void> {
+  return extensionApiSend('WALLET51_ACTIVITY').then(() => undefined);
+}
+
+export function lockExtensionWallet(): Promise<void> {
+  return extensionApiSend('WALLET51_LOCK').then(() => undefined);
+}

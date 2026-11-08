@@ -533,6 +533,16 @@ app.post('/api/login', (req, res) => {
   }
 });
 
+app.get('/api/usernames', (_req, res) => {
+  try {
+    const users = readUsers();
+    res.json({ usernames: Object.keys(users || {}) });
+  } catch (error) {
+    console.error('List usernames error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // 获取用户钱包列表
 app.get('/api/wallets/:username', (req, res) => {
   console.log('Get wallets endpoint hit');

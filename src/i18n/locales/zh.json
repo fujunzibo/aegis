@@ -3,7 +3,10 @@
   "common": {
     "register": "注册",
     "login": "登录",
-    "logout": "退出",
+    "logout": "锁定",
+    "unlockWallet": "解锁钱包",
+    "enterPasswordToUnlock": "钱包已锁定，请输入密码",
+    "autoLockHint": "闲置 5 分钟后会自动锁定，需重新输入密码",
     "expandWindow": "放大窗口",
     "expandWindow": "放大窗口",
     "username": "用户名",
@@ -29,6 +32,7 @@
     "confirmPassword": "确认密码",
     "enterPasswordAgain": "请再次输入密码",
     "enterUsername": "请输入用户名",
+    "accountsOnThisDevice": "本机已有账号，点一下即可填入：",
     "enterNewUsername": "请输入新用户名",
     "enterPassword": "请输入密码",
     "setPassword": "请设置密码",
@@ -99,7 +103,8 @@
     "deleteAccountWarning": "删除后，此设备上的账号、钱包和私钥会被清除。没有助记词将无法恢复资产。",
     "confirmDelete": "确认删除",
     "deleteAccountFailed": "删除账号失败",
-    "wrongPassword": "密码不正确"
+    "wrongPassword": "密码不正确",
+    "lockWallet": "锁定钱包"
   },
   "errors": {
     "pleaseLoginFirst": "请先登录",

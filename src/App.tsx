@@ -10,12 +10,14 @@ import MultiChainPage from './pages/MultiChainPage';
 import SendAssetPage from './pages/SendAssetPage';
 import ExtensionSolanaBridge from './components/Wallet/ExtensionSolanaBridge';
 import ExtensionPopupExpand from './components/common/ExtensionPopupExpand';
+import { useWalletAutoLock } from './hooks/useWalletAutoLock';
 
 // 内部组件，用于处理路由和 App 状态
 function AppRoutes() {
   const navigate = useNavigate();
   const location = useLocation();
   const user = useSelector((state: RootState) => state.user);
+  useWalletAutoLock();
 
   useEffect(() => {
     // 检查路由和登录状态的函数

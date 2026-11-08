@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { register, login, getWallets } from '../api/auth';
+import { register, login, getWallets, listUsernames } from '../api/auth';
 import { isInExtension } from '../api/extensionApiBridge';
 import { setUser, setError, setWallets } from '../store/slices/userSlice';
+import { RootState } from '../store';
 import { setCurrentWallet } from '../store/slices/walletSlice';
 import { loadCurrentWallet } from '../utils/storage';
 import { SERVER_CONFIG } from '../config/server';
@@ -17,11 +18,19 @@ const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [isLoading, setIsLoading] = useState(false);
+  const rememberedUsername = useSelector((state: RootState) => state.user.username);
   const [formData, setFormData] = useState({
-    username: '',
+    username: rememberedUsername || '',
     password: '',
     confirmPassword: '',
   });
+  const unlockMode = authMode === 'login' && !!formData.username;
+
+  useEffect(() => {
+    if (rememberedUsername && !formData.username) {
+      setFormData((prev) => ({ ...prev, username: rememberedUsername }));
+    }
+  }, [rememberedUsername, formData.username]);
   
   // 用于键盘检测和滚动
   const containerRef = useRef<HTMLDivElement>(null);
@@ -33,6 +42,16 @@ const LoginPage: React.FC = () => {
   
   // 本地错误状态
   const [localError, setLocalError] = useState('');
+  const [savedUsernames, setSavedUsernames] = useState<string[]>([]);
+
+  useEffect(() => {
+    listUsernames().then((names) => {
+      setSavedUsernames(names);
+      if (names.length === 1 && !formData.username) {
+        setFormData((prev) => ({ ...prev, username: names[0] }));
+      }
+    }).catch(() => {});
+  }, []);
 
 
   // 键盘检测和自动滚动
@@ -356,8 +375,15 @@ const LoginPage: React.FC = () => {
           <div className="text-center mb-8">
             <h1 className="text-3xl font-bold text-white mb-2">{t('web3Wallet')}</h1>
             <p className="text-gray-300">
-              {authMode === 'login' ? t('common.loginYourAccount') : t('common.createNewAccount')}
+              {authMode === 'register'
+                ? t('common.createNewAccount')
+                : unlockMode
+                  ? t('common.enterPasswordToUnlock')
+                  : t('common.loginYourAccount')}
             </p>
+            {unlockMode && (
+              <p className="text-gray-500 text-xs mt-2">{t('common.autoLockHint')}</p>
+            )}
           </div>
 
           {/* 登录/注册切换按钮 */}
@@ -409,6 +435,27 @@ const LoginPage: React.FC = () => {
                 placeholder={authMode === 'login' ? t('common.enterUsername') : t('common.enterNewUsername')}
                 style={{ fontSize: '16px' }} // 防止iOS缩放
               />
+              {authMode === 'login' && savedUsernames.length > 0 && (
+                <div className="mt-2">
+                  <p className="text-xs text-gray-400 mb-2">{t('common.accountsOnThisDevice')}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {savedUsernames.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => setFormData((prev) => ({ ...prev, username: name }))}
+                        className={`px-3 py-1 rounded-full text-xs ${
+                          formData.username === name
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
+                        }`}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
@@ -460,7 +507,7 @@ const LoginPage: React.FC = () => {
                   {t('common.processing')}
                 </div>
               ) : (
-                authMode === 'login' ? t('common.login') : t('common.register')
+                authMode === 'register' ? t('common.register') : (unlockMode ? t('common.unlockWallet') : t('common.login'))
               )}
             </button>
           </form>

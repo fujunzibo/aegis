@@ -7,7 +7,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { changePassword, deleteAccount } from '../../api/auth';
 import { exportUsersJson } from '../../services/exportService';
-import { logout } from '../../store/slices/userSlice';
+import { lockWallet, logout } from '../../store/slices/userSlice';
+import { isInExtension, lockExtensionWallet } from '../../api/extensionApiBridge';
 import { clearWallets } from '../../store/slices/walletSlice';
 import { saveCurrentWallet } from '../../utils/storage';
 
@@ -120,6 +121,18 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
           disabled={isExporting}
         >
           {isExporting ? (t('userOptions.exporting') || 'Exporting...') : (t('userOptions.exportUserData') || 'Export User Data')}
+        </Button>
+        <Button
+          onClick={() => {
+            dispatch(lockWallet());
+            if (isInExtension()) void lockExtensionWallet();
+            onClose();
+            navigate('/login');
+          }}
+          className="w-full justify-start"
+          variant="outline"
+        >
+          {t('userOptions.lockWallet')}
         </Button>
         {error && <div className="text-red-500 text-sm">{error}</div>}
         {success && <div className="text-green-500 text-sm">{success}</div>}

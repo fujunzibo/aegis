@@ -4,7 +4,7 @@ import { createSolanaWallet, importSolanaWalletFromPrivateKey } from './solanaWa
 import { createBTCWallet, importBTCWalletFromPrivateKey } from './btcWalletService';
 import { createSuiWallet, importSuiWalletFromPrivateKey } from './suiWalletService';
 import { NETWORKS } from '../utils/constants';
-import { createCustomWallet } from '../api/auth';
+import { createCustomWallet, getWallets } from '../api/auth';
 import { WalletInfo } from '../types/auth';
 
 export interface MultiChainWallet {
@@ -171,14 +171,7 @@ class MultiChainWalletService {
         privateKey: networkWallet.privateKey
       };
 
-      // 调用API保存钱包到users.json
-      try {
-        await createCustomWallet(params.username, walletInfo);
-        console.log(`导入的钱包 ${walletName} 已保存到用户 ${params.username} 的账户中`);
-      } catch (apiError) {
-        console.warn(`保存导入的钱包 ${walletName} 到服务器失败:`, apiError);
-        // 继续执行，不中断整个流程
-      }
+      await createCustomWallet(params.username, walletInfo);
       
       const wallet: MultiChainWallet = {
         id: walletId,
@@ -233,47 +226,61 @@ class MultiChainWalletService {
     }
   }
 
-  // 获取所有钱包 - 从users.json加载
+  private inferNetwork(wallet: WalletInfo): string {
+    const known = Object.keys(NETWORKS);
+    const name = String(wallet.name || '');
+    const parts = name.split('_');
+    if (parts.length >= 2) {
+      const suffix = parts.slice(1).join('_').toUpperCase();
+      if (known.includes(suffix) || suffix === 'BNB') return suffix === 'BNB' ? 'BSC' : suffix;
+    }
+    const address = String(wallet.address || '');
+    if (/^0x[0-9a-fA-F]{40}$/.test(address)) return 'ETHEREUM';
+    if (/^0x[0-9a-fA-F]{64}$/.test(address)) return 'SUI';
+    if (/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,}$/.test(address)) return 'BITCOIN';
+    return 'SOLANA';
+  }
+
+  private displayName(wallet: WalletInfo, networkId: string): string {
+    const name = String(wallet.name || '').trim() || 'Wallet';
+    const suffix = `_${networkId}`;
+    if (name.toUpperCase().endsWith(suffix.toUpperCase())) {
+      return name.slice(0, name.length - suffix.length) || name;
+    }
+    return name;
+  }
+
+  // 获取所有钱包（扩展走本地存储，网页走服务端）
   async getAllWallets(username: string): Promise<MultiChainWallet[]> {
     try {
-      const response = await fetch(`http://localhost:3003/api/wallets/${username}`);
-      if (!response.ok) {
-        console.error('获取钱包列表失败:', response.statusText);
-        return [];
-      }
-      
-      const wallets: WalletInfo[] = await response.json();
-      
-      // 将WalletInfo转换为MultiChainWallet格式
+      const wallets = await getWallets(username);
       const walletGroups: { [name: string]: MultiChainWallet } = {};
-      
-      wallets.forEach(wallet => {
-        // 解析钱包名称，格式为 "钱包名_网络名"
-        const nameParts = wallet.name.split('_');
-        if (nameParts.length >= 2) {
-          const walletName = nameParts[0];
-          const networkName = nameParts.slice(1).join('_');
-          
-          if (!walletGroups[walletName]) {
-            walletGroups[walletName] = {
-              id: `wallet_${walletName}_${Date.now()}`,
-              name: walletName,
-              networks: {},
-              createdAt: Date.now()
-            };
-          }
-          
-          walletGroups[walletName].networks[networkName] = {
-            address: wallet.address,
-            privateKey: wallet.privateKey,
-            publicKey: wallet.address // 使用地址作为公钥
+
+      wallets.forEach((wallet, index) => {
+        const networkName = this.inferNetwork(wallet);
+        const walletName = this.displayName(wallet, networkName);
+        const groupKey = walletName || `wallet_${index}`;
+
+        if (!walletGroups[groupKey]) {
+          walletGroups[groupKey] = {
+            id: `wallet_${groupKey}_${index}`,
+            name: groupKey,
+            networks: {},
+            createdAt: Date.now()
           };
         }
+
+        const networkKey = walletGroups[groupKey].networks[networkName] ? `${networkName}_${index}` : networkName;
+        walletGroups[groupKey].networks[networkKey] = {
+          address: wallet.address,
+          privateKey: wallet.privateKey,
+          publicKey: wallet.address
+        };
       });
-      
+
       return Object.values(walletGroups);
     } catch (error) {
-      console.error('从users.json加载钱包失败:', error);
+      console.error('加载钱包失败:', error);
       return [];
     }
   }

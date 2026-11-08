@@ -37,36 +37,71 @@ export const createSolanaWallet = (): { publicKey: string; privateKey: string } 
   };
 };
 
-// 从私钥导入Solana钱包（支持 hex 或 base58，如 Phantom 导出的格式）
-export const importSolanaWalletFromPrivateKey = (privateKey: string): { publicKey: string; privateKey: string } => {
-  const trimmed = (privateKey || '').trim().replace(/^0x/i, '');
-  if (!trimmed) throw new Error('无效的Solana私钥');
-
-  const toKeypair = (secretKey: Uint8Array) => {
-    const keypair = Keypair.fromSecretKey(secretKey);
-    const publicKey = keypair.publicKey.toString();
-    const pkHex = Buffer.from(keypair.secretKey).toString('hex');
-    return { publicKey, privateKey: pkHex };
+const bytesToKeypair = (bytes: Uint8Array): { publicKey: string; privateKey: string } => {
+  let keypair: Keypair;
+  if (bytes.length === 64) {
+    keypair = Keypair.fromSecretKey(bytes);
+  } else if (bytes.length === 32) {
+    keypair = Keypair.fromSeed(bytes);
+  } else {
+    throw new Error(`Solana私钥长度无效: ${bytes.length} 字节，需要 32 或 64 字节`);
+  }
+  return {
+    publicKey: keypair.publicKey.toString(),
+    privateKey: Buffer.from(keypair.secretKey).toString('hex'),
   };
+};
 
-  // 1) 尝试 hex（64 或 128 个十六进制字符）
+const parseHexBytes = (hex: string): Uint8Array => {
+  const buf = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < buf.length; i++) {
+    buf[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return buf;
+};
+
+const parseJsonByteArray = (raw: string): Uint8Array | null => {
+  const compact = raw.replace(/\s+/g, '');
+  if (!compact.startsWith('[') || !compact.endsWith(']')) return null;
+  try {
+    const parsed = JSON.parse(compact);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    if (!parsed.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) return null;
+    return Uint8Array.from(parsed);
+  } catch {
+    return null;
+  }
+};
+
+// 从私钥导入Solana钱包（hex / base58 / JSON 字节数组；32 字节种子或 64 字节 secretKey）
+export const importSolanaWalletFromPrivateKey = (privateKey: string): { publicKey: string; privateKey: string } => {
+  const raw = (privateKey || '').trim();
+  if (!raw) throw new Error('无效的Solana私钥');
+
+  const jsonBytes = parseJsonByteArray(raw);
+  if (jsonBytes) {
+    try {
+      return bytesToKeypair(jsonBytes);
+    } catch (e) {
+      console.error('Solana JSON 私钥解析失败:', e);
+    }
+  }
+
+  const trimmed = raw.replace(/^0x/i, '');
+
   if (/^[0-9a-fA-F]+$/.test(trimmed) && (trimmed.length === 64 || trimmed.length === 128)) {
     try {
-      const buf = new Uint8Array(trimmed.length / 2);
-      for (let i = 0; i < buf.length; i++) buf[i] = parseInt(trimmed.slice(i * 2, i * 2 + 2), 16);
-      return toKeypair(buf);
+      return bytesToKeypair(parseHexBytes(trimmed));
     } catch (e) {
       console.error('Solana hex 解析失败:', e);
     }
   }
 
-  // 2) 尝试 base58（Phantom 等导出的格式）
   try {
-    const secretKey = bs58.decode(privateKey.trim());
-    return toKeypair(secretKey);
+    return bytesToKeypair(bs58.decode(trimmed));
   } catch (e) {
     console.error('导入Solana钱包失败:', e);
-    throw new Error('无效的Solana私钥，请使用 hex（64/128 位）或 base58 格式');
+    throw new Error('无效的Solana私钥。请选择 Solana 网络，并粘贴 Phantom/Solflare 的 base58 私钥、64/128 位 hex，或 JSON 字节数组');
   }
 };
 

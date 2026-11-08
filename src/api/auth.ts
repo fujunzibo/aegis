@@ -215,6 +215,25 @@ export const login = async (username: string, password: string): Promise<boolean
   }
 };
 
+export const listUsernames = async (): Promise<string[]> => {
+  if (isInExtension()) {
+    try {
+      const r = await extensionApiSend<{ usernames?: string[] }>('API_LIST_USERNAMES');
+      return Array.isArray(r.usernames) ? r.usernames : [];
+    } catch {
+      return [];
+    }
+  }
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/usernames`);
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data.usernames) ? data.usernames : [];
+  } catch {
+    return [];
+  }
+};
+
 export const getWallets = async (username: string): Promise<WalletInfo[]> => {
   logDebug('Getting wallets', { username });
 

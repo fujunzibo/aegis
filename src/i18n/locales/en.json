@@ -3,7 +3,10 @@
   "common": {
     "register": "Register",
     "login": "Login",
-    "logout": "Logout",
+    "logout": "Lock",
+    "unlockWallet": "Unlock wallet",
+    "enterPasswordToUnlock": "Wallet is locked. Enter your password",
+    "autoLockHint": "The wallet locks after 5 minutes of inactivity",
     "expandWindow": "Enlarge window",
     "expandWindow": "Enlarge window",
     "username": "Username",
@@ -23,6 +26,7 @@
     "confirmPassword": "Confirm Password",
     "enterPasswordAgain": "Please enter password again",
     "enterUsername": "Please enter username",
+    "accountsOnThisDevice": "Accounts on this device. Tap to fill:",
     "enterNewUsername": "Please enter new username",
     "enterPassword": "Please enter password",
     "setPassword": "Please set password",
@@ -94,7 +98,8 @@
     "deleteAccountWarning": "This removes the account, wallets, and private keys from this device. Assets cannot be recovered without the secret recovery phrase.",
     "confirmDelete": "Remove account",
     "deleteAccountFailed": "Could not remove the account",
-    "wrongPassword": "Incorrect password"
+    "wrongPassword": "Incorrect password",
+    "lockWallet": "Lock wallet"
   },
   "errors": {
     "pleaseLoginFirst": "Please login first",

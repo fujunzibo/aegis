@@ -269,6 +269,14 @@
     } catch (_) {}
   }
 
+  window.addEventListener('message', (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || !data.__wallet51 || data.type !== 'LOCKED') return;
+    provider.selectedAddress = null;
+    emit('accountsChanged', []);
+  });
+
   claimAlias('wallet51');
   claimAlias('aegis');
   claimEthereum();
@@ -487,6 +495,10 @@
       this.#setAccounts(null);
     }
 
+    disconnectOnLock() {
+      this.#setAccounts(null);
+    }
+
     async #requestSignatures(kind, inputs, bytesOf) {
       if (!this.#accounts.length) throw new Error('钱包未连接');
       const address = this.#accounts[0].address;
@@ -560,6 +572,12 @@
   }
 
   const wallet = new Wallet51Solana();
+  window.addEventListener('message', (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || !data.__wallet51 || data.type !== 'LOCKED') return;
+    wallet.disconnectOnLock();
+  });
   registerWallet(wallet);
   document.addEventListener('DOMContentLoaded', () => registerWallet(wallet));
   window.addEventListener('load', () => registerWallet(wallet));

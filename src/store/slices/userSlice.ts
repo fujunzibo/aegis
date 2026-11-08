@@ -162,6 +162,14 @@ const userSlice = createSlice({
       state.error = null;
       saveSessionState(state);
     },
+    lockWallet: (state) => {
+      state.isAuthenticated = false;
+      state.wallets = [];
+      state.selectedWallet = null;
+      state.assets = [];
+      state.error = null;
+      saveSessionState(state);
+    },
     logout: () => {
       clearSessionState();
       return initialState;
@@ -178,7 +186,8 @@ export const {
   updateAssets,
   clearAssets,
   setError,
-  clearError, 
+  clearError,
+  lockWallet,
   logout
 } = userSlice.actions;
 

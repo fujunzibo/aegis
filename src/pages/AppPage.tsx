@@ -2,9 +2,8 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { logout, setError, setWallets } from '../store/slices/userSlice';
-import { setCurrentWallet } from '../store/slices/walletSlice';
-import { saveCurrentWallet, loadCurrentWallet } from '../utils/storage';
+import { lockWallet } from '../store/slices/userSlice';
+import { isInExtension, lockExtensionWallet } from '../api/extensionApiBridge';
 import { 
   updateMarketAssets, 
   updateMarketPairs, 
@@ -56,16 +55,12 @@ const AppPage: React.FC = () => {
     return () => { cancelled = true; };
   }, [dispatch]);
 
-  // 处理登出
+  // 锁定钱包（保持账号，下次需输入密码）
   const handleLogout = () => {
-    const username = user.username;
-    if (username) {
-      // 清除保存的钱包状态
-      saveCurrentWallet(username, null);
+    dispatch(lockWallet());
+    if (isInExtension()) {
+      void lockExtensionWallet();
     }
-    
-    // 重置所有用户状态
-    dispatch(logout());
     
     // 重置所有市场相关状态
     dispatch(updateMarketAssets([]));

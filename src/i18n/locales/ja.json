@@ -2,7 +2,10 @@
   "common": {
     "register": "登録",
     "login": "ログイン",
-    "logout": "ログアウト",
+    "logout": "ロック",
+    "unlockWallet": "ウォレットのロック解除",
+    "enterPasswordToUnlock": "ウォレットはロックされています。パスワードを入力してください",
+    "autoLockHint": "5分間操作がないと自動でロックされます",
     "expandWindow": "ウィンドウを拡大",
     "expandWindow": "ウィンドウを拡大",
     "username": "ユーザー名",
@@ -20,6 +23,7 @@
     "confirmPassword": "パスワード確認",
     "enterPasswordAgain": "パスワードを再度入力してください",
     "enterUsername": "ユーザー名を入力してください",
+    "accountsOnThisDevice": "この端末のアカウント。タップして入力：",
     "enterNewUsername": "新しいユーザー名を入力してください",
     "enterPassword": "パスワードを入力してください",
     "setPassword": "パスワードを設定してください",
@@ -89,7 +93,8 @@
     "deleteAccountWarning": "削除すると、このデバイス上のアカウント、ウォレット、秘密鍵が消去されます。シークレットリカバリーフレーズがないと資産は復元できません。",
     "confirmDelete": "削除を確認",
     "deleteAccountFailed": "アカウントを削除できませんでした",
-    "wrongPassword": "パスワードが正しくありません"
+    "wrongPassword": "パスワードが正しくありません",
+    "lockWallet": "ウォレットをロック"
   },
   "errors": {
     "pleaseLoginFirst": "まずログインしてください",

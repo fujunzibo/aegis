@@ -5,6 +5,7 @@
   "description": "Web3 wallet extension. Ethereum provider plus Solana Wallet Standard, so dApps such as Raydium can connect.",
   "permissions": [
     "storage",
+    "alarms",
     "scripting",
     "notifications",
     "tabs",

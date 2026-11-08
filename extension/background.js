@@ -17,6 +17,10 @@ const SOLANA_ACCOUNTS_KEY = 'wallet51_solana_accounts';
 const ETH_ACCOUNTS_KEY = 'wallet51_eth_accounts';
 const CONNECT_CHOICE_KEY = 'wallet51_connect_choice';
 const DOCKED_APPROVAL_KEY = 'wallet51_docked_approval';
+const UNLOCK_KEY = 'wallet51_unlock';
+const AUTO_LOCK_MINUTES_KEY = 'wallet51_auto_lock_minutes';
+const AUTO_LOCK_ALARM = 'wallet51_auto_lock';
+const DEFAULT_AUTO_LOCK_MINUTES = 5;
 const MAIN_POPUP = 'app/index.html';
 const WALLET_TAB_URLS = [
   `${chrome.runtime.getURL('app/')}*`,
@@ -32,6 +36,80 @@ function isExtensionSender(sender) {
   const url = sender?.url || '';
   return url.startsWith(chrome.runtime.getURL(''));
 }
+
+async function getAutoLockMinutes() {
+  const { [AUTO_LOCK_MINUTES_KEY]: stored } = await chrome.storage.local.get(AUTO_LOCK_MINUTES_KEY);
+  const minutes = Number(stored);
+  return Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULT_AUTO_LOCK_MINUTES;
+}
+
+async function getUnlockState() {
+  const { [UNLOCK_KEY]: stored } = await chrome.storage.session.get(UNLOCK_KEY);
+  return stored && typeof stored === 'object'
+    ? stored
+    : { unlocked: false, username: null, lastActivity: 0 };
+}
+
+async function scheduleAutoLock() {
+  const minutes = await getAutoLockMinutes();
+  await chrome.alarms.clear(AUTO_LOCK_ALARM);
+  await chrome.alarms.create(AUTO_LOCK_ALARM, { delayInMinutes: minutes });
+}
+
+async function notifyPagesLocked() {
+  const tabs = await chrome.tabs.query({});
+  await Promise.all(tabs.map(async (tab) => {
+    if (tab.id == null) return;
+    try {
+      await chrome.tabs.sendMessage(tab.id, { type: 'WALLET51_LOCKED' });
+    } catch (_) {}
+  }));
+}
+
+async function lockVault() {
+  const state = await getUnlockState();
+  await chrome.storage.session.set({
+    [UNLOCK_KEY]: { unlocked: false, username: state.username || null, lastActivity: 0 }
+  });
+  try {
+    await chrome.alarms.clear(AUTO_LOCK_ALARM);
+  } catch (_) {}
+  await notifyPagesLocked();
+}
+
+async function setUnlocked(username) {
+  await chrome.storage.session.set({
+    [UNLOCK_KEY]: { unlocked: true, username: username || null, lastActivity: Date.now() }
+  });
+  await scheduleAutoLock();
+}
+
+async function touchActivity() {
+  const state = await getUnlockState();
+  if (!state.unlocked) return false;
+  await chrome.storage.session.set({
+    [UNLOCK_KEY]: { ...state, lastActivity: Date.now() }
+  });
+  await scheduleAutoLock();
+  return true;
+}
+
+async function isVaultUnlocked() {
+  const state = await getUnlockState();
+  if (!state.unlocked) return false;
+  const minutes = await getAutoLockMinutes();
+  if (Date.now() - Number(state.lastActivity || 0) > minutes * 60 * 1000) {
+    await lockVault();
+    return false;
+  }
+  return true;
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === AUTO_LOCK_ALARM) {
+    lockVault();
+  }
+});
 
 function isLocalWalletPage(sender) {
   try {
@@ -448,7 +526,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const rec = origins[message.origin];
       const since = Number(message.since) || 0;
       const decidedNow = !!(rec && since > 0 && rec.updatedAt >= since);
-      const account = await getSolanaAccount();
+      const unlocked = await isVaultUnlocked();
+      const account = unlocked ? await getSolanaAccount() : null;
       const choice = await getConnectChoice();
       const choiceForThisRequest = choice && since > 0 && choice.updatedAt >= since ? choice : null;
       const solanaAddress = choiceForThisRequest
@@ -472,6 +551,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === 'WALLET51_SET_SOLANA_ACCOUNT') {
       if (!isExtensionSender(sender) && !isLocalWalletPage(sender)) {
         sendResponse({ ok: false, error: 'rejected' });
+        return;
+      }
+      if (!(await isVaultUnlocked())) {
+        sendResponse({ ok: false, error: '钱包已锁定' });
         return;
       }
       try {
@@ -510,6 +593,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: false, accounts: [] });
         return;
       }
+      if (!(await isVaultUnlocked())) {
+        sendResponse({ ok: true, accounts: [], selected: null, locked: true });
+        return;
+      }
       const { [SOLANA_ACCOUNTS_KEY]: stored } = await chrome.storage.local.get(SOLANA_ACCOUNTS_KEY);
       const current = await getSolanaAccount();
       const list = Array.isArray(stored) ? stored : [];
@@ -543,6 +630,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: false, error: 'rejected' });
         return;
       }
+      if (!(await isVaultUnlocked())) {
+        sendResponse({ ok: false, error: '钱包已锁定' });
+        return;
+      }
       try {
         await setEthAccountList(message.accounts, message.preferredAddress);
         sendResponse({ ok: true });
@@ -554,6 +645,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === 'WALLET51_LIST_ETH_ACCOUNTS') {
       if (!isExtensionSender(sender)) {
         sendResponse({ ok: false, accounts: [] });
+        return;
+      }
+      if (!(await isVaultUnlocked())) {
+        sendResponse({ ok: true, accounts: [], selected: null, locked: true });
         return;
       }
       const list = await getEthAccountList();
@@ -589,6 +684,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
     if (message?.type === 'WALLET51_ETH_SIGN_REQUEST') {
+      if (!(await isVaultUnlocked())) {
+        await openExtensionPopup();
+        sendResponse({ ok: false, error: '钱包已锁定，请先输入密码解锁' });
+        return;
+      }
       const origin = senderOrigin(sender);
       if (!origin || origin !== message.origin || origin.startsWith('chrome-extension://')) {
         sendResponse({ ok: false, error: '无效的签名来源' });
@@ -692,6 +792,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
     if (message?.type === 'WALLET51_SOLANA_SIGN_REQUEST') {
+      if (!(await isVaultUnlocked())) {
+        await openExtensionPopup();
+        sendResponse({ ok: false, error: '钱包已锁定，请先输入密码解锁' });
+        return;
+      }
       const origin = senderOrigin(sender);
       if (!origin || origin !== message.origin || origin.startsWith('chrome-extension://')) {
         sendResponse({ ok: false, error: '无效的签名来源' });
@@ -805,7 +910,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (req.status !== 'pending') await chrome.storage.session.remove(key);
       return;
     }
+    if (message?.type === 'WALLET51_GET_LOCK_STATE') {
+      const unlocked = await isVaultUnlocked();
+      const state = await getUnlockState();
+      sendResponse({
+        unlocked,
+        username: state.username || null,
+        autoLockMinutes: await getAutoLockMinutes()
+      });
+      return;
+    }
+    if (message?.type === 'WALLET51_ACTIVITY') {
+      if (!isExtensionSender(sender) && !isLocalWalletPage(sender)) {
+        sendResponse({ ok: false });
+        return;
+      }
+      const ok = await touchActivity();
+      sendResponse({ ok });
+      return;
+    }
+    if (message?.type === 'WALLET51_LOCK') {
+      if (!isExtensionSender(sender) && !isLocalWalletPage(sender)) {
+        sendResponse({ ok: false });
+        return;
+      }
+      await lockVault();
+      sendResponse({ ok: true });
+      return;
+    }
     if (message?.type === 'WALLET51_GET_ACCOUNTS') {
+      if (!(await isVaultUnlocked())) {
+        sendResponse({ accounts: [] });
+        return;
+      }
       const accounts = await getStoredAccounts();
       sendResponse({ accounts });
       return;
@@ -838,6 +975,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: true });
       return;
     }
+    if (message?.type === 'API_LIST_USERNAMES') {
+      const users = await getUsers();
+      sendResponse({ usernames: Object.keys(users || {}) });
+      return;
+    }
     if (message?.type === 'API_REGISTER') {
       const { username, password, mnemonic, wallets } = message.payload || {};
       const users = await getUsers();
@@ -858,11 +1000,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ error: 'Invalid credentials' });
         return;
       }
+      await setUnlocked(username);
       const preferredWallet = user.wallets?.length ? { name: user.wallets[0].name, address: user.wallets[0].address } : null;
       sendResponse({ success: true, preferredWallet });
       return;
     }
     if (message?.type === 'API_GET_WALLETS') {
+      if (!(await isVaultUnlocked())) {
+        sendResponse({ error: '钱包已锁定' });
+        return;
+      }
       const { username } = message.payload || {};
       const users = await getUsers();
       const user = users[username];

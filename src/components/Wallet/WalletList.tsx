@@ -47,6 +47,7 @@ const WalletList: React.FC = () => {
     try {
       const walletList = await getWallets(user.username);
       setWallets(walletList);
+      dispatch(setUserWallets(walletList));
       
       // 如果当前没有选中的钱包，选择第一个
       if (walletList.length > 0 && !selectedWallet) {
