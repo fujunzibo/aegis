@@ -2,6 +2,28 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { getWallets } from '../../api/auth';
 import { UserState, Asset, WalletInfo } from '../../types/auth';
 import { saveSessionState, loadSessionState, clearSessionState } from '../../api/session';
+import { loadCurrentWallet, saveCurrentWallet } from '../../utils/storage';
+import { sameWalletAddress } from '../../utils/walletAddress';
+
+const resolveSelectedWallet = (
+  wallets: WalletInfo[],
+  current: WalletInfo | null,
+  username: string | null
+): WalletInfo | null => {
+  if (!wallets.length) return null;
+  if (current) {
+    const match = wallets.find((wallet) => sameWalletAddress(wallet.address, current.address));
+    if (match) return match;
+  }
+  if (username) {
+    const saved = loadCurrentWallet(username);
+    if (saved) {
+      const match = wallets.find((wallet) => sameWalletAddress(wallet.address, saved.address));
+      if (match) return match;
+    }
+  }
+  return wallets[0];
+};
 
 const initialState: UserState = {
   username: null,
@@ -63,11 +85,18 @@ const userSlice = createSlice({
       });
       
       state.wallets = action.payload;
-      if (!state.selectedWallet && action.payload.length > 0) {
-        state.selectedWallet = action.payload[0];
-      } else if (state.selectedWallet) {
-        const match = action.payload.find(wallet => wallet.address === state.selectedWallet?.address);
-        state.selectedWallet = match || action.payload[0] || null;
+      const next = resolveSelectedWallet(action.payload, state.selectedWallet, state.username);
+      const sameAddress = sameWalletAddress(next?.address, state.selectedWallet?.address);
+      const sameKey = next?.privateKey === state.selectedWallet?.privateKey;
+      if (!sameAddress || !sameKey) {
+        state.selectedWallet = next;
+      }
+      if (state.username && state.selectedWallet) {
+        saveCurrentWallet(state.username, {
+          name: state.selectedWallet.name,
+          address: state.selectedWallet.address,
+          privateKey: ''
+        });
       }
       saveSessionState(state);
     },
@@ -82,7 +111,7 @@ const userSlice = createSlice({
     },
     setSelectedWallet: (state, action: PayloadAction<WalletInfo>) => {
       // 从钱包列表中找到完整的钱包信息（包括私钥）
-      const fullWallet = state.wallets.find(w => w.address === action.payload.address);
+      const fullWallet = state.wallets.find(w => sameWalletAddress(w.address, action.payload.address));
       const walletToSelect = fullWallet || action.payload;
       
       console.log('🔍 设置选中钱包:', {
@@ -93,6 +122,13 @@ const userSlice = createSlice({
       });
       
       state.selectedWallet = walletToSelect;
+      if (state.username) {
+        saveCurrentWallet(state.username, {
+          name: walletToSelect.name,
+          address: walletToSelect.address,
+          privateKey: ''
+        });
+      }
       saveSessionState(state);
     },
     updateAsset: (state, action: PayloadAction<Asset>) => {

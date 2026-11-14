@@ -350,6 +350,37 @@ app.put('/api/data/users.json', (req, res) => {
   }
 });
 
+const SOLANA_RPC_UPSTREAMS = [
+  'https://solana.publicnode.com',
+  'https://rpc.ankr.com/solana',
+  'https://solana.drpc.org'
+];
+
+app.post('/api/rpc/solana', async (req, res) => {
+  let lastError = 'Solana RPC unavailable';
+  for (const upstream of SOLANA_RPC_UPSTREAMS) {
+    try {
+      const response = await fetch(upstream, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(req.body ?? {})
+      });
+      const data = await response.json();
+      if (response.ok && !data?.error) {
+        return res.json(data);
+      }
+      lastError = data?.error?.message || `HTTP ${response.status}`;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+  }
+  return res.status(502).json({
+    jsonrpc: '2.0',
+    error: { code: -32000, message: lastError },
+    id: req.body?.id ?? null
+  });
+});
+
 // 更新连接状态
 app.post('/api/connections/:appId/update', (req, res) => {
   try {
@@ -525,6 +556,34 @@ app.post('/api/login', (req, res) => {
     console.log('Login successful:', username);
     res.json({ 
       message: 'Login successful',
+      username,
+      preferredWallet
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.post('/api/unlock', (req, res) => {
+  try {
+    const { password } = req.body || {};
+    if (!password) {
+      return res.status(400).json({ error: 'Password is required' });
+    }
+    const users = readUsers();
+    const username = Object.keys(users || {}).find((name) => users[name]?.password === password);
+    if (!username) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+    const user = users[username];
+    const preferredWallet = user.wallets?.length ? {
+      name: user.wallets[0].name,
+      address: user.wallets[0].address
+    } : null;
+    res.json({
+      message: 'Login successful',
+      username,
       preferredWallet
     });
   } catch (error) {

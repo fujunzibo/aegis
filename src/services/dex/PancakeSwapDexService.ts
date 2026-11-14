@@ -1,10 +1,37 @@
 // PancakeSwap DEX服务 - 支持V2和V3
+import { formatUnits, parseUnits } from 'ethers';
 import { IDexService, SwapParams, QuoteParams, SwapQuote, DexPool } from './IDexService';
 import { Token } from '../../types/token';
 import { createWeb3Instance } from '../../utils/web3';
 import { DEX_CONFIGS } from '../../utils/constants';
 import { GasOptimizer } from '../../utils/gasOptimizer';
 import { EnhancedLiquidityPoolFinder } from '../../utils/enhancedLiquidityPoolFinder';
+
+const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
+function isNativeToken(address?: string | null): boolean {
+  if (!address) return true;
+  const value = address.trim().toLowerCase();
+  return value === 'native' || value === ZERO_ADDRESS.toLowerCase();
+}
+
+function toPancakeTokenAddress(address?: string | null): string {
+  return isNativeToken(address) ? WBNB : String(address);
+}
+
+function pancakeSwapPaths(tokenIn: string, tokenOut: string): string[][] {
+  const input = toPancakeTokenAddress(tokenIn);
+  const output = toPancakeTokenAddress(tokenOut);
+  if (input.toLowerCase() === output.toLowerCase()) {
+    throw new Error('相同代币无法兑换');
+  }
+  const paths = [[input, output]];
+  if (input.toLowerCase() !== WBNB.toLowerCase() && output.toLowerCase() !== WBNB.toLowerCase()) {
+    paths.push([input, WBNB, output]);
+  }
+  return paths;
+}
 
 // PancakeSwap V2 Router ABI
 const PANCAKESWAP_V2_ROUTER_ABI = [
@@ -192,36 +219,33 @@ export class PancakeSwapDexService implements IDexService {
     tokenOut: string,
     amountIn: string,
     network: string = 'BSC'
-  ): Promise<{ amountOut: string; priceImpact: number }> {
+  ): Promise<{ amountOut: string; priceImpact: number; path: string[] }> {
     try {
       console.log('🥞 PancakeSwap估算交易输出...');
       
       const web3 = createWeb3Instance(network);
-      const config = DEX_CONFIGS[network as keyof typeof DEX_CONFIGS];
+      const config = DEX_CONFIGS[network.toUpperCase() as keyof typeof DEX_CONFIGS];
       
       if (!config) {
         throw new Error(`网络 ${network} 不支持PancakeSwap`);
       }
 
-      // 构建交易路径
-      const path = [tokenIn, tokenOut];
-      
-      // 使用V2路由器进行估算
       const router = new web3.eth.Contract(PANCAKESWAP_V2_ROUTER_ABI, config.router);
-      
-      const amounts = await router.methods.getAmountsOut(amountIn, path).call();
-      const amountOut = Array.isArray(amounts) ? amounts[amounts.length - 1] : '0';
-      
-      // 计算价格影响 (简化计算)
-      const priceImpact = 0; // 实际应该根据流动性计算
-      
-      console.log(`✅ 估算完成: ${web3.utils.fromWei(amountIn, 'ether')} -> ${web3.utils.fromWei(amountOut, 'ether')}`);
-      
-      return {
-        amountOut,
-        priceImpact
-      };
-      
+      const paths = pancakeSwapPaths(tokenIn, tokenOut);
+      let lastError: unknown;
+
+      for (const path of paths) {
+        try {
+          const amounts = await router.methods.getAmountsOut(amountIn, path).call();
+          const amountOut = Array.isArray(amounts) ? String(amounts[amounts.length - 1]) : '0';
+          console.log(`✅ PancakeSwap V2 路径 ${path.join(' -> ')} 输出 ${amountOut}`);
+          return { amountOut, priceImpact: 0, path };
+        } catch (error) {
+          lastError = error;
+        }
+      }
+
+      throw lastError instanceof Error ? lastError : new Error('未找到可用的 PancakeSwap V2 路径');
     } catch (error) {
       console.error('❌ PancakeSwap估算失败:', error);
       throw new Error(`估算失败: ${error instanceof Error ? error.message : '未知错误'}`);
@@ -246,27 +270,34 @@ export class PancakeSwapDexService implements IDexService {
         throw new Error(`网络 ${network} 不支持PancakeSwap`);
       }
 
-      // 使用估算方法获取报价
+      const amountInWei = parseUnits(
+        params.amount || '0',
+        params.tokenIn.decimals || 18
+      ).toString();
       const estimate = await this.estimateSwapOutput(
         params.tokenIn.address,
         params.tokenOut.address,
-        params.amount,
+        amountInWei,
         network
       );
+      const estimatedAmount = formatUnits(estimate.amountOut, params.tokenOut.decimals || 18);
+      const inAmount = parseFloat(params.amount || '0');
+      const outAmount = parseFloat(estimatedAmount);
+      const exchangeRate = inAmount > 0 ? (outAmount / inAmount).toString() : '0';
       
-      console.log(`✅ PancakeSwap报价: ${estimate.amountOut}`);
+      console.log(`✅ PancakeSwap报价: ${estimatedAmount}`);
       
       return {
         amountOut: estimate.amountOut,
-        estimatedAmount: estimate.amountOut,
+        estimatedAmount,
         priceImpact: 0,
         gasEstimate: '200000',
         gasFee: '0.001',
         gasFeeToken: 'BNB',
         poolFee: '0.0025',
         serviceFee: '0.0005',
-        exchangeRate: '1.0',
-        route: [params.tokenIn.address, params.tokenOut.address],
+        exchangeRate,
+        route: estimate.path,
         fee: config.defaultFee,
         dexInfo: {
           name: 'PancakeSwap',
@@ -309,13 +340,12 @@ export class PancakeSwapDexService implements IDexService {
         throw new Error(`网络 ${network} 不支持PancakeSwap`);
       }
 
-      // 获取账户
-      const accounts = await web3.eth.getAccounts();
-      if (!accounts || accounts.length === 0) {
-        throw new Error('请连接钱包');
+      if (!params.privateKey) {
+        throw new Error('请先解锁钱包');
       }
-      
-      const account = accounts[0];
+      const signer = web3.eth.accounts.privateKeyToAccount(params.privateKey);
+      web3.eth.accounts.wallet.add(signer);
+      const account = signer.address;
       console.log('交易账户:', account);
 
       // Gas优化
@@ -323,34 +353,15 @@ export class PancakeSwapDexService implements IDexService {
       const gasOptimization = await GasOptimizer.optimizeGas(network);
       console.log('Gas优化结果:', gasOptimization);
 
-      // 定义代币地址
-      const tokenInAddress = tokenIn.address === 'native' ? '0x0000000000000000000000000000000000000000' : tokenIn.address;
-      const tokenOutAddress = tokenOut.address === 'native' ? '0x0000000000000000000000000000000000000000' : tokenOut.address;
+      const tokenInAddress = toPancakeTokenAddress(tokenIn.address);
+      const tokenOutAddress = toPancakeTokenAddress(tokenOut.address);
       
       console.log('代币地址:', {
         tokenIn: tokenInAddress,
         tokenOut: tokenOutAddress
       });
 
-      // 查找流动性池 (V3)
-      console.log('🔍 查找PancakeSwap V3流动性池...');
-      const poolSearchResult = await EnhancedLiquidityPoolFinder.findLiquidityPools(
-        tokenInAddress,
-        tokenOutAddress,
-        network
-      );
-      
-      if (!poolSearchResult.success || poolSearchResult.pools.length === 0) {
-        console.log('⚠️ 未找到V3池子，使用V2模式...');
-        return await this.executeV2Trade(params, web3, config, account, gasOptimization);
-      }
-      
-      console.log('✅ 找到V3池子:', poolSearchResult.pools.length, '个');
-      const bestPool = poolSearchResult.pools[0];
-      console.log(`推荐池子: ${bestPool.address} (费率: ${bestPool.fee / 10000}%)`);
-
-      // 使用V3路由器
-      return await this.executeV3Trade(params, web3, config, account, gasOptimization, bestPool);
+      return await this.executeV2Trade(params, web3, config, account, gasOptimization);
 
     } catch (error) {
       console.error('❌ PancakeSwap交易失败:', error);
@@ -381,51 +392,37 @@ export class PancakeSwapDexService implements IDexService {
     
     const router = new web3.eth.Contract(PANCAKESWAP_V2_ROUTER_ABI, config.router);
     const deadline = Math.floor(Date.now() / 1000) + 1800; // 30分钟
-    
-    // 构建交易路径
-    const path = [
-      tokenIn.address === 'native' ? '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' : tokenIn.address, // WBNB
-      tokenOut.address === 'native' ? '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' : tokenOut.address
-    ];
+    const amountWei = parseUnits(amount || '0', tokenIn.decimals || 18).toString();
+    const estimate = await this.estimateSwapOutput(tokenIn.address, tokenOut.address, amountWei, 'BSC');
+    const path = estimate.path;
+    const slippageBps = Math.round((slippageTolerance || 0.5) * 100);
+    const amountOutMin = (BigInt(estimate.amountOut) * BigInt(10000 - slippageBps) / 10000n).toString();
     
     console.log('交易路径:', path);
     
     let transaction;
     
-    if (tokenIn.address === 'native') {
-      // ETH -> Token
-      const amountOutMin = web3.utils.toBN(amount).mul(web3.utils.toBN(100 - (slippageTolerance || 0.5))).div(web3.utils.toBN(100));
-      
+    if (isNativeToken(tokenIn.address)) {
       transaction = router.methods.swapExactETHForTokens(
-        amountOutMin.toString(),
+        amountOutMin,
         path,
         recipient || account,
         deadline
       );
-    } else if (tokenOut.address === 'native') {
-      // Token -> ETH
-      const amountOutMin = web3.utils.toBN(amount).mul(web3.utils.toBN(100 - (slippageTolerance || 0.5))).div(web3.utils.toBN(100));
-      
-      // 检查授权
-      await this.checkAndApproveToken(tokenIn.address, config.router, amount, web3, account);
-      
+    } else if (isNativeToken(tokenOut.address)) {
+      await this.checkAndApproveToken(tokenIn.address, config.router, amountWei, web3, account);
       transaction = router.methods.swapExactTokensForETH(
-        amount,
-        amountOutMin.toString(),
+        amountWei,
+        amountOutMin,
         path,
         recipient || account,
         deadline
       );
     } else {
-      // Token -> Token
-      const amountOutMin = web3.utils.toBN(amount).mul(web3.utils.toBN(100 - (slippageTolerance || 0.5))).div(web3.utils.toBN(100));
-      
-      // 检查授权
-      await this.checkAndApproveToken(tokenIn.address, config.router, amount, web3, account);
-      
+      await this.checkAndApproveToken(tokenIn.address, config.router, amountWei, web3, account);
       transaction = router.methods.swapExactTokensForTokens(
-        amount,
-        amountOutMin.toString(),
+        amountWei,
+        amountOutMin,
         path,
         recipient || account,
         deadline
@@ -445,7 +442,7 @@ export class PancakeSwapDexService implements IDexService {
       from: account,
       gas: gasEstimate,
       gasPrice: gasPrice,
-      value: tokenIn.address === 'native' ? amount : 0
+      value: isNativeToken(tokenIn.address) ? amountWei : 0
     });
     
     console.log('✅ PancakeSwap V2交易已发送:', tx.transactionHash);
@@ -478,13 +475,14 @@ export class PancakeSwapDexService implements IDexService {
       await this.checkAndApproveToken(tokenIn.address, config.router, amount, web3, account);
     }
     
+    const amountWei = parseUnits(amount || '0', tokenIn.decimals || 18).toString();
     const swapParams = {
-      tokenIn: tokenIn.address === 'native' ? '0x0000000000000000000000000000000000000000' : tokenIn.address,
-      tokenOut: tokenOut.address === 'native' ? '0x0000000000000000000000000000000000000000' : tokenOut.address,
+      tokenIn: toPancakeTokenAddress(tokenIn.address),
+      tokenOut: toPancakeTokenAddress(tokenOut.address),
       fee: pool.fee,
       recipient: recipient || account,
       deadline: deadline,
-      amountIn: amount,
+      amountIn: amountWei,
       amountOutMinimum: amountOutMin.toString(),
       sqrtPriceLimitX96: 0
     };
@@ -506,7 +504,7 @@ export class PancakeSwapDexService implements IDexService {
       from: account,
       gas: gasEstimate,
       gasPrice: gasPrice,
-      value: tokenIn.address === 'native' ? amount : 0
+      value: isNativeToken(tokenIn.address) ? amountWei : 0
     });
     
     console.log('✅ PancakeSwap V3交易已发送:', tx.transactionHash);

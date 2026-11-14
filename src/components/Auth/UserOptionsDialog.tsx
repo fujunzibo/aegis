@@ -11,6 +11,8 @@ import { lockWallet, logout } from '../../store/slices/userSlice';
 import { isInExtension, lockExtensionWallet } from '../../api/extensionApiBridge';
 import { clearWallets } from '../../store/slices/walletSlice';
 import { saveCurrentWallet } from '../../utils/storage';
+import { sameWalletAddress, inferWalletNetwork } from '../../utils/walletAddress';
+import { formatSolanaPrivateKeyForDisplay } from '../../services/solanaWalletService';
 
 type Props = {
   isOpen: boolean;
@@ -29,8 +31,17 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  //const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
   const username = useSelector((state: RootState) => state.user.username);
+  const selectedFromStore = useSelector((state: RootState) => state.user.selectedWallet);
+  const wallets = useSelector((state: RootState) => state.user.wallets);
+  const selectedWallet =
+    wallets.find((wallet) => sameWalletAddress(wallet.address, selectedFromStore?.address)) ||
+    selectedFromStore;
+  const displayPrivateKey = selectedWallet?.privateKey
+    ? (inferWalletNetwork(selectedWallet.address) === 'SOLANA'
+      ? formatSolanaPrivateKeyForDisplay(selectedWallet.privateKey)
+      : selectedWallet.privateKey)
+    : '';
 
   useEffect(() => {
     if (isOpen) return;
@@ -39,13 +50,6 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
     setError('');
     setSuccess('');
   }, [isOpen]);
-
-  const selectedWalletAddress = useSelector((state: RootState) => state.user.selectedWallet?.address);
-  const wallets = useSelector((state: RootState) => state.user.wallets);
-
-  // 找到 selectedWalletAddress 对应的钱包对象
-  const selectedWallet = wallets.find(wallet => wallet.address === selectedWalletAddress);
-
 
   const handlePasswordChange = async () => {
     if (!username) return;
@@ -312,8 +316,14 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
           </>
         ) : (
           <>
+            <div className="text-sm text-gray-700">
+              <div className="font-medium">{selectedWallet?.name || '-'}</div>
+              <div className="mt-1 break-all font-mono text-xs text-gray-500">
+                {selectedWallet?.address}
+              </div>
+            </div>
             <div className="bg-gray-50 p-4 rounded-md break-all font-mono text-sm">
-              {selectedWallet?.privateKey}
+              {displayPrivateKey || t('userOptions.privateKeyMissing') || '当前钱包没有可用的私钥'}
             </div>
             <div className="text-sm text-red-500">
               {t('userOptions.privateKeyWarning') || 'Warning: Do not share your private key with anyone. The private key represents full control over the wallet.'}

@@ -6,6 +6,7 @@ import { RootState } from '../../store';
 import { Asset } from '../../types/auth';
 import { updateAsset } from '../../store/slices/userSlice';
 import sendAssetService from '../../services/sendAssetService';
+import { nativeGasSymbol } from '../../utils/constants';
 
 interface SendAssetDialogProps {
   open: boolean;
@@ -154,7 +155,7 @@ const SendAssetDialog: React.FC<SendAssetDialogProps> = ({
       <DialogContent className="w-full sm:w-[520px] max-w-full sm:max-w-lg">
         <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4 sm:pb-6">
           <div className="text-lg font-semibold mb-4">
-            {t('wallet.sendAsset')} - {selectedWallet?.name || '钱包'}
+            {t('wallet.sendAsset')}{selectedAsset ? ` · ${selectedAsset.symbol} (${selectedAsset.network})` : ''}
           </div>
           
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -248,9 +249,7 @@ const SendAssetDialog: React.FC<SendAssetDialogProps> = ({
                   {t('wallet.gasFee')}
                 </label>
                 <div className="px-3 py-2 bg-gray-50 border border-gray-300 rounded-md text-sm text-gray-600">
-                  {gasFee} {selectedAsset.network === 'BITCOIN' ? 'BTC' : 
-                           selectedAsset.network === 'SOLANA' ? 'SOL' :
-                           selectedAsset.network === 'SUI' ? 'SUI' : 'ETH'}
+                  {gasFee} {nativeGasSymbol(selectedAsset.network)}
                 </div>
               </div>
             )}

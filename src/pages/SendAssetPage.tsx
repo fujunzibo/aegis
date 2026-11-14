@@ -6,6 +6,7 @@ import { RootState } from '../store';
 import { Asset } from '../types/auth';
 import { updateAsset } from '../store/slices/userSlice';
 import sendAssetService from '../services/sendAssetService';
+import { nativeGasSymbol } from '../utils/constants';
 
 const SendAssetPage: React.FC = () => {
   const { t } = useTranslation();
@@ -288,7 +289,7 @@ const SendAssetPage: React.FC = () => {
                 <div className="bg-gray-50 p-4 rounded-lg">
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-sm text-gray-600">{t('sendAsset.gasFee') || t('wallet.gasFee')}</span>
-                    <span className="text-sm font-semibold text-gray-900">{gasFee} {selectedAsset.network === 'ETHEREUM' ? 'ETH' : selectedAsset.symbol}</span>
+                    <span className="text-sm font-semibold text-gray-900">{gasFee} {nativeGasSymbol(selectedAsset.network)}</span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-gray-600">{t('sendAsset.total') || t('exchange.total')}</span>

@@ -7,6 +7,11 @@
       sendResponse({ ok: true });
       return;
     }
+    if (message?.type === 'WALLET51_CHAIN_CHANGED') {
+      window.postMessage({ __wallet51: true, type: 'CHAIN_CHANGED', chainId: message.chainId }, '*');
+      sendResponse({ ok: true });
+      return;
+    }
     if (message?.type === 'WALLET51_PAGE_SYNC_SOLANA') {
       window.postMessage({ type: 'WALLET51_REQUEST_SOLANA_ACCOUNTS' }, '*');
       sendResponse({ ok: true });
@@ -32,6 +37,7 @@
         sendResponse({
           ok: !!data.ok,
           signature: data.signature || null,
+          txHash: data.txHash || null,
           error: data.error || null
         });
       }
@@ -39,8 +45,12 @@
       window.postMessage({
         type: 'WALLET51_ETH_SIGN',
         id,
+        kind: message.kind || 'personal_sign',
         messageHex: message.messageHex,
-        address: message.address
+        address: message.address,
+        typedData: message.typedData || null,
+        tx: message.tx || null,
+        chainId: message.chainId || ''
       }, '*');
       return true;
     }

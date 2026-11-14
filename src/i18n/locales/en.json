@@ -11,6 +11,10 @@
     "expandWindow": "Enlarge window",
     "username": "Username",
     "password": "Password",
+    "passphrase": "Password",
+    "enterPassphrase": "Enter password",
+    "setPassphrase": "Set a password",
+    "invalidPassphrase": "Incorrect password",
     "walletName": "Wallet Name",
     "confirm": "Confirm",
     "cancel": "Cancel",
@@ -271,5 +275,29 @@
     "standard": "Standard",
     "viewOnExplorer": "View on Explorer",
     "retry": "Retry"
+  },
+  "walletConnect": {
+    "title": "WalletConnect",
+    "connectDapp": "Connect dApp",
+    "subtitle": "Paste the connection code from the dApp (starts with wc:).",
+    "pair": "Connect",
+    "sessions": "Connected apps",
+    "noSessions": "No sessions",
+    "disconnect": "Disconnect",
+    "sessionRequest": "Connection request",
+    "sessionHint": "Allow this app to request signatures and transactions from your Ethereum account.",
+    "missingProjectId": "Create a project at cloud.reown.com and set VITE_WALLETCONNECT_PROJECT_ID in .env.",
+    "needEthWallet": "Select or import an Ethereum wallet first.",
+    "initFailed": "WalletConnect failed to initialize",
+    "failed": "Request failed"
+  },
+  "dappConnect": {
+    "title": "Connection request",
+    "subtitle": "{{host}} wants to connect to aegis",
+    "pickAccount": "Choose an account",
+    "connect": "Connect",
+    "reject": "Reject",
+    "needAccount": "Select a usable address first. EVM sites need a 0x account.",
+    "failed": "Connection failed"
   }
 }

@@ -10,6 +10,8 @@ import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets, resetW
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
 import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
 import { clearAssets, setSelectedWallet } from '../../store/slices/userSlice';
+import { loadCurrentWallet } from '../../utils/storage';
+import { sameWalletAddress } from '../../utils/walletAddress';
 
 interface CryptoAsset {
   symbol: string;
@@ -58,7 +60,7 @@ const buildAssetsFromData = (
       if (!userAsset.symbol || !userAsset.network) return false;
       // 关键：按钱包地址过滤，防止跨钱包资产污染
       if (walletAddress && userAsset.walletAddress) {
-        if (userAsset.walletAddress.toLowerCase() !== walletAddress.toLowerCase()) return false;
+        if (!sameWalletAddress(userAsset.walletAddress, walletAddress)) return false;
       }
       return networkId === allNetworksId || userAsset.network === networkId;
     })
@@ -106,7 +108,7 @@ const buildAssetsFromData = (
 const WalletOverview: React.FC = () => {
   const { t } = useTranslation();
   const [assets, setAssets] = useState<CryptoAsset[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [selectedNetwork, setSelectedNetwork] = useState<string>(ALL_NETWORKS_ID);
   const [activeTab, setActiveTab] = useState<'assets' | 'nfts'>('assets');
   const [rpcUnavailable, setRpcUnavailable] = useState(false);
@@ -117,15 +119,18 @@ const WalletOverview: React.FC = () => {
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
 
   useEffect(() => {
-    if (!selectedWallet && wallets.length > 0) {
-      dispatch(setSelectedWallet(wallets[0]));
-    }
+    if (selectedWallet || wallets.length === 0) return;
+    const saved = loadCurrentWallet(store.getState().user.username || '');
+    const preferred =
+      (saved && wallets.find((wallet) => sameWalletAddress(wallet.address, saved.address))) ||
+      wallets[0];
+    dispatch(setSelectedWallet(preferred));
   }, [selectedWallet, wallets, dispatch]);
 
   // 请求竞态保护：每次 userAssets 变化递增，只有最新请求的结果才被采纳
   const requestIdRef = useRef(0);
   // isLoading 的 ref 版本（用于 setTimeout 闭包中）
-  const isLoadingRef = useRef(true);
+  const isLoadingRef = useRef(false);
   // 市场数据缓存
   const marketDataCacheRef = useRef<{ data: any[]; timestamp: number } | null>(null);
   const MARKET_DATA_CACHE_TTL = 30000; // 30秒缓存
@@ -191,12 +196,22 @@ const WalletOverview: React.FC = () => {
   // }, [updatePriceCache, getPriceFromCache]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || window.parent === window) return;
+    if (typeof window === 'undefined') return;
     const net = selectedNetwork === ALL_NETWORKS_ID
       ? null
       : SUPPORTED_NETWORKS.find((n) => n.id === selectedNetwork);
-    const chainId = net && net.chainId ? '0x' + net.chainId.toString(16) : '0x1';
-    window.parent.postMessage({ type: 'WALLET51_SET_CHAIN_ID', chainId }, '*');
+    if (!net?.chainId || ['SOLANA', 'SUI', 'BITCOIN'].includes(net.id)) return;
+    const chainId = '0x' + Number(net.chainId).toString(16);
+    const payload = { type: 'WALLET51_SET_CHAIN_ID', chainId };
+    const chromeRuntime = window.chrome?.runtime as { id?: string; sendMessage?: (msg: unknown, cb?: () => void) => void; lastError?: unknown } | undefined;
+    if (chromeRuntime?.id && chromeRuntime.sendMessage) {
+      chromeRuntime.sendMessage(payload, () => {
+        void chromeRuntime.lastError;
+      });
+    }
+    if (window.parent !== window) {
+      window.parent.postMessage(payload, '*');
+    }
   }, [selectedNetwork]);
 
   // 处理网络切换（由 useEffect 负责实际的余额加载）
@@ -272,7 +287,6 @@ const WalletOverview: React.FC = () => {
     }
 
     console.log('初始化钱包余额，地址:', selectedWallet.address, '网络:', selectedNetwork);
-    requestIdRef.current++; // 使之前的所有请求失效
     setIsLoading(true);
     isLoadingRef.current = true;
     setRpcUnavailable(false);
@@ -283,7 +297,8 @@ const WalletOverview: React.FC = () => {
 
     const applyBalanceResult = (result: BalanceFetchResult) => {
       if (!isMounted) return;
-      setRpcUnavailable(result.rpcUnavailable);
+      const failed = result.rpcUnavailable || (result.failedNetworks?.length ?? 0) > 0;
+      setRpcUnavailable(failed);
       if (isLoadingRef.current) {
         isLoadingRef.current = false;
         setIsLoading(false);
@@ -308,13 +323,12 @@ const WalletOverview: React.FC = () => {
       onResult: applyBalanceResult
     });
     
-    // 5秒保底：无论如何关闭 loading
     const timeoutId = setTimeout(() => {
       if (isMounted && isLoadingRef.current) {
         isLoadingRef.current = false;
         setIsLoading(false);
       }
-    }, 5000);
+    }, 25000);
 
     return () => {
       isMounted = false;
@@ -323,7 +337,7 @@ const WalletOverview: React.FC = () => {
         clearInterval(intervalId);
       }
     };
-  }, [selectedWallet, selectedNetwork]);
+  }, [selectedWallet?.address, selectedNetwork]);
 
   // WebSocket订阅价格更新
   // useEffect(() => {
@@ -342,15 +356,6 @@ const WalletOverview: React.FC = () => {
   const selectedNetworkInfo = selectedNetwork === ALL_NETWORKS_ID 
     ? null 
     : SUPPORTED_NETWORKS.find(n => n.id === selectedNetwork);
-
-  if (isLoading && assets.length === 0 && selectedWallet) {
-    return (
-      <div className="text-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
-        <div className="mt-4">{t('common.loading')}</div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-8">

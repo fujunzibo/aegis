@@ -2,9 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { register, login, getWallets, listUsernames } from '../api/auth';
+import { register, login, getWallets, listUsernames, unlockWithPassphrase } from '../api/auth';
 import { isInExtension } from '../api/extensionApiBridge';
-import { setUser, setError, setWallets } from '../store/slices/userSlice';
+import { setUser, setError, setWallets, setSelectedWallet } from '../store/slices/userSlice';
 import { RootState } from '../store';
 import { setCurrentWallet } from '../store/slices/walletSlice';
 import { loadCurrentWallet } from '../utils/storage';
@@ -24,13 +24,30 @@ const LoginPage: React.FC = () => {
     password: '',
     confirmPassword: '',
   });
-  const unlockMode = authMode === 'login' && !!formData.username;
+  const [savedUsernames, setSavedUsernames] = useState<string[]>([]);
+  const unlockMode = authMode === 'login' && savedUsernames.length > 0;
+
+  const finishLogin = async (username: string) => {
+    dispatch(setUser({ username }));
+    const wallets = await getWallets(username);
+    dispatch(setWallets(wallets));
+    const savedWallet = loadCurrentWallet(username);
+    if (savedWallet) {
+      const walletExists = wallets.find((w) => w.address === savedWallet.address);
+      if (walletExists) {
+        dispatch(setSelectedWallet(walletExists));
+        dispatch(setCurrentWallet(walletExists));
+      }
+    }
+    navigate('/app');
+  };
 
   useEffect(() => {
+    if (authMode === 'register') return;
     if (rememberedUsername && !formData.username) {
       setFormData((prev) => ({ ...prev, username: rememberedUsername }));
     }
-  }, [rememberedUsername, formData.username]);
+  }, [rememberedUsername, formData.username, authMode]);
   
   // 用于键盘检测和滚动
   const containerRef = useRef<HTMLDivElement>(null);
@@ -39,10 +56,10 @@ const LoginPage: React.FC = () => {
   // 助记词显示状态
   const [showMnemonic, setShowMnemonic] = useState(false);
   const [generatedMnemonic, setGeneratedMnemonic] = useState('');
+  const [pendingUsername, setPendingUsername] = useState('');
   
   // 本地错误状态
   const [localError, setLocalError] = useState('');
-  const [savedUsernames, setSavedUsernames] = useState<string[]>([]);
 
   useEffect(() => {
     listUsernames().then((names) => {
@@ -156,6 +173,10 @@ const LoginPage: React.FC = () => {
     
     // 注册模式下的密码确认验证
     if (authMode === 'register') {
+      if (!formData.username.trim()) {
+        setLocalError(t('common.enterUsername'));
+        return;
+      }
       if (formData.password !== formData.confirmPassword) {
         setLocalError('两次输入的密码不一致，请重新输入');
         return;
@@ -189,62 +210,27 @@ const LoginPage: React.FC = () => {
       }
 
       if (authMode === 'register') {
-        console.log('Registering new user...', { username: formData.username });
-        try {
-          const registerResult = await register(formData.username, formData.password);
-          console.log('Registration successful, now logging in...');
-          
-          // 显示助记词界面
-          console.log('Register result:', registerResult);
-          if (registerResult.mnemonic) {
-            console.log('Setting mnemonic and showing UI:', registerResult.mnemonic);
-            setGeneratedMnemonic(registerResult.mnemonic);
-            setShowMnemonic(true);
-            console.log('Mnemonic UI should be visible now');
-            return; // 不继续执行登录，等待用户确认助记词
-          } else {
-            alert('注册成功！欢迎使用 aegis 钱包！');
-            await login(formData.username, formData.password);
-            dispatch(setUser({ username: formData.username }));
-            const wallets = await getWallets(formData.username);
-            dispatch(setWallets(wallets));
-            navigate('/app');
-          }
-        } catch (registerError) {
-          console.error('Registration failed:', registerError);
-          throw registerError;
+        const username = formData.username.trim();
+        setFormData((prev) => ({ ...prev, username }));
+        setPendingUsername(username);
+        const registerResult = await register(username, formData.password);
+        if (registerResult.mnemonic) {
+          setGeneratedMnemonic(registerResult.mnemonic);
+          setShowMnemonic(true);
+          return;
         }
+        await login(username, formData.password);
+        await finishLogin(username);
+      } else if (unlockMode) {
+        const unlocked = await unlockWithPassphrase(formData.password);
+        setFormData((prev) => ({ ...prev, username: unlocked.username }));
+        await finishLogin(unlocked.username);
       } else {
-        console.log('Attempting login...');
-        const success = await login(formData.username, formData.password);
-        if (success) {
-          console.log('Login successful, setting user state...');
-          dispatch(setUser({ username: formData.username }));
-          console.log('User state updated, fetching wallets...');
-          try {
-            const wallets = await getWallets(formData.username);
-            console.log('Wallets fetched successfully:', wallets.length);
-            dispatch(setWallets(wallets));
-            
-            // 恢复上次选择的钱包
-            const savedWallet = loadCurrentWallet(formData.username);
-            if (savedWallet) {
-              const walletExists = wallets.find(w => w.address === savedWallet.address);
-              if (walletExists) {
-                dispatch(setCurrentWallet(savedWallet));
-              }
-            }
-            
-            console.log('Wallet state updated');
-            // 登录成功后导航到主应用
-            navigate('/app');
-          } catch (walletError) {
-            console.error('Failed to fetch wallets:', walletError);
-          }
-        } else {
-          console.error('Login failed: success flag is false');
-          throw new Error('登录失败');
-        }
+        const username = formData.username.trim();
+        if (!username) throw new Error('请先创建钱包并设置口令');
+        const success = await login(username, formData.password);
+        if (!success) throw new Error('登录失败');
+        await finishLogin(username);
       }
     } catch (err: unknown) {
       console.error('Authentication error:', err);
@@ -254,7 +240,7 @@ const LoginPage: React.FC = () => {
         if (err.message.includes('无法连接到服务器')) {
           errorMessage = '无法连接到服务器，请检查网络连接';
         } else if (err.message.includes('Invalid credentials')) {
-          errorMessage = '用户名或密码不正确';
+          errorMessage = t('common.invalidPassphrase');
         } else if (err.message.includes('Network Error')) {
           errorMessage = '网络连接失败，请检查网络设置';
         } else if (err.message.includes('timeout')) {
@@ -270,7 +256,7 @@ const LoginPage: React.FC = () => {
         if (authMode === 'register') {
           errorMessage = '用户名已被使用';
         } else {
-          errorMessage = '用户名或密码错误';
+          errorMessage = t('common.invalidPassphrase');
         }
       }
       
@@ -295,36 +281,13 @@ const LoginPage: React.FC = () => {
       
       // 注册时钱包已经生成并保存，直接登录即可
       // 不需要再次恢复钱包，因为注册时已经生成了
-      console.log('🔐 [登录页面] 尝试登录用户:', formData.username);
-      const success = await login(formData.username, formData.password);
+      const username = pendingUsername || formData.username;
+      console.log('🔐 [登录页面] 尝试登录用户:', username);
+      const success = await login(username, formData.password);
       
       if (success) {
-        console.log('✅ [登录页面] 登录成功，设置用户状态...');
-        dispatch(setUser({ username: formData.username }));
-        
-        // 获取钱包列表
-        console.log('📂 [登录页面] 获取钱包列表...');
-        try {
-          const wallets = await getWallets(formData.username);
-          console.log('✅ [登录页面] 钱包列表获取成功，数量:', wallets.length);
-          dispatch(setWallets(wallets));
-          
-          // 恢复上次选择的钱包
-          const savedWallet = loadCurrentWallet(formData.username);
-          if (savedWallet) {
-            const walletExists = wallets.find(w => w.address === savedWallet.address);
-            if (walletExists) {
-              dispatch(setCurrentWallet(savedWallet));
-            }
-          }
-        } catch (walletError) {
-          console.error('❌ [登录页面] 获取钱包列表失败:', walletError);
-          // 即使获取钱包失败，也继续登录流程
-        }
-        
+        await finishLogin(username);
         setShowMnemonic(false);
-        console.log('✅ [登录页面] 导航到主应用...');
-        navigate('/app');
       } else {
         console.error('❌ [登录页面] 登录失败: success flag is false');
         throw new Error('登录失败');
@@ -386,81 +349,64 @@ const LoginPage: React.FC = () => {
             )}
           </div>
 
-          {/* 登录/注册切换按钮 */}
-          <div className="flex justify-center space-x-4 mb-6">
-            <button
-              onClick={() => {
-                setAuthMode('login');
-                dispatch(setError(null));
-              }}
-              className={`px-4 py-2 rounded-lg transition-colors ${
-                authMode === 'login'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-600 text-gray-300 hover:bg-gray-500'
-              }`}
-              disabled={isLoading}
-            >
-              {t('common.login')}
-            </button>
-            <button
-              onClick={() => {
-                setAuthMode('register');
-                dispatch(setError(null));
-              }}
-              className={`px-4 py-2 rounded-lg transition-colors ${
-                authMode === 'register'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-600 text-gray-300 hover:bg-gray-500'
-              }`}
-              disabled={isLoading}
-            >
-              {t('common.register')}
-            </button>
-          </div>
+          {!unlockMode && (
+            <div className="flex justify-center space-x-4 mb-6">
+              <button
+                onClick={() => {
+                  setAuthMode('login');
+                  dispatch(setError(null));
+                }}
+                className={`px-4 py-2 rounded-lg transition-colors ${
+                  authMode === 'login'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-600 text-gray-300 hover:bg-gray-500'
+                }`}
+                disabled={isLoading}
+              >
+                {t('common.unlockWallet')}
+              </button>
+              <button
+                onClick={() => {
+                  setAuthMode('register');
+                  dispatch(setError(null));
+                  setFormData((prev) => ({ ...prev, username: '', password: '', confirmPassword: '' }));
+                }}
+                className={`px-4 py-2 rounded-lg transition-colors ${
+                  authMode === 'register'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-600 text-gray-300 hover:bg-gray-500'
+                }`}
+                disabled={isLoading}
+              >
+                {t('common.register')}
+              </button>
+            </div>
+          )}
 
           <form className="space-y-6" onSubmit={handleSubmit}>
-            <div>
-              <label htmlFor="username" className="block text-sm font-medium text-white mb-2">
-                {t('common.username')}
-              </label>
-              <input
-                id="username"
-                name="username"
-                type="text"
-                autoComplete="username"
-                required
-                value={formData.username}
-                onChange={handleChange}
-                className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder={authMode === 'login' ? t('common.enterUsername') : t('common.enterNewUsername')}
-                style={{ fontSize: '16px' }} // 防止iOS缩放
-              />
-              {authMode === 'login' && savedUsernames.length > 0 && (
-                <div className="mt-2">
-                  <p className="text-xs text-gray-400 mb-2">{t('common.accountsOnThisDevice')}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {savedUsernames.map((name) => (
-                      <button
-                        key={name}
-                        type="button"
-                        onClick={() => setFormData((prev) => ({ ...prev, username: name }))}
-                        className={`px-3 py-1 rounded-full text-xs ${
-                          formData.username === name
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
-                        }`}
-                      >
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            {authMode === 'register' && (
+              <div>
+                <label htmlFor="username" className="block text-sm font-medium text-white mb-2">
+                  {t('common.username')}
+                </label>
+                <input
+                  id="username"
+                  name="username"
+                  type="text"
+                  autoComplete="username"
+                  required
+                  value={formData.username}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder={t('common.enterNewUsername')}
+                  style={{ fontSize: '16px' }}
+                />
+              </div>
+            )}
 
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-white mb-2">
-                {t('common.password')}
+                {t('common.passphrase')}
               </label>
               <input
                 id="password"
@@ -471,8 +417,8 @@ const LoginPage: React.FC = () => {
                 value={formData.password}
                 onChange={handleChange}
                 className="w-full px-4 py-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder={authMode === 'login' ? t('common.enterPassword') : t('common.setPassword')}
-                style={{ fontSize: '16px' }} // 防止iOS缩放
+                placeholder={authMode === 'login' ? t('common.enterPassphrase') : t('common.setPassphrase')}
+                style={{ fontSize: '16px' }}
               />
             </div>
 
@@ -518,8 +464,12 @@ const LoginPage: React.FC = () => {
               {authMode === 'login' ? t('common.noAccountYet') : t('common.alreadyHaveAccount')}
               <button
                 onClick={() => {
-                  setAuthMode(authMode === 'login' ? 'register' : 'login');
+                  const nextMode = authMode === 'login' ? 'register' : 'login';
+                  setAuthMode(nextMode);
                   dispatch(setError(null));
+                  if (nextMode === 'register') {
+                    setFormData((prev) => ({ ...prev, username: '', password: '', confirmPassword: '' }));
+                  }
                 }}
                 className="text-blue-400 font-semibold hover:text-blue-300 transition-colors ml-1"
               >

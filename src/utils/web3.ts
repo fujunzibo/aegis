@@ -6,10 +6,12 @@ import { SERVER_CONFIG } from '../config/server';
 export const createWeb3Instance = (networkId: string = 'ethereum'): Web3 => {
   const networks: { [key: string]: string } = {
     ethereum: 'https://eth.llamarpc.com',
+    eth: 'https://eth.llamarpc.com',
     optimism: 'https://optimism.publicnode.com',
     polygon: 'https://polygon.publicnode.com',
     arbitrum: 'https://arbitrum.publicnode.com',
     bsc: 'https://bsc.publicnode.com',
+    bnb: 'https://bsc.publicnode.com',
     avalanche: 'https://avalanche.publicnode.com',
     blast: 'https://rpc.blast.io',
     // Manta 和 AlienX 通过代理访问，避免 CORS 错误
@@ -22,7 +24,7 @@ export const createWeb3Instance = (networkId: string = 'ethereum'): Web3 => {
     zora: 'https://rpc.zora.energy'
   };
 
-  const rpcUrl = networks[networkId];
+  const rpcUrl = networks[networkId.trim().toLowerCase()];
   if (!rpcUrl) {
     throw new Error(`不支持的网络: ${networkId}`);
   }

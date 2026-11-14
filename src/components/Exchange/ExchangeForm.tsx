@@ -596,14 +596,27 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         fee: 3000
       });
 
-      // 检查交易所在网络的原生代币余额
-      const networkNativeAsset = assets.find(asset => 
-        asset.symbol === quote.gasFeeToken && 
-        asset.network === quote.dexInfo.network
-      );
+      if (networkId === 'SOLANA') {
+        const { getSolanaBalance } = await import('../../services/solanaWalletService');
+        let solBalance = '0';
+        try {
+          solBalance = await getSolanaBalance(selectedWallet.address);
+        } catch {
+          throw new Error('无法查询 SOL 余额，Solana RPC 暂时不可用，请稍后重试');
+        }
+        const requiredSol = Math.max(parseFloat(quote.gasFee || '0.000005'), 0.000005);
+        if (parseFloat(solBalance || '0') < requiredSol) {
+          throw new Error(`SOL 余额不足以支付网络费（当前 ${solBalance} SOL，大约需要 ${requiredSol} SOL）`);
+        }
+      } else {
+        const networkNativeAsset = assets.find(asset =>
+          asset.symbol === quote.gasFeeToken &&
+          asset.network === quote.dexInfo.network
+        );
 
-      if (!networkNativeAsset || parseFloat(networkNativeAsset.balance) < parseFloat(quote.gasFee)) {
-        throw new Error(`${quote.dexInfo.network}网络${quote.gasFeeToken}余额不足以支付gas费用（需要${quote.gasFee} ${quote.gasFeeToken}）`);
+        if (!networkNativeAsset || parseFloat(networkNativeAsset.balance) < parseFloat(quote.gasFee)) {
+          throw new Error(`${quote.dexInfo.network}网络${quote.gasFeeToken}余额不足以支付gas费用（需要${quote.gasFee} ${quote.gasFeeToken}）`);
+        }
       }
 
       // 检查代币授权状态（仅对ERC20代币）
@@ -755,13 +768,15 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         
         if (fromTokenData && toTokenData && selectedWallet) {
           console.log('运行交易调试...');
+          const networkName = (fromTokenData.network || '').toUpperCase();
+          const isSolanaSwap = networkName === 'SOLANA';
           
-          // 首先尝试从错误信息中提取交易哈希进行诊断
+          // 首先尝试从错误信息中提取交易哈希进行诊断（仅 EVM）
           let diagnosis = null;
           const errorString = error instanceof Error ? error.message : String(error);
           const txHashMatch = errorString.match(/0x[a-fA-F0-9]{64}/);
           
-          if (txHashMatch) {
+          if (!isSolanaSwap && txHashMatch) {
             console.log('🔍 发现交易哈希，开始错误诊断...');
             try {
               diagnosis = await TransactionErrorDiagnostics.diagnoseTransactionError(
@@ -790,7 +805,11 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
             debugResult,
             selectedWallet.address,
             fromTokenData.address,
-            toTokenData.address
+            toTokenData.address,
+            {
+              network: fromTokenData.network,
+              originalError: errorString
+            }
           );
           
           // 添加错误诊断信息到报告

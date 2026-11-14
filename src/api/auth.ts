@@ -133,6 +133,28 @@ export const register = async (username: string, password: string, mnemonic?: st
   }
 };
 
+export const unlockWithPassphrase = async (password: string): Promise<{ success: boolean; username: string }> => {
+  if (isInExtension()) {
+    const r = await extensionApiSend<{ success?: boolean; username?: string; error?: string }>('API_UNLOCK', { password });
+    if (r.error || !r.success || !r.username) throw new Error(r.error || 'Invalid credentials');
+    return { success: true, username: r.username };
+  }
+
+  const isConnected = await checkNetworkConnection();
+  if (!isConnected) throw new Error('无法连接到服务器，请检查网络连接');
+
+  const response = await fetch(`${API_BASE_URL}/api/unlock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password })
+  });
+  const data = await response.json();
+  if (!response.ok || !data?.username) {
+    throw new Error(data?.error || 'Invalid credentials');
+  }
+  return { success: true, username: data.username };
+};
+
 export const login = async (username: string, password: string): Promise<boolean> => {
   logDebug('Login attempt', { username });
 

@@ -1,7 +1,8 @@
-import { Connection, PublicKey, Keypair, Transaction, LAMPORTS_PER_SOL } from '@solana/web3.js';
+import { PublicKey, Keypair, Transaction, LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { getAssociatedTokenAddress, createAssociatedTokenAccountInstruction, getAccount } from '@solana/spl-token';
 import { SolanaDexService } from './dex/SolanaDexService';
 import { TOKENS } from '../utils/constants';
+import { createWorkingSolanaConnection } from './solanaRpc';
 
 export interface SolanaSwapParams {
   tokenIn: string; // 输入代币符号
@@ -28,11 +29,22 @@ export interface SolanaSwapResult {
 export class SolanaSwapService {
   private static instance: SolanaSwapService;
   private dexService: SolanaDexService;
-  private connection: Connection;
+  private connectionPromise: ReturnType<typeof createWorkingSolanaConnection> | null = null;
 
   constructor() {
     this.dexService = SolanaDexService.getInstance();
-    this.connection = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
+  }
+
+  private async getConnection() {
+    if (!this.connectionPromise) {
+      this.connectionPromise = createWorkingSolanaConnection('confirmed');
+    }
+    try {
+      return await this.connectionPromise;
+    } catch (error) {
+      this.connectionPromise = null;
+      throw error;
+    }
   }
 
   static getInstance(): SolanaSwapService {
@@ -145,6 +157,7 @@ export class SolanaSwapService {
     privateKey: string
   ): Promise<boolean> {
     try {
+      const connection = await this.getConnection();
       const userPublicKey = new PublicKey(userAddress);
       const tokenPublicKey = new PublicKey(tokenAddress);
       
@@ -155,7 +168,7 @@ export class SolanaSwapService {
       
       try {
         // 检查账户是否存在
-        await getAccount(this.connection, tokenAccount);
+        await getAccount(connection, tokenAccount);
         console.log('✅ 关联代币账户已存在');
         return true;
       } catch {
@@ -177,16 +190,16 @@ export class SolanaSwapService {
         const transaction = new Transaction().add(createAccountInstruction);
         
         // 获取最新的区块哈希
-        const { blockhash } = await this.connection.getLatestBlockhash('confirmed');
+        const { blockhash } = await connection.getLatestBlockhash('confirmed');
         transaction.recentBlockhash = blockhash;
         transaction.feePayer = userPublicKey;
         
         // 签名并发送
         transaction.sign(keypair);
-        const txHash = await this.connection.sendTransaction(transaction, [keypair]);
+        const txHash = await connection.sendTransaction(transaction, [keypair]);
         
         // 等待确认
-        await this.connection.confirmTransaction(txHash, 'confirmed');
+        await connection.confirmTransaction(txHash, 'confirmed');
         
         console.log('✅ 关联代币账户创建成功:', txHash);
         return true;
@@ -259,10 +272,11 @@ export class SolanaSwapService {
         return '0';
       }
 
+      const connection = await this.getConnection();
       if (tokenInfo.address === 'native') {
         // SOL余额
         const publicKey = new PublicKey(userAddress);
-        const balance = await this.connection.getBalance(publicKey);
+        const balance = await connection.getBalance(publicKey);
         return (balance / LAMPORTS_PER_SOL).toString();
       } else {
         // SPL代币余额
@@ -275,7 +289,7 @@ export class SolanaSwapService {
         );
         
         try {
-          const accountInfo = await getAccount(this.connection, tokenAccount);
+          const accountInfo = await getAccount(connection, tokenAccount);
           const balance = Number(accountInfo.amount) / Math.pow(10, tokenInfo.decimals);
           return balance.toString();
         } catch {
@@ -470,6 +484,7 @@ export class SolanaSwapService {
     tokenAddress: string
   ): Promise<boolean> {
     try {
+      const connection = await this.getConnection();
       const userPublicKey = new PublicKey(userAddress);
       const tokenPublicKey = new PublicKey(tokenAddress);
       
@@ -479,7 +494,7 @@ export class SolanaSwapService {
       );
       
       try {
-        await getAccount(this.connection, tokenAccount);
+        await getAccount(connection, tokenAccount);
         return true; // 账户已存在
       } catch {
         // 账户不存在，需要创建

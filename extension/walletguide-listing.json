@@ -1,0 +1,31 @@
+{
+  "name": "aegis",
+  "homepage": "https://aegis.wallet",
+  "description": "Multi-chain Web3 wallet supporting EVM networks and Solana.",
+  "rdns": "app.aegis.wallet",
+  "eip6963": {
+    "uuid": "f0a9c1e5-51a2-4e91-9c51-a3915a390001",
+    "name": "aegis",
+    "rdns": "app.aegis.wallet"
+  },
+  "walletTypes": ["Browser Extension"],
+  "chains": [
+    "eip155:1",
+    "eip155:56",
+    "eip155:10",
+    "eip155:42161",
+    "eip155:137",
+    "eip155:8453",
+    "eip155:43114",
+    "solana:mainnet",
+    "solana:devnet",
+    "solana:testnet"
+  ],
+  "testInstructions": [
+    "Install the aegis Chrome extension from this repository (chrome://extensions → Load unpacked → extension/).",
+    "Create or import an Ethereum account and a Solana account, then unlock the wallet.",
+    "Open https://lab.reown.com and connect with WalletConnect QR, or use the injected aegis provider.",
+    "EVM: personal_sign, eth_signTypedData_v4, eth_sendTransaction, wallet_switchEthereumChain.",
+    "Solana: connect via Wallet Standard / window.solana, then signMessage and signTransaction."
+  ]
+}

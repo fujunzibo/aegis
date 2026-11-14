@@ -8,9 +8,10 @@ import {
   MultiChainWallet 
 } from '../../services/multiChainWalletService';
 import { useDispatch, useSelector } from 'react-redux';
-import { setSelectedWallet, setWallets } from '../../store/slices/userSlice';
+import { clearAssets, setSelectedWallet, setWallets } from '../../store/slices/userSlice';
 import { getWallets } from '../../api/auth';
 import { RootState } from '../../store';
+import { sameWalletAddress } from '../../utils/walletAddress';
 
 interface MultiChainWalletManagerProps {
   onClose: () => void;
@@ -133,18 +134,24 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
     }
   };
 
-  const handleSelectWallet = (wallet: MultiChainWallet) => {
-    // 选择第一个网络的地址作为主地址
-    const firstNetwork = Object.keys(wallet.networks)[0];
-    const networkData = wallet.networks[firstNetwork];
-    
-    if (networkData) {
-      dispatch(setSelectedWallet({
-        name: wallet.name,
-        address: networkData.address,
-        privateKey: networkData.privateKey
-      }));
+  const handleSelectWallet = (wallet: MultiChainWallet, event?: React.MouseEvent) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+    const networkData = Object.values(wallet.networks || {})[0];
+    if (!networkData?.address) {
+      setError('该钱包没有可用地址');
+      return;
     }
+    const stored = (user.wallets || []).find((item) =>
+      sameWalletAddress(item.address, networkData.address)
+    );
+    dispatch(setSelectedWallet(stored || {
+      name: wallet.name,
+      address: networkData.address,
+      privateKey: networkData.privateKey || ''
+    }));
+    dispatch(clearAssets());
+    onClose();
   };
 
   const formatDate = (timestamp: number) => {
@@ -382,10 +389,8 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
                             {Object.keys(wallet.networks).length} 个网络
                           </div>
                           <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectWallet(wallet);
-                            }}
+                            type="button"
+                            onClick={(e) => handleSelectWallet(wallet, e)}
                             className="px-3 py-1 bg-blue-500 text-white text-sm rounded hover:bg-blue-600"
                           >
                             选择

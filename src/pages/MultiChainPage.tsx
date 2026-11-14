@@ -9,9 +9,11 @@ import {
   getSupportedNetworks,
   MultiChainWallet 
 } from '../services/multiChainWalletService';
-import { setSelectedWallet, setWallets } from '../store/slices/userSlice';
+import { clearAssets, setSelectedWallet, setWallets } from '../store/slices/userSlice';
 import { getWallets } from '../api/auth';
 import { RootState } from '../store';
+import { inferWalletNetwork, sameWalletAddress } from '../utils/walletAddress';
+import { WalletInfo } from '../types/auth';
 
 const MultiChainPage: React.FC = () => {
   const { t } = useTranslation();
@@ -171,20 +173,48 @@ const MultiChainPage: React.FC = () => {
     }
   };
 
-  const handleSelectWallet = (wallet: MultiChainWallet) => {
-    // 选择第一个网络的地址作为主要地址
-    const firstNetwork = Object.values(wallet.networks)[0];
-    if (firstNetwork) {
-      dispatch(setSelectedWallet({
-        name: wallet.name,
-        address: firstNetwork.address,
-        privateKey: firstNetwork.privateKey
-      }));
+  const handleSelectWallet = (
+    wallet: MultiChainWallet,
+    event?: React.MouseEvent,
+    networkId?: string
+  ) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+
+    const entries = Object.entries(wallet.networks || {});
+    const picked = (networkId && entries.find(([id]) => id === networkId)) || entries[0];
+    if (!picked?.[1]?.address) {
+      setError(t('wallet.noWalletSelected') || '该钱包没有可用地址');
+      return;
     }
+
+    const [, networkData] = picked;
+    const stored = (user.wallets || []).find((item) =>
+      sameWalletAddress(item.address, networkData.address)
+    );
+    const nextWallet: WalletInfo = stored || {
+      name: wallet.name,
+      address: networkData.address,
+      privateKey: networkData.privateKey || ''
+    };
+
+    dispatch(setSelectedWallet(nextWallet));
+    dispatch(clearAssets());
+    navigate('/app');
   };
 
-  const getNetworkDisplayName = (networkId: string): string => {
-    const networkKey = networkId.toLowerCase();
+  const walletIsSelected = (wallet: MultiChainWallet) =>
+    Object.values(wallet.networks || {}).some((network) =>
+      sameWalletAddress(network.address, user.selectedWallet?.address)
+    );
+
+  const getNetworkDisplayName = (networkId: string, address?: string): string => {
+    const inferred = inferWalletNetwork(address);
+    const resolvedId =
+      inferred === 'SOLANA' || inferred === 'BITCOIN' || inferred === 'SUI'
+        ? inferred
+        : networkId;
+    const networkKey = resolvedId.toLowerCase();
     const translatedName = t(`networks.${networkKey}`);
     // 如果翻译存在且不是键本身，返回翻译
     if (translatedName && translatedName !== `networks.${networkKey}`) {
@@ -459,30 +489,48 @@ const MultiChainPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {wallets.map((wallet) => (
-                    <div key={wallet.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
-                      <div className="flex justify-between items-start mb-2">
+                  {wallets.map((wallet) => {
+                    const selected = walletIsSelected(wallet);
+                    return (
+                    <div
+                      key={wallet.id}
+                      className={`border rounded-lg p-4 hover:shadow-md transition-shadow ${
+                        selected ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start mb-2 gap-2">
                         <h4 className="font-semibold text-gray-900">{wallet.name}</h4>
                         <button
-                          onClick={() => handleSelectWallet(wallet)}
-                          className="px-3 py-1 bg-blue-500 text-white text-sm rounded hover:bg-blue-600"
+                          type="button"
+                          onClick={(event) => handleSelectWallet(wallet, event)}
+                          className={`px-3 py-1 text-sm rounded shrink-0 ${
+                            selected
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-blue-500 text-white hover:bg-blue-600'
+                          }`}
                         >
-                          {t('common.select')}
+                          {selected ? t('common.selected') : t('common.select')}
                         </button>
                       </div>
                       <div className="space-y-1">
                         {Object.entries(wallet.networks).map(([networkId, networkInfo]) => (
-                          <div key={networkId} className="text-sm text-gray-600">
-                            <span className="font-medium">{getNetworkDisplayName(networkId)}:</span>
+                          <button
+                            type="button"
+                            key={networkId}
+                            onClick={(event) => handleSelectWallet(wallet, event, networkId)}
+                            className="w-full text-left text-sm text-gray-600 rounded px-1 py-0.5 hover:bg-white"
+                          >
+                            <span className="font-medium">{getNetworkDisplayName(networkId, networkInfo.address)}:</span>
                             <span className="ml-2 font-mono">{networkInfo.address.slice(0, 8)}...{networkInfo.address.slice(-6)}</span>
-                          </div>
+                          </button>
                         ))}
                       </div>
                       <div className="text-xs text-gray-400 mt-2">
                         {t('common.createTime')}: {new Date(wallet.createdAt).toLocaleDateString()}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

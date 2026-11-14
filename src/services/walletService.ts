@@ -7,6 +7,7 @@ import { fetchSolanaWalletBalances } from './solanaWalletService';
 import { fetchBTCWalletBalances } from './btcWalletService';
 import { fetchSuiWalletBalances } from './suiWalletService';
 import { createWeb3InstanceWithFallback, getNativeBalance, getTokenBalance as getTokenBalanceRobust, RpcConnectionError, isRpcConnectionError } from '../utils/rpcUtils';
+import { inferWalletNetwork, networksCompatibleWithWallet } from '../utils/walletAddress';
 // duplicate Web3 import removed
 
 type SupportedNetworks = keyof typeof NETWORKS;
@@ -115,6 +116,19 @@ export const fetchWalletBalances = async (networkId: string = 'ETHEREUM'): Promi
     const networkConfig = NETWORKS[upperNetworkId] as NetworkConfig;
     if (!networkConfig) {
       console.error(`不支持的网络: ${networkId}`);
+      return OK_BALANCE_RESULT;
+    }
+    const walletKind = inferWalletNetwork(selectedWallet.address);
+    if (walletKind === 'SOLANA' && upperNetworkId !== 'SOLANA') {
+      return OK_BALANCE_RESULT;
+    }
+    if (walletKind === 'BITCOIN' && upperNetworkId !== 'BITCOIN') {
+      return OK_BALANCE_RESULT;
+    }
+    if (walletKind === 'SUI' && upperNetworkId !== 'SUI') {
+      return OK_BALANCE_RESULT;
+    }
+    if (walletKind === 'ETHEREUM' && ['SOLANA', 'BITCOIN', 'SUI'].includes(upperNetworkId)) {
       return OK_BALANCE_RESULT;
     }
 
@@ -358,7 +372,10 @@ export const fetchAllNetworkAssets = async (): Promise<BalanceFetchResult> => {
     // 同时清空本文件的余额缓存
     BALANCE_CACHE.clear();
 
-    const networkIds = Object.keys(NETWORKS);
+    const compatible = networksCompatibleWithWallet(selectedWallet.address);
+    const networkIds = compatible
+      ? Object.keys(NETWORKS).filter((id) => compatible.includes(id))
+      : Object.keys(NETWORKS);
     const failedNetworks: string[] = [];
     
     // 所有网络并行获取（使用 Promise.allSettled 避免单网络失败影响其他）
@@ -394,10 +411,8 @@ export const fetchAllNetworkAssets = async (): Promise<BalanceFetchResult> => {
           console.log(`${networkId} 网络资产余额获取成功`);
         } catch (error) {
           console.error(`获取${networkId}网络余额失败:`, error);
-          if (isRpcConnectionError(error)) {
-            web3Instances.delete(networkId.toUpperCase());
-            failedNetworks.push(networkId);
-          }
+          web3Instances.delete(networkId.toUpperCase());
+          failedNetworks.push(networkId);
         }
       })
     );

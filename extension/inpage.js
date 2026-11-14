@@ -44,7 +44,7 @@
       return existing;
     }
     const since = Date.now();
-    await callBackground({ type: 'WALLET51_REQUEST_AUTH', origin: ORIGIN });
+    await callBackground({ type: 'WALLET51_REQUEST_AUTH', origin: ORIGIN, chain: 'ethereum' });
     const started = Date.now();
     while (Date.now() - started < 180000) {
       const status = await callBackground({ type: 'WALLET51_SOLANA_STATUS', origin: ORIGIN, since });
@@ -58,6 +58,10 @@
         if (chosen.length) {
           authorized = true;
           return chosen;
+        }
+        if (status.choiceChain === 'solana') {
+          await sleep(400);
+          continue;
         }
         throw new Error('请选择一个以太坊地址后再同意。');
       }
@@ -88,6 +92,95 @@
     if (typeof message !== 'string' || !message) return null;
     const messageHex = message.startsWith('0x') ? message : utf8ToHex(message);
     return { address: isEthAddress(address) ? address : null, messageHex };
+  }
+
+  const EVM_CHAIN_IDS = {
+    '0x1': 'Ethereum',
+    '0x38': 'BNB Smart Chain',
+    '0xa': 'Optimism',
+    '0xa4b1': 'Arbitrum',
+    '0x89': 'Polygon',
+    '0x2105': 'Base',
+    '0xa86a': 'Avalanche',
+    '0xa4ec': 'Celo',
+    '0x144': 'zkSync Era',
+    '0x13e31': 'Blast',
+    '0xa9': 'Manta'
+  };
+
+  function normalizeChainId(value) {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      return '0x' + value.toString(16);
+    }
+    if (typeof value !== 'string' || !value) return '';
+    const parsed = value.startsWith('0x') || value.startsWith('0X')
+      ? parseInt(value, 16)
+      : parseInt(value, 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return '';
+    return '0x' + parsed.toString(16);
+  }
+
+  function providerError(message, code) {
+    const err = new Error(message);
+    err.code = code;
+    return err;
+  }
+
+  async function ensureEthereumConnected(address) {
+    const unlocked = await ethereumAccounts();
+    if (!unlocked.length) await requestEthereumAccounts();
+    if (address && isEthAddress(address)) {
+      const accounts = await ethereumAccounts();
+      if (!accounts.some((item) => item.toLowerCase() === address.toLowerCase())) {
+        throw providerError('Requested account is not connected', 4100);
+      }
+    }
+  }
+
+  async function waitEthApproval(started, timeoutMessage) {
+    if (!started?.ok || !started.id) {
+      throw new Error(started?.error || '无法发起请求');
+    }
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < 180000) {
+      const polled = await callBackground({ type: 'WALLET51_ETH_SIGN_POLL', id: started.id });
+      if (polled?.status === 'pending' || polled?.status === 'missing') {
+        await sleep(400);
+        continue;
+      }
+      if (polled?.status === 'denied') throw providerError('User rejected the request.', 4001);
+      if (polled?.status === 'error') throw new Error(polled.error || '请求失败');
+      if (polled?.status === 'approved') {
+        return polled.txHash || polled.signature;
+      }
+      await sleep(400);
+    }
+    throw new Error(timeoutMessage);
+  }
+
+  function parseTypedData(params) {
+    const list = Array.isArray(params) ? params : [];
+    let address = list[0];
+    let data = list[1];
+    if (!isEthAddress(address) && isEthAddress(data)) {
+      address = list[1];
+      data = list[0];
+    }
+    if (typeof data === 'string') {
+      try {
+        data = JSON.parse(data);
+      } catch {
+        return null;
+      }
+    }
+    if (!data || typeof data !== 'object' || !data.domain || !data.types || !data.message) return null;
+    return { address: isEthAddress(address) ? address : null, typedData: data };
+  }
+
+  function parseTransaction(params) {
+    const tx = Array.isArray(params) ? params[0] : params;
+    if (!tx || typeof tx !== 'object') return null;
+    return tx;
   }
 
   const listeners = { accountsChanged: [], chainChanged: [], connect: [] };
@@ -133,10 +226,20 @@
         const hex = chainId || '0x1';
         return String(parseInt(hex, 16));
       }
-      if (method === 'wallet_switchEthereumChain') {
-        const chainId = params[0]?.chainId;
+      if (method === 'wallet_switchEthereumChain' || method === 'wallet_addEthereumChain') {
+        const chainId = normalizeChainId(params[0]?.chainId);
         if (!chainId) throw new Error('Missing chainId');
-        await callBackground({ type: 'WALLET51_SET_CHAIN_ID', chainId });
+        if (!EVM_CHAIN_IDS[chainId]) {
+          throw providerError(`Unrecognized chain ID ${chainId}. Try adding this chain first.`, 4902);
+        }
+        const switched = await callBackground({
+          type: 'WALLET51_SET_CHAIN_ID',
+          chainId,
+          origin: ORIGIN
+        });
+        if (!switched?.ok) {
+          throw providerError(switched?.error || 'Failed to switch chain', switched?.code || 4902);
+        }
         provider.chainId = chainId;
         emit('chainChanged', chainId);
         return null;
@@ -144,38 +247,43 @@
       if (method === 'personal_sign') {
         const parsed = parsePersonalSign(params);
         if (!parsed) throw new Error('无效的签名请求');
-        const unlocked = await ethereumAccounts();
-        if (!unlocked.length) await requestEthereumAccounts();
+        await ensureEthereumConnected(parsed.address);
         const started = await callBackground({
           type: 'WALLET51_ETH_SIGN_REQUEST',
           origin: ORIGIN,
+          kind: 'personal_sign',
           address: parsed.address,
           messageHex: parsed.messageHex
         });
-        if (!started?.ok || !started.id) {
-          throw new Error(started?.error || '无法发起签名');
-        }
-        const startedAt = Date.now();
-        while (Date.now() - startedAt < 180000) {
-          const polled = await callBackground({ type: 'WALLET51_ETH_SIGN_POLL', id: started.id });
-          if (polled?.status === 'pending' || polled?.status === 'missing') {
-            await sleep(400);
-            continue;
-          }
-          if (polled?.status === 'denied') {
-            const err = new Error('User rejected the request.');
-            err.code = 4001;
-            throw err;
-          }
-          if (polled?.status === 'error') throw new Error(polled.error || '签名失败');
-          if (polled?.status === 'approved' && polled.signature) return polled.signature;
-          await sleep(400);
-        }
-        throw new Error('签名超时。请在弹出的窗口中确认签名。');
+        return waitEthApproval(started, '签名超时。请在弹出的窗口中确认签名。');
+      }
+      if (method === 'eth_signTypedData_v4' || method === 'eth_signTypedData_v3' || method === 'eth_signTypedData') {
+        const parsed = parseTypedData(params);
+        if (!parsed) throw new Error('无效的 TypedData 签名请求');
+        await ensureEthereumConnected(parsed.address);
+        const started = await callBackground({
+          type: 'WALLET51_ETH_SIGN_REQUEST',
+          origin: ORIGIN,
+          kind: 'eth_signTypedData_v4',
+          address: parsed.address,
+          typedData: parsed.typedData
+        });
+        return waitEthApproval(started, '签名超时。请在弹出的窗口中确认签名。');
       }
       if (method === 'eth_sendTransaction') {
-        emit('eth_sendTransaction_request', { method, params });
-        throw new Error('Send in wallet app: open the extension and confirm the transaction.');
+        const tx = parseTransaction(params);
+        if (!tx) throw new Error('无效的交易请求');
+        await ensureEthereumConnected(tx.from);
+        const chainId = normalizeChainId(tx.chainId) || provider.chainId;
+        const started = await callBackground({
+          type: 'WALLET51_ETH_SIGN_REQUEST',
+          origin: ORIGIN,
+          kind: 'eth_sendTransaction',
+          address: tx.from,
+          tx,
+          chainId
+        });
+        return waitEthApproval(started, '发送超时。请在弹出的窗口中确认交易。');
       }
       throw new Error(`Unsupported method: ${method}`);
     },
@@ -272,9 +380,18 @@
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
     const data = event.data;
-    if (!data || !data.__wallet51 || data.type !== 'LOCKED') return;
-    provider.selectedAddress = null;
-    emit('accountsChanged', []);
+    if (!data || !data.__wallet51) return;
+    if (data.type === 'LOCKED') {
+      provider.selectedAddress = null;
+      emit('accountsChanged', []);
+      return;
+    }
+    if (data.type === 'CHAIN_CHANGED' && data.chainId) {
+      const chainId = normalizeChainId(data.chainId);
+      if (!chainId || chainId === provider.chainId) return;
+      provider.chainId = chainId;
+      emit('chainChanged', chainId);
+    }
   });
 
   claimAlias('wallet51');
@@ -314,7 +431,7 @@
   ];
   const ICON =
     'data:image/svg+xml;base64,' +
-    btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#6d28d9"/><path fill="#fff" d="M16 22h32v6H28v4h16v6H28v8h20v6H16z"/></svg>');
+    btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#6d28d9"/><text x="32" y="42" text-anchor="middle" font-size="32" fill="#fff" font-family="sans-serif">A</text></svg>');
 
   const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
@@ -389,7 +506,7 @@
       publicKey,
       chains: SOLANA_CHAINS.slice(),
       features: SOLANA_FEATURES.slice(),
-      label: 'Wallet51'
+      label: 'aegis'
     };
   }
 
@@ -399,8 +516,9 @@
     #features = null;
 
     get version() { return '1.0.0'; }
-    get name() { return 'Wallet51'; }
+    get name() { return 'aegis'; }
     get icon() { return ICON; }
+    get rdns() { return 'app.aegis.wallet'; }
     get chains() { return SOLANA_CHAINS.slice(); }
     get accounts() { return this.#accounts.slice(); }
     get features() {
@@ -486,7 +604,7 @@
         return { accounts: this.#setAccounts(null) };
       }
       const since = Date.now();
-      await callBackground({ type: 'WALLET51_REQUEST_AUTH', origin: ORIGIN });
+      await callBackground({ type: 'WALLET51_REQUEST_AUTH', origin: ORIGIN, chain: 'solana' });
       const address = await this.#waitForAccount(since);
       return { accounts: this.#setAccounts(address) };
     }
@@ -504,7 +622,7 @@
       const address = this.#accounts[0].address;
       for (const input of inputs) {
         if (input?.account?.address && input.account.address !== address) {
-          throw new Error('请求的账户与已连接的 Wallet51 账户不一致');
+          throw new Error('请求的账户与已连接的 aegis 账户不一致');
         }
       }
       const payloads = inputs.map((input) => bytesToBase64(bytesOf(input)));
@@ -577,8 +695,156 @@
     const data = event.data;
     if (!data || !data.__wallet51 || data.type !== 'LOCKED') return;
     wallet.disconnectOnLock();
+    try {
+      if (legacySolana && typeof legacySolana._emit === 'function') {
+        legacySolana._emit('disconnect');
+        legacySolana._emit('accountChanged', null);
+      }
+    } catch (_) {}
   });
   registerWallet(wallet);
   document.addEventListener('DOMContentLoaded', () => registerWallet(wallet));
   window.addEventListener('load', () => registerWallet(wallet));
+
+  function txToBytes(tx) {
+    if (tx instanceof Uint8Array) return tx;
+    if (tx && typeof tx.serialize === 'function') {
+      return tx.serialize({ requireAllSignatures: false, verifySignatures: false });
+    }
+    throw new Error('无法序列化 Solana 交易');
+  }
+
+  function txFromBytes(original, signed) {
+    try {
+      if (original && original.constructor && typeof original.constructor.from === 'function') {
+        return original.constructor.from(signed);
+      }
+    } catch (_) {}
+    return signed;
+  }
+
+  function publicKeyOf(address) {
+    if (!address) return null;
+    const bytes = decodeBase58(address);
+    return {
+      toBytes() { return bytes; },
+      toBuffer() { return bytes; },
+      toBase58() { return address; },
+      toString() { return address; },
+      toJSON() { return address; }
+    };
+  }
+
+  const solanaListeners = {
+    connect: new Set(),
+    disconnect: new Set(),
+    accountChanged: new Set()
+  };
+
+  const legacySolana = {
+    isAegis: true,
+    isWallet51: true,
+    _emit(event, ...args) {
+      (solanaListeners[event] || []).forEach((fn) => {
+        try { fn(...args); } catch (_) {}
+      });
+    },
+    get publicKey() {
+      const address = wallet.accounts[0] && wallet.accounts[0].address;
+      return publicKeyOf(address);
+    },
+    get isConnected() {
+      return wallet.accounts.length > 0;
+    },
+    async connect() {
+      const { accounts } = await wallet.features['standard:connect'].connect();
+      const address = accounts[0] && accounts[0].address;
+      const publicKey = publicKeyOf(address);
+      this._emit('connect', publicKey);
+      this._emit('accountChanged', publicKey);
+      return { publicKey };
+    },
+    async disconnect() {
+      await wallet.features['standard:disconnect'].disconnect();
+      this._emit('disconnect');
+      this._emit('accountChanged', null);
+    },
+    async signMessage(message) {
+      const bytes = message instanceof Uint8Array
+        ? message
+        : new TextEncoder().encode(String(message || ''));
+      const [result] = await wallet.features['solana:signMessage'].signMessage({
+        account: wallet.accounts[0],
+        message: bytes
+      });
+      return { signature: result.signature, publicKey: this.publicKey };
+    },
+    async signTransaction(tx) {
+      const [signed] = await wallet.features['solana:signTransaction'].signTransaction({
+        account: wallet.accounts[0],
+        transaction: txToBytes(tx)
+      });
+      return txFromBytes(tx, signed);
+    },
+    async signAllTransactions(txs) {
+      const list = Array.isArray(txs) ? txs : [];
+      const out = [];
+      for (const tx of list) out.push(await this.signTransaction(tx));
+      return out;
+    },
+    async signAndSendTransaction(tx) {
+      const [result] = await wallet.features['solana:signAndSendTransaction'].signAndSendTransaction({
+        account: wallet.accounts[0],
+        transaction: txToBytes(tx)
+      });
+      const signature = typeof result.signature === 'string'
+        ? result.signature
+        : bytesToBase64(result.signature);
+      return { signature, publicKey: this.publicKey };
+    },
+    on(event, fn) {
+      if (solanaListeners[event] && typeof fn === 'function') solanaListeners[event].add(fn);
+    },
+    off(event, fn) {
+      if (solanaListeners[event]) solanaListeners[event].delete(fn);
+    },
+    removeListener(event, fn) {
+      this.off(event, fn);
+    }
+  };
+
+  function claimSolana() {
+    try {
+      const existing = window.solana;
+      if (existing && existing !== legacySolana && (existing.isPhantom || existing.isAegis !== true)) {
+        return;
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(window, 'solana');
+      if (descriptor && descriptor.configurable === false) {
+        if (!existing) window.solana = legacySolana;
+        return;
+      }
+      Object.defineProperty(window, 'solana', {
+        configurable: true,
+        enumerable: true,
+        get() { return legacySolana; },
+        set() {}
+      });
+    } catch (_) {
+      try {
+        if (!window.solana) window.solana = legacySolana;
+      } catch (__) {}
+    }
+  }
+
+  try {
+    if (window.ethereum && window.ethereum.isAegis) {
+      window.ethereum.solana = legacySolana;
+    }
+    if (window.aegis && typeof window.aegis === 'object') {
+      window.aegis.solana = legacySolana;
+    }
+  } catch (_) {}
+
+  claimSolana();
 })();

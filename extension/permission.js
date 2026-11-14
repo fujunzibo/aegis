@@ -10,6 +10,7 @@ async function closePage() {
 }
 
 const origin = decodeURIComponent(location.hash.slice(1));
+const preferredChain = new URLSearchParams(location.search).get('chain') === 'solana' ? 'solana' : 'ethereum';
 const originEl = document.getElementById('origin');
 const accountsEl = document.getElementById('accounts');
 const emptyEl = document.getElementById('empty');
@@ -71,7 +72,7 @@ function renderAccounts(accounts, selected) {
     input.type = 'radio';
     input.name = 'wallet-account';
     input.value = account.chain + ':' + account.address;
-    input.checked = input.value === selected || (!selected && index === 0);
+    input.checked = input.value === selected || (!selected && account.chain === preferredChain && !accounts.slice(0, index).some((item) => item.chain === preferredChain));
     const text = document.createElement('div');
     const row = document.createElement('div');
     row.className = 'row';
@@ -176,6 +177,12 @@ deny.addEventListener('click', async () => {
     await chrome.runtime.sendMessage({ type: 'WALLET51_SET_AUTH', origin, allowed: false });
   } catch (_) {}
   await closePage();
+});
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type === 'WALLET51_PENDING_CONNECT_CLEARED') {
+    closePage();
+  }
 });
 
 loadAccounts();

@@ -10,6 +10,10 @@
     "expandWindow": "ウィンドウを拡大",
     "username": "ユーザー名",
     "password": "パスワード",
+    "passphrase": "パスワード",
+    "enterPassphrase": "パスワードを入力",
+    "setPassphrase": "パスワードを設定",
+    "invalidPassphrase": "パスワードが正しくありません",
     "walletName": "ウォレット名",
     "confirm": "確認",
     "cancel": "キャンセル",
@@ -264,5 +268,29 @@
     "standard": "標準",
     "viewOnExplorer": "エクスプローラーで表示",
     "retry": "再試行"
+  },
+  "walletConnect": {
+    "title": "WalletConnect",
+    "connectDapp": "dApp に接続",
+    "subtitle": "WalletConnect の URI（wc: で始まる）を貼り付けます。",
+    "pair": "接続",
+    "sessions": "接続中のアプリ",
+    "noSessions": "セッションはありません",
+    "disconnect": "切断",
+    "sessionRequest": "接続リクエスト",
+    "sessionHint": "このアプリが現在の Ethereum アドレスで署名と取引を要求することを許可します。",
+    "missingProjectId": "cloud.reown.com でプロジェクトを作成し、.env の VITE_WALLETCONNECT_PROJECT_ID に設定してください。",
+    "needEthWallet": "先に Ethereum ウォレットを選択またはインポートしてください。",
+    "initFailed": "WalletConnect の初期化に失敗しました",
+    "failed": "操作に失敗しました"
+  },
+  "dappConnect": {
+    "title": "接続リクエスト",
+    "subtitle": "{{host}} が aegis への接続を要求しています",
+    "pickAccount": "接続するアドレスを選択",
+    "connect": "接続",
+    "reject": "拒否",
+    "needAccount": "先に利用可能なアドレスを選択してください。EVM サイトには 0x アドレスが必要です。",
+    "failed": "接続に失敗しました"
   }
 }

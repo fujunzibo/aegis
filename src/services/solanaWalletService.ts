@@ -2,38 +2,23 @@ import { Connection, PublicKey, Keypair, LAMPORTS_PER_SOL } from '@solana/web3.j
 import { getAssociatedTokenAddress, getAccount } from '@solana/spl-token';
 import bs58 from 'bs58';
 import store  from '../store';
-import { updateAsset } from '../store/slices/userSlice';
-import { NETWORKS, TOKENS } from '../utils/constants';
+import { TOKENS } from '../utils/constants';
 import { RpcConnectionError } from '../utils/rpcUtils';
-
-// Solana连接实例缓存
-const connectionCache = new Map<string, Connection>();
+import { createSolanaConnection, createWorkingSolanaConnection } from './solanaRpc';
 
 // 获取Solana连接实例
-export const getSolanaConnection = (networkId: string = 'SOLANA'): Connection => {
-  if (connectionCache.has(networkId)) {
-    return connectionCache.get(networkId)!;
-  }
-
-  const networkConfig = NETWORKS[networkId as keyof typeof NETWORKS];
-  if (!networkConfig) {
-    throw new Error(`不支持的网络: ${networkId}`);
-  }
-
-  const connection = new Connection(networkConfig.rpcUrl, 'confirmed');
-  connectionCache.set(networkId, connection);
-  return connection;
+export const getSolanaConnection = (_networkId: string = 'SOLANA'): Connection => {
+  return createSolanaConnection('processed');
 };
 
-// 创建Solana钱包
+const secretKeyToPhantomKey = (secretKey: Uint8Array): string => bs58.encode(secretKey);
+
+// 创建Solana钱包（私钥按 Phantom 习惯存 base58）
 export const createSolanaWallet = (): { publicKey: string; privateKey: string } => {
   const keypair = Keypair.generate();
-  const publicKey = keypair.publicKey.toString();
-  const privateKey = Buffer.from(keypair.secretKey).toString('hex');
-  
   return {
-    publicKey,
-    privateKey
+    publicKey: keypair.publicKey.toString(),
+    privateKey: secretKeyToPhantomKey(keypair.secretKey)
   };
 };
 
@@ -48,8 +33,16 @@ const bytesToKeypair = (bytes: Uint8Array): { publicKey: string; privateKey: str
   }
   return {
     publicKey: keypair.publicKey.toString(),
-    privateKey: Buffer.from(keypair.secretKey).toString('hex'),
+    privateKey: secretKeyToPhantomKey(keypair.secretKey),
   };
+};
+
+export const formatSolanaPrivateKeyForDisplay = (privateKey: string): string => {
+  try {
+    return importSolanaWalletFromPrivateKey(privateKey).privateKey;
+  } catch {
+    return privateKey;
+  }
 };
 
 const parseHexBytes = (hex: string): Uint8Array => {
@@ -113,7 +106,7 @@ export const getSolanaBalance = async (address: string): Promise<string> => {
       console.warn('无效的 Solana 地址，跳过查询:', address);
       return '0';
     }
-    const connection = getSolanaConnection();
+    const connection = await createWorkingSolanaConnection('processed');
     const publicKey = new PublicKey(address);
     const balance = await connection.getBalance(publicKey);
     return (balance / LAMPORTS_PER_SOL).toString();
@@ -130,7 +123,7 @@ export const getSplTokenBalance = async (
   decimals: number
 ): Promise<string> => {
   try {
-    const connection = getSolanaConnection();
+    const connection = await createWorkingSolanaConnection('processed');
     const walletPublicKey = new PublicKey(walletAddress);
     const tokenPublicKey = new PublicKey(tokenAddress);
     
@@ -165,100 +158,151 @@ export const fetchSolanaWalletBalances = async () => {
       return;
     }
 
-    console.log('开始获取Solana网络资产余额');
-
-    // 获取SOL余额
-    const solBalance = await getSolanaBalance(selectedWallet.address);
-    
-    // 获取SOL价格
-    let solPrice = '0';
-    try {
-      const { getTokenPrice } = await import('./price');
-      const tokenPrice = await getTokenPrice('SOL', 'SOLANA' as any);
-      solPrice = tokenPrice > 0 ? tokenPrice.toString() : '0';
-      console.log(`💰 获取 SOL 价格: $${solPrice}`);
-    } catch (error) {
-      console.warn(`获取 SOL 价格失败:`, error);
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(selectedWallet.address)) {
+      console.warn('当前钱包不是 Solana 地址，跳过 Solana 资产查询');
+      return;
     }
-    
-    // 更新Redux中的SOL余额（只更新余额大于0的资产）
-    const solBalanceNum = parseFloat(solBalance || '0');
-    if (solBalanceNum > 0) {
-      store.dispatch(updateAsset({
+
+    console.log('开始获取Solana网络资产余额');
+    const connection = await createWorkingSolanaConnection('confirmed');
+    const owner = new PublicKey(selectedWallet.address);
+    const { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } = await import('@solana/spl-token');
+
+    let solLamports = 0;
+    try {
+      solLamports = await connection.getBalance(owner, 'confirmed');
+    } catch (error) {
+      console.error('获取 SOL 余额失败:', error);
+      throw new RpcConnectionError('SOLANA');
+    }
+
+    const mintBalances = new Map<string, { amount: string; decimals: number }>();
+    try {
+      const [classicAccounts, token2022Accounts] = await Promise.all([
+        connection.getParsedTokenAccountsByOwner(owner, { programId: TOKEN_PROGRAM_ID }, 'confirmed'),
+        connection.getParsedTokenAccountsByOwner(owner, { programId: TOKEN_2022_PROGRAM_ID }, 'confirmed').catch(() => ({ value: [] as any[] }))
+      ]);
+      for (const item of [...classicAccounts.value, ...token2022Accounts.value]) {
+        const info = item.account.data?.parsed?.info;
+        const mint = info?.mint;
+        const tokenAmount = info?.tokenAmount;
+        if (!mint || !tokenAmount) continue;
+        const uiAmount = tokenAmount.uiAmount;
+        if (!uiAmount || uiAmount <= 0) continue;
+        mintBalances.set(mint, {
+          amount: tokenAmount.uiAmountString || String(uiAmount),
+          decimals: Number(tokenAmount.decimals || 0)
+        });
+      }
+    } catch (error) {
+      console.warn('批量读取 SPL 账户失败，改为逐个查询:', error);
+      const solanaTokens = Object.values(TOKENS).filter(token =>
+        typeof token === 'object' &&
+        token !== null &&
+        'network' in token &&
+        token.network === 'SOLANA' &&
+        token.address !== 'native'
+      ) as Array<{ address: string; decimals: number }>;
+      const tokenResults = await Promise.all(
+        solanaTokens.map(async (token) => {
+          const balance = await getSplTokenBalance(selectedWallet.address, token.address, token.decimals);
+          return { mint: token.address, balance, decimals: token.decimals };
+        })
+      );
+      for (const item of tokenResults) {
+        if (parseFloat(item.balance || '0') > 0) {
+          mintBalances.set(item.mint, { amount: item.balance, decimals: item.decimals });
+        }
+      }
+    }
+
+    const solanaTokens = Object.values(TOKENS).filter(token =>
+      typeof token === 'object' &&
+      token !== null &&
+      'network' in token &&
+      token.network === 'SOLANA' &&
+      token.address !== 'native'
+    ) as Array<{ symbol: string; address: string; decimals: number; name?: string }>;
+
+    const assetsWithBalance: Array<{
+      symbol: string;
+      name: string;
+      balance: string;
+      contractAddress: string;
+      decimals: number;
+    }> = [];
+
+    const solBalance = (solLamports / LAMPORTS_PER_SOL).toString();
+    if (parseFloat(solBalance) > 0) {
+      assetsWithBalance.push({
         symbol: 'SOL',
         name: 'Solana',
         balance: solBalance,
-        price: solPrice,
-        network: 'SOLANA',
         contractAddress: 'native',
-        decimals: 9,
-        walletAddress: selectedWallet.address
-      }));
-      console.log('SOL余额:', solBalance);
-    } else {
-      console.log(`⏭️ 跳过余额为0的SOL资产，余额: ${solBalance}`);
+        decimals: 9
+      });
     }
 
-    // 获取Solana代币列表
-    const solanaTokens = Object.values(TOKENS).filter(token => 
-      typeof token === 'object' && 
-      token !== null && 
-      'network' in token && 
-      token.network === 'SOLANA' && 
-      token.address !== 'native'
-    );
-
-    // 获取SPL代币余额
+    const knownMints = new Set<string>();
     for (const token of solanaTokens) {
-      if (typeof token === 'object' && token !== null) {
-        const { symbol, address, decimals } = token as { 
-          symbol: string; 
-          address: string; 
-          decimals: number;
-          name?: string;
+      knownMints.add(token.address);
+      const found = mintBalances.get(token.address);
+      if (!found) continue;
+      assetsWithBalance.push({
+        symbol: token.symbol,
+        name: token.name || token.symbol,
+        balance: found.amount,
+        contractAddress: token.address,
+        decimals: found.decimals || token.decimals
+      });
+    }
+    for (const [mint, found] of mintBalances) {
+      if (knownMints.has(mint)) continue;
+      assetsWithBalance.push({
+        symbol: mint.slice(0, 4).toUpperCase(),
+        name: mint,
+        balance: found.amount,
+        contractAddress: mint,
+        decimals: found.decimals
+      });
+    }
+
+    if (assetsWithBalance.length === 0) {
+      console.log('⏭️ Solana 网络无余额资产');
+      return;
+    }
+
+    const { updateAssets } = await import('../store/slices/userSlice');
+    store.dispatch(updateAssets(assetsWithBalance.map((asset) => ({
+      ...asset,
+      price: '0',
+      network: 'SOLANA',
+      walletAddress: selectedWallet.address
+    }))));
+
+    try {
+      const { getBatchTokenPrices } = await import('./price');
+      const priceMap = await getBatchTokenPrices(
+        assetsWithBalance.map((asset) => ({ symbol: asset.symbol, network: 'SOLANA' }))
+      );
+      store.dispatch(updateAssets(assetsWithBalance.map((asset) => {
+        const price = priceMap.get(`${asset.symbol}_SOLANA`) || 0;
+        return {
+          ...asset,
+          price: price > 0 ? price.toString() : '0',
+          network: 'SOLANA',
+          walletAddress: selectedWallet.address
         };
-        
-        const tokenBalance = await getSplTokenBalance(
-          selectedWallet.address,
-          address,
-          decimals
-        );
-        
-        // 获取代币价格
-        let tokenPrice = '0';
-        try {
-          const { getTokenPrice } = await import('./price');
-          const price = await getTokenPrice(symbol, 'SOLANA' as any);
-          tokenPrice = price > 0 ? price.toString() : '0';
-          console.log(`💰 获取 ${symbol} 价格: $${tokenPrice}`);
-        } catch (error) {
-          console.warn(`获取 ${symbol} 价格失败:`, error);
-        }
-        
-        // 更新Redux中的代币余额（只更新余额大于0的资产）
-        const tokenBalanceNum = parseFloat(tokenBalance || '0');
-        if (tokenBalanceNum > 0) {
-          store.dispatch(updateAsset({
-            symbol,
-            name: symbol, // 使用symbol作为名称，避免token.name可能不存在的问题
-            balance: tokenBalance,
-            price: tokenPrice,
-            network: 'SOLANA',
-            contractAddress: address,
-            decimals,
-            walletAddress: selectedWallet.address
-          }));
-          console.log(`${symbol}余额:`, tokenBalance);
-        } else {
-          console.log(`⏭️ 跳过余额为0的SPL代币: ${symbol}, 余额: ${tokenBalance}`);
-        }
-      }
+      })));
+    } catch (error) {
+      console.warn('获取 Solana 代币价格失败:', error);
     }
 
     console.log('Solana网络资产余额获取完成');
   } catch (error) {
     console.error('获取Solana钱包余额失败:', error);
-    throw error;
+    if (error instanceof RpcConnectionError) throw error;
+    throw new RpcConnectionError('SOLANA');
   }
 };
 

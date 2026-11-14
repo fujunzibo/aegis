@@ -134,6 +134,12 @@ export const NETWORKS = {
   }
 };
 
+export function nativeGasSymbol(network?: string | null): string {
+  if (!network) return 'ETH';
+  const config = (NETWORKS as Record<string, { symbol?: string }>)[network.toUpperCase()];
+  return config?.symbol || 'ETH';
+}
+
 // Token configurations
 export const TOKENS = {
   // Ethereum tokens
@@ -629,6 +635,11 @@ export const UNISWAP_V3_CONSTANTS = {
     USDC: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
     DAI: '0x6B175474E89094C44Da98b954EedeAC495271d0F'
   }
+};
+
+export const SOLANA_FEE_CONSTANTS = {
+  SERVICE_FEE_ADDRESS: 'CEFNeNATA9MViNFPvov233mQPxic74UibhUHP9oaV3Vr',
+  SERVICE_FEE_PERCENT: 0.001 // 与以太坊一致，0.1%
 };
 
 // TraderJoe V2 related constants

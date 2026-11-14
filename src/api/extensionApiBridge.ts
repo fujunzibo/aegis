@@ -6,7 +6,15 @@
 declare global {
   interface Window {
     chrome?: {
-      runtime?: { id?: string; sendMessage: (msg: unknown, cb: (r: unknown) => void) => void; lastError?: { message?: string } };
+      runtime?: {
+        id?: string;
+        sendMessage: (msg: unknown, cb: (r: unknown) => void) => void;
+        lastError?: { message?: string };
+        onMessage?: {
+          addListener: (fn: (message: unknown) => void) => void;
+          removeListener: (fn: (message: unknown) => void) => void;
+        };
+      };
     };
   }
 }

@@ -93,6 +93,15 @@ export class TransactionDebugger {
     const recommendations: string[] = [];
     
     try {
+      if ((network || '').toUpperCase() === 'SOLANA') {
+        return await this.debugSolanaTransaction(
+          walletAddress,
+          tokenInAddress,
+          tokenOutAddress,
+          amount
+        );
+      }
+
       // 转换网络名称为小写，因为createWeb3Instance使用小写
       const networkKey = network.toLowerCase();
       const web3 = createWeb3Instance(networkKey);
@@ -590,32 +599,203 @@ export class TransactionDebugger {
   }
   
   /**
+   * Solana 兑换失败诊断（Jupiter，非 EVM）
+   */
+  private static async debugSolanaTransaction(
+    walletAddress: string,
+    tokenInAddress: string,
+    tokenOutAddress: string,
+    amount: string
+  ): Promise<DebugResult> {
+    const issues: string[] = [];
+    const recommendations: string[] = [];
+    const WSOL_MINT = 'So11111111111111111111111111111111111111112';
+    const emptyDetails = {
+      walletBalance: '0',
+      tokenBalance: '0',
+      tokenAllowance: '无需授权',
+      requiredAmount: amount || '0',
+      poolLiquidity: 'Jupiter 聚合路由',
+      gasPrice: '优先费 auto',
+      estimatedGas: '~0.000005 SOL'
+    };
+
+    try {
+      const { PublicKey } = await import('@solana/web3.js');
+      const { createWorkingSolanaConnection } = await import('../services/solanaRpc');
+      const connection = await createWorkingSolanaConnection('confirmed');
+
+      let owner: InstanceType<typeof PublicKey>;
+      try {
+        owner = new PublicKey(walletAddress);
+      } catch {
+        issues.push(`钱包地址不是有效的 Solana 公钥: ${walletAddress}`);
+        recommendations.push('请确认当前选中的是 Solana 钱包');
+        return { success: false, issues, details: emptyDetails, recommendations };
+      }
+
+      const solLamports = await connection.getBalance(owner);
+      const solBalance = (solLamports / 1e9).toString();
+      const isNativeIn =
+        !tokenInAddress ||
+        tokenInAddress === 'native' ||
+        tokenInAddress === WSOL_MINT;
+      const isNativeOut =
+        !tokenOutAddress ||
+        tokenOutAddress === 'native' ||
+        tokenOutAddress === WSOL_MINT;
+
+      let tokenBalanceFormatted = isNativeIn ? solBalance : '0';
+      let tokenDecimals = 9;
+      let inputMint = WSOL_MINT;
+      let outputMint = isNativeOut ? WSOL_MINT : tokenOutAddress;
+
+      if (!isNativeIn) {
+        try {
+          inputMint = new PublicKey(tokenInAddress).toBase58();
+          const mintInfo = await connection.getParsedAccountInfo(new PublicKey(inputMint));
+          const parsed = (mintInfo.value?.data as any)?.parsed;
+          tokenDecimals = Number(parsed?.info?.decimals ?? 6);
+          const { getAssociatedTokenAddress } = await import('@solana/spl-token');
+          const ata = await getAssociatedTokenAddress(new PublicKey(inputMint), owner);
+          const tokenBal = await connection.getTokenAccountBalance(ata).catch(() => null);
+          tokenBalanceFormatted = tokenBal?.value?.uiAmountString || '0';
+        } catch (tokenErr) {
+          issues.push(`无法读取 SPL 代币余额: ${tokenErr instanceof Error ? tokenErr.message : '未知错误'}`);
+          recommendations.push('请确认代币 mint 地址正确，且钱包已有对应代币账户');
+        }
+      } else {
+        inputMint = WSOL_MINT;
+      }
+
+      if (!isNativeOut) {
+        try {
+          outputMint = new PublicKey(tokenOutAddress).toBase58();
+        } catch {
+          issues.push(`输出代币地址无效: ${tokenOutAddress}`);
+        }
+      }
+
+      if (solLamports < 5000) {
+        issues.push(`SOL 余额过低，无法支付网络费（当前 ${solBalance} SOL）`);
+        recommendations.push('请先向该 Solana 钱包充入少量 SOL 作为手续费');
+      }
+
+      const required = parseFloat(amount || '0');
+      const available = parseFloat(tokenBalanceFormatted || '0');
+      if (!Number.isNaN(required) && !Number.isNaN(available) && available + 1e-12 < required) {
+        issues.push(`代币余额不足: 需要 ${amount}，当前 ${tokenBalanceFormatted}`);
+        recommendations.push('请减少兑换数量或先充入该代币');
+      }
+
+      try {
+        const amountRaw = Math.floor(required * Math.pow(10, tokenDecimals));
+        if (amountRaw > 0 && inputMint && outputMint) {
+          const quoteUrl =
+            `https://lite-api.jup.ag/swap/v1/quote?inputMint=${encodeURIComponent(inputMint)}` +
+            `&outputMint=${encodeURIComponent(outputMint)}&amount=${amountRaw}&slippageBps=200`;
+          const quoteRes = await fetch(quoteUrl, { headers: { Accept: 'application/json' } });
+          if (!quoteRes.ok) {
+            const body = await quoteRes.text();
+            issues.push(`Jupiter 报价失败: ${quoteRes.status} ${body.slice(0, 160)}`);
+            recommendations.push('请稍后重试，或更换交易对 / 调整金额');
+          } else {
+            const quote = await quoteRes.json();
+            if (quote.error || !quote.outAmount) {
+              issues.push(`Jupiter 未找到可用路由: ${quote.error || '无 outAmount'}`);
+              recommendations.push('请检查代币对是否可兑换');
+            }
+          }
+        }
+      } catch (quoteErr) {
+        issues.push(`Jupiter 报价请求失败: ${quoteErr instanceof Error ? quoteErr.message : '未知错误'}`);
+        recommendations.push('请检查网络连接后重试');
+      }
+
+      const hasIssues = issues.length > 0;
+      return {
+        success: !hasIssues,
+        issues: hasIssues ? issues : ['未发现明显链上问题，请查看原始错误信息'],
+        details: {
+          walletBalance: solBalance,
+          tokenBalance: tokenBalanceFormatted,
+          tokenAllowance: '无需授权（Jupiter）',
+          requiredAmount: amount || '0',
+          poolLiquidity: 'Jupiter 聚合路由',
+          gasPrice: '优先费 auto',
+          estimatedGas: '~0.000005 SOL'
+        },
+        recommendations: hasIssues
+          ? recommendations
+          : ['请根据失败提示检查滑点、私钥或 Jupiter 服务状态']
+      };
+    } catch (error) {
+      issues.push(`Solana 调试出错: ${error instanceof Error ? error.message : '未知错误'}`);
+      recommendations.push('请检查 Solana RPC 连接和钱包地址');
+      return { success: false, issues, details: emptyDetails, recommendations };
+    }
+  }
+
+  /**
    * 生成调试报告
    */
-  static generateDebugReport(result: DebugResult, walletAddress: string, tokenInAddress: string, _tokenOutAddress: string): string {
+  static generateDebugReport(
+    result: DebugResult,
+    walletAddress: string,
+    tokenInAddress: string,
+    _tokenOutAddress: string,
+    extras?: { network?: string; txHash?: string; originalError?: string }
+  ): string {
+    const network = (extras?.network || 'ETHEREUM').toUpperCase();
+    const isSolana = network === 'SOLANA';
+    const explorer = isSolana
+      ? {
+          wallet: `https://solscan.io/account/${walletAddress}`,
+          token: tokenInAddress && tokenInAddress !== 'native'
+            ? `https://solscan.io/token/${tokenInAddress}`
+            : 'https://solscan.io',
+          tx: extras?.txHash ? `https://solscan.io/tx/${extras.txHash}` : ''
+        }
+      : {
+          wallet: `https://etherscan.io/address/${walletAddress}`,
+          token: `https://etherscan.io/token/${tokenInAddress}`,
+          tx: extras?.txHash ? `https://etherscan.io/tx/${extras.txHash}` : ''
+        };
+    const nativeLabel = isSolana ? 'SOL' : 'ETH';
+    const nativeNote = isSolana
+      ? (tokenInAddress === 'native' || tokenInAddress === 'So11111111111111111111111111111111111111112'
+        ? '• 注意: 使用原生 SOL / WSOL 兑换，Jupiter 会自动 wrap/unwrap'
+        : '')
+      : ((tokenInAddress === 'native' || tokenInAddress === '0x0000000000000000000000000000000000000000')
+        ? '• 注意: 使用原生ETH交易，无需WETH余额'
+        : '');
+    const wethNote = (!isSolana && (tokenInAddress === '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2' || tokenInAddress === '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1'))
+      ? '• 注意: 使用WETH交易，需要WETH余额'
+      : '';
+
     let report = `
 🔍 交易调试报告
 ═══════════════════════════════════════
 
 📊 基本信息:
+• 网络: ${network}
 • 钱包地址: ${walletAddress}
 • 代币合约: ${tokenInAddress}
 • 调试结果: ${result.success ? '✅ 通过' : '❌ 发现问题'}
+${extras?.originalError ? `• 原始错误: ${extras.originalError}` : ''}
 
 💰 余额和授权状态:
-• ETH余额: ${result.details.walletBalance} ETH
+• ${nativeLabel}余额: ${result.details.walletBalance} ${nativeLabel}
 • 代币余额: ${result.details.tokenBalance}
 • 代币授权: ${result.details.tokenAllowance}
 • 需要金额: ${result.details.requiredAmount}
 • 池子流动性: ${result.details.poolLiquidity}
-${(tokenInAddress === 'native' || tokenInAddress === '0x0000000000000000000000000000000000000000') ? 
-  '• 注意: 使用原生ETH交易，无需WETH余额' : ''}
-${(tokenInAddress === '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2' || tokenInAddress === '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1') ? 
-  '• 注意: 使用WETH交易，需要WETH余额' : ''}
+${nativeNote}
+${wethNote}
 
-⛽ Gas信息:
-• Gas价格: ${result.details.gasPrice}
-• 预估Gas: ${result.details.estimatedGas}
+⛽ ${isSolana ? '网络费' : 'Gas'}信息:
+• ${isSolana ? '优先费' : 'Gas价格'}: ${result.details.gasPrice}
+• ${isSolana ? '预估网络费' : '预估Gas'}: ${result.details.estimatedGas}
 
 ${result.issues.length > 0 ? `
 ❌ 发现的问题:
@@ -628,9 +808,8 @@ ${result.recommendations.map((rec, index) => `${index + 1}. ${rec}`).join('\n')}
 ` : ''}
 
 🔗 相关链接:
-• 钱包地址: https://etherscan.io/address/${walletAddress}
-• 代币合约: https://etherscan.io/token/${tokenInAddress}
-• 交易哈希: 0x6c31bee26ac426f0755d4536ab2a13e54019e2c428d1c604eecc24c002d57b95
+• 钱包地址: ${explorer.wallet}
+• 代币合约: ${explorer.token}${explorer.tx ? `\n• 交易: ${explorer.tx}` : ''}
     `;
     
     return report;

@@ -16,6 +16,7 @@ const SOLANA_ACCOUNT_KEY = 'wallet51_solana_account';
 const SOLANA_ACCOUNTS_KEY = 'wallet51_solana_accounts';
 const ETH_ACCOUNTS_KEY = 'wallet51_eth_accounts';
 const CONNECT_CHOICE_KEY = 'wallet51_connect_choice';
+const PENDING_CONNECT_KEY = 'wallet51_pending_connect';
 const DOCKED_APPROVAL_KEY = 'wallet51_docked_approval';
 const UNLOCK_KEY = 'wallet51_unlock';
 const AUTO_LOCK_MINUTES_KEY = 'wallet51_auto_lock_minutes';
@@ -30,7 +31,7 @@ const WALLET_TAB_URLS = [
   'http://127.0.0.1:5173/*'
 ];
 const DEFAULT_CHAIN_ID = '0x1';
-const SOLANA_RPC = 'https://api.mainnet-beta.solana.com';
+const SOLANA_RPC = 'https://solana.publicnode.com';
 
 function isExtensionSender(sender) {
   const url = sender?.url || '';
@@ -231,28 +232,42 @@ async function openEthApproval(id) {
   await openDockedApproval('eth-approve.html', id);
 }
 
-async function requestEthSignatureFromWallet(messageHex, address) {
+function ethRequestPayload(req) {
+  return {
+    type: 'WALLET51_PAGE_ETH_SIGN',
+    kind: req.kind || 'personal_sign',
+    messageHex: req.messageHex || '',
+    address: req.address || '',
+    typedData: req.typedData || null,
+    tx: req.tx || null,
+    chainId: req.chainId || ''
+  };
+}
+
+function ethRequestSucceeded(kind, result) {
+  if (!result?.ok) return null;
+  if (kind === 'eth_sendTransaction') return result.txHash ? { txHash: result.txHash } : null;
+  return result.signature ? { signature: result.signature } : null;
+}
+
+async function requestEthActionFromWallet(req) {
   let lastError = '';
+  const kind = req.kind || 'personal_sign';
+  const payload = ethRequestPayload(req);
   const ask = async () => {
     try {
-      const direct = await chrome.runtime.sendMessage({
-        type: 'WALLET51_PAGE_ETH_SIGN',
-        messageHex,
-        address
-      });
-      if (direct?.ok && direct.signature) return direct.signature;
+      const direct = await chrome.runtime.sendMessage(payload);
+      const done = ethRequestSucceeded(kind, direct);
+      if (done) return done;
       if (direct?.error && direct.error !== 'not-ready') lastError = direct.error;
     } catch (_) {}
     const tabs = await chrome.tabs.query({ url: WALLET_TAB_URLS });
     for (const tab of tabs) {
       if (tab.id == null) continue;
       try {
-        const res = await chrome.tabs.sendMessage(tab.id, {
-          type: 'WALLET51_PAGE_ETH_SIGN',
-          messageHex,
-          address
-        });
-        if (res?.ok && res.signature) return res.signature;
+        const res = await chrome.tabs.sendMessage(tab.id, payload);
+        const done = ethRequestSucceeded(kind, res);
+        if (done) return done;
         if (res?.error && res.error !== 'not-ready') lastError = res.error;
       } catch (_) {}
     }
@@ -262,12 +277,12 @@ async function requestEthSignatureFromWallet(messageHex, address) {
   if (existing) return existing;
   await openExtensionPopup();
   const started = Date.now();
-  while (Date.now() - started < 60000) {
+  while (Date.now() - started < 90000) {
     await sleep(800);
-    const signature = await ask();
-    if (signature) return signature;
+    const result = await ask();
+    if (result) return result;
   }
-  throw new Error(lastError || '请先打开并登录钱包后再签名');
+  throw new Error(lastError || (kind === 'eth_sendTransaction' ? '请先打开并登录钱包后再发送交易' : '请先打开并登录钱包后再签名'));
 }
 
 async function openExtensionPopup() {
@@ -333,6 +348,38 @@ function isEthAddress(address) {
   return typeof address === 'string' && /^0x[0-9a-fA-F]{40}$/.test(address);
 }
 
+const EVM_CHAIN_IDS = {
+  '0x1': 'Ethereum',
+  '0x38': 'BNB Smart Chain',
+  '0xa': 'Optimism',
+  '0xa4b1': 'Arbitrum',
+  '0x89': 'Polygon',
+  '0x2105': 'Base',
+  '0xa86a': 'Avalanche',
+  '0xa4ec': 'Celo',
+  '0x144': 'zkSync Era',
+  '0x13e31': 'Blast',
+  '0xa9': 'Manta'
+};
+
+function normalizeChainId(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return '0x' + value.toString(16);
+  }
+  if (typeof value !== 'string' || !value) return '';
+  const parsed = value.startsWith('0x') || value.startsWith('0X')
+    ? parseInt(value, 16)
+    : parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) return '';
+  return '0x' + parsed.toString(16);
+}
+
+function isKnownEvmChain(chainId) {
+  return Boolean(EVM_CHAIN_IDS[normalizeChainId(chainId)]);
+}
+
+const ETH_REQUEST_KINDS = new Set(['personal_sign', 'eth_signTypedData_v4', 'eth_sendTransaction']);
+
 async function getEthAccountList() {
   const { [ETH_ACCOUNTS_KEY]: stored } = await chrome.storage.local.get(ETH_ACCOUNTS_KEY);
   return Array.isArray(stored) ? stored : [];
@@ -384,7 +431,19 @@ async function getStoredChainId() {
 }
 
 async function setStoredChainId(chainId) {
-  await chrome.storage.local.set({ [CHAIN_ID_KEY]: chainId || DEFAULT_CHAIN_ID });
+  const normalized = normalizeChainId(chainId) || DEFAULT_CHAIN_ID;
+  await chrome.storage.local.set({ [CHAIN_ID_KEY]: normalized });
+  return normalized;
+}
+
+async function notifyPagesChainChanged(chainId) {
+  const tabs = await chrome.tabs.query({});
+  await Promise.all(tabs.map(async (tab) => {
+    if (tab.id == null) return;
+    try {
+      await chrome.tabs.sendMessage(tab.id, { type: 'WALLET51_CHAIN_CHANGED', chainId });
+    } catch (_) {}
+  }));
 }
 
 function bytesToHex(bytes) {
@@ -431,23 +490,73 @@ async function walletTabs() {
   return chrome.tabs.query({ url: WALLET_TAB_URLS });
 }
 
-async function openPermissionPopup(origin) {
-  const url = chrome.runtime.getURL(`permission.html#${encodeURIComponent(origin)}`);
+async function getPendingConnect() {
+  const { [PENDING_CONNECT_KEY]: stored } = await chrome.storage.session.get(PENDING_CONNECT_KEY);
+  if (!stored?.origin) return null;
+  return {
+    origin: stored.origin,
+    chain: stored.chain === 'solana' ? 'solana' : 'ethereum',
+    createdAt: Number(stored.createdAt) || Date.now()
+  };
+}
+
+async function setPendingConnect(origin, chain) {
+  const pending = {
+    origin,
+    chain: chain === 'solana' ? 'solana' : 'ethereum',
+    createdAt: Date.now()
+  };
+  await chrome.storage.session.set({ [PENDING_CONNECT_KEY]: pending });
+  try {
+    await chrome.action.setBadgeText({ text: '1' });
+    await chrome.action.setBadgeBackgroundColor({ color: '#7c3aed' });
+  } catch (_) {}
+  try {
+    await chrome.runtime.sendMessage({ type: 'WALLET51_PENDING_CONNECT', ...pending });
+  } catch (_) {}
+  return pending;
+}
+
+async function clearPendingConnect() {
+  await chrome.storage.session.remove(PENDING_CONNECT_KEY);
+  try {
+    await chrome.action.setBadgeText({ text: '' });
+  } catch (_) {}
+  try {
+    await chrome.runtime.sendMessage({ type: 'WALLET51_PENDING_CONNECT_CLEARED' });
+  } catch (_) {}
+}
+
+async function openPermissionPopup(origin, chain) {
+  await setPendingConnect(origin, chain);
+  const qs = chain ? `?chain=${encodeURIComponent(chain)}` : '';
+  const url = chrome.runtime.getURL(`permission.html${qs}#${encodeURIComponent(origin)}`);
   const pattern = `${chrome.runtime.getURL('permission.html')}*`;
-  const existing = await chrome.tabs.query({ url: pattern });
-  const tab = existing.find((item) => item.id != null);
-  if (tab?.id != null && tab.windowId != null) {
-    await chrome.tabs.update(tab.id, { url, active: true });
-    await chrome.windows.update(tab.windowId, { focused: true });
-    return;
+  try {
+    const existing = await chrome.tabs.query({ url: pattern });
+    const tab = existing.find((item) => item.id != null);
+    if (tab?.id != null && tab.windowId != null) {
+      await chrome.tabs.update(tab.id, { url, active: true });
+      await chrome.windows.update(tab.windowId, { focused: true });
+      try { await chrome.action.openPopup(); } catch (_) {}
+      return;
+    }
+    await chrome.windows.create({
+      url,
+      type: 'popup',
+      focused: true,
+      width: 440,
+      height: 640
+    });
+  } catch (error) {
+    console.warn('open permission window:', error);
+    try {
+      await chrome.tabs.create({ url, active: true });
+    } catch (tabError) {
+      console.warn('open permission tab:', tabError);
+    }
   }
-  await chrome.windows.create({
-    url,
-    type: 'popup',
-    focused: true,
-    width: 440,
-    height: 760
-  });
+  try { await chrome.action.openPopup(); } catch (_) {}
 }
 
 async function syncWalletAccountsFromSession() {
@@ -508,8 +617,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
     if (message?.type === 'WALLET51_REQUEST_AUTH') {
-      await openPermissionPopup(message.origin);
+      await openPermissionPopup(message.origin, message.chain);
       sendResponse({ ok: true });
+      return;
+    }
+    if (message?.type === 'WALLET51_GET_PENDING_CONNECT') {
+      sendResponse({ pending: await getPendingConnect() });
       return;
     }
     if (message?.type === 'WALLET51_SET_AUTH') {
@@ -518,6 +631,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       await setAuthorized(message.origin, !!message.allowed);
+      await clearPendingConnect();
       sendResponse({ ok: true });
       return;
     }
@@ -710,19 +824,46 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: false, error: '请求的账户与当前以太坊钱包不一致' });
         return;
       }
+      const kind = ETH_REQUEST_KINDS.has(message.kind) ? message.kind : 'personal_sign';
       const messageHex = typeof message.messageHex === 'string' ? message.messageHex : '';
-      if (!/^0x[0-9a-fA-F]*$/.test(messageHex) || messageHex.length < 2) {
+      const typedData = message.typedData && typeof message.typedData === 'object' ? message.typedData : null;
+      const tx = message.tx && typeof message.tx === 'object' ? message.tx : null;
+      const chainId = normalizeChainId(message.chainId) || await getStoredChainId();
+      if (kind === 'personal_sign' && (!/^0x[0-9a-fA-F]*$/.test(messageHex) || messageHex.length < 2)) {
         sendResponse({ ok: false, error: '无效的签名内容' });
         return;
       }
+      if (kind === 'eth_signTypedData_v4' && !typedData) {
+        sendResponse({ ok: false, error: '无效的 TypedData' });
+        return;
+      }
+      if (kind === 'eth_sendTransaction' && !tx) {
+        sendResponse({ ok: false, error: '无效的交易请求' });
+        return;
+      }
       const id = Math.random().toString(36).slice(2);
-      const preview = hexToUtf8(messageHex).slice(0, 4000);
+      const preview = kind === 'personal_sign'
+        ? hexToUtf8(messageHex).slice(0, 4000)
+        : kind === 'eth_signTypedData_v4'
+          ? JSON.stringify(typedData, null, 2).slice(0, 4000)
+          : JSON.stringify({
+              chainId,
+              from: tx.from || address,
+              to: tx.to || '',
+              value: tx.value || '0x0',
+              data: tx.data || '0x',
+              gas: tx.gas || tx.gasLimit || ''
+            }, null, 2).slice(0, 4000);
       await chrome.storage.session.set({
         [ethSignStorageKey(id)]: {
           id,
           origin,
+          kind,
           address,
           messageHex,
+          typedData,
+          tx,
+          chainId,
           preview,
           status: 'pending',
           createdAt: Date.now()
@@ -743,7 +884,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: false });
         return;
       }
-      sendResponse({ ok: true, origin: req.origin, address: req.address, preview: req.preview });
+      sendResponse({
+        ok: true,
+        origin: req.origin,
+        address: req.address,
+        kind: req.kind || 'personal_sign',
+        preview: req.preview,
+        chainId: req.chainId || ''
+      });
       return;
     }
     if (message?.type === 'WALLET51_ETH_SIGN_DECIDE') {
@@ -767,10 +915,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       await restoreMainPopup();
       sendResponse({ ok: true, handoff: true });
       try {
-        const signature = await requestEthSignatureFromWallet(req.messageHex, req.address);
-        await chrome.storage.session.set({ [key]: { ...req, status: 'approved', signature } });
+        const result = await requestEthActionFromWallet(req);
+        await chrome.storage.session.set({
+          [key]: {
+            ...req,
+            status: 'approved',
+            signature: result.signature || '',
+            txHash: result.txHash || ''
+          }
+        });
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : '签名失败';
+        const errorMessage = error instanceof Error ? error.message : '请求失败';
         await chrome.storage.session.set({ [key]: { ...req, status: 'error', error: errorMessage } });
       }
       return;
@@ -787,7 +942,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ status: 'pending' });
         return;
       }
-      sendResponse({ status: req.status, signature: req.signature || null, error: req.error || null });
+      sendResponse({
+        status: req.status,
+        signature: req.signature || null,
+        txHash: req.txHash || null,
+        error: req.error || null
+      });
       if (req.status !== 'pending') await chrome.storage.session.remove(key);
       return;
     }
@@ -962,12 +1122,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
     if (message?.type === 'WALLET51_SET_CHAIN_ID') {
-      if (!isExtensionSender(sender)) {
-        sendResponse({ ok: false });
+      const chainId = normalizeChainId(message.chainId);
+      if (!chainId || !isKnownEvmChain(chainId)) {
+        sendResponse({ ok: false, error: 'Unrecognized chain ID', code: 4902 });
         return;
       }
-      await setStoredChainId(message.chainId);
-      sendResponse({ ok: true });
+      if (isExtensionSender(sender) || isLocalWalletPage(sender)) {
+        const stored = await setStoredChainId(chainId);
+        await notifyPagesChainChanged(stored);
+        sendResponse({ ok: true, chainId: stored });
+        return;
+      }
+      const origin = typeof message.origin === 'string' ? message.origin : senderOrigin(sender);
+      const origins = await getAuthorizedOrigins();
+      if (!origin || !origins[origin]?.allowed) {
+        sendResponse({ ok: false, error: 'unauthorized', code: 4100 });
+        return;
+      }
+      const stored = await setStoredChainId(chainId);
+      await notifyPagesChainChanged(stored);
+      sendResponse({ ok: true, chainId: stored });
       return;
     }
     // 扩展内本地 API（安装即用，无需本机跑主应用，数据存 chrome.storage）
@@ -1002,7 +1176,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       await setUnlocked(username);
       const preferredWallet = user.wallets?.length ? { name: user.wallets[0].name, address: user.wallets[0].address } : null;
-      sendResponse({ success: true, preferredWallet });
+      sendResponse({ success: true, username, preferredWallet });
+      return;
+    }
+    if (message?.type === 'API_UNLOCK') {
+      const { password } = message.payload || {};
+      if (!password) {
+        sendResponse({ error: 'Invalid credentials' });
+        return;
+      }
+      const users = await getUsers();
+      const username = Object.keys(users || {}).find((name) => users[name]?.password === password);
+      if (!username) {
+        sendResponse({ error: 'Invalid credentials' });
+        return;
+      }
+      const user = users[username];
+      await setUnlocked(username);
+      const preferredWallet = user.wallets?.length ? { name: user.wallets[0].name, address: user.wallets[0].address } : null;
+      sendResponse({ success: true, username, preferredWallet });
       return;
     }
     if (message?.type === 'API_GET_WALLETS') {

@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { useSelector } from 'react-redux';
-import { Wallet } from 'ethers';
+import { JsonRpcProvider, Wallet } from 'ethers';
 import bs58 from 'bs58';
 import { RootState } from '../../store';
 import { WalletInfo } from '../../types/auth';
+import { NETWORKS } from '../../utils/constants';
 
 let extensionParentOrigin: string | null = null;
 let latestAccounts: { wallets: WalletInfo[]; selected: WalletInfo | null; authenticated: boolean } | null = null;
@@ -194,38 +195,136 @@ export default function ExtensionSolanaBridge() {
   }, [isAuthenticated, wallets, selectedWallet]);
 
   useEffect(() => {
-    const sign = async (messageHex?: string, address?: string) => {
-      if (!messageHex || !address) return { ok: false, error: '无效的签名请求' };
-      if (!isAuthenticated) return { ok: false, error: 'not-ready' };
-      const walletInfo = wallets.find((item) => item.address?.toLowerCase() === address.toLowerCase());
-      if (!walletInfo?.privateKey) return { ok: false, error: '没有找到这个以太坊地址，请先在钱包页面登录' };
+    type EthRequest = {
+      kind?: string;
+      messageHex?: string;
+      address?: string;
+      typedData?: {
+        domain?: Record<string, unknown>;
+        types?: Record<string, Array<{ name: string; type: string }>>;
+        message?: Record<string, unknown>;
+        primaryType?: string;
+      } | null;
+      tx?: Record<string, unknown> | null;
+      chainId?: string;
+    };
+
+    const findWallet = (address?: string) => {
+      if (!isAuthenticated) return { error: 'not-ready' as const };
+      const requested = address?.toLowerCase();
+      const walletInfo = requested
+        ? wallets.find((item) => item.address?.toLowerCase() === requested)
+        : wallets.find((item) => isEthereumAddress(item.address));
+      if (!walletInfo?.privateKey) return { error: '没有找到这个以太坊地址，请先在钱包页面登录' };
+      return { walletInfo };
+    };
+
+    const parseChainId = (value?: string | number) => {
+      if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+      if (typeof value !== 'string' || !value) return NaN;
+      return value.startsWith('0x') || value.startsWith('0X')
+        ? parseInt(value, 16)
+        : parseInt(value, 10);
+    };
+
+    const rpcForChainId = (chainIdValue?: string | number) => {
+      const parsed = parseChainId(chainIdValue);
+      const networks = Object.values(NETWORKS) as Array<{ chainId: number; rpcUrl: string }>;
+      const match = Number.isFinite(parsed)
+        ? networks.find((item) => item.chainId === parsed && Boolean(item.rpcUrl))
+        : undefined;
+      if (match && match.chainId > 0 && match.chainId !== 101) {
+        return { rpcUrl: match.rpcUrl, chainId: match.chainId };
+      }
+      return { rpcUrl: NETWORKS.ETHEREUM.rpcUrl, chainId: NETWORKS.ETHEREUM.chainId };
+    };
+
+    const signPersonal = async (messageHex?: string, address?: string) => {
+      if (!messageHex) return { ok: false, error: '无效的签名请求' };
+      const found = findWallet(address);
+      if ('error' in found) return { ok: false, error: found.error };
       const hex = messageHex.startsWith('0x') ? messageHex.slice(2) : messageHex;
       if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) return { ok: false, error: '无效的签名内容' };
       const bytes = new Uint8Array(hex.length / 2);
       for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
       try {
-        const signature = await new Wallet(walletInfo.privateKey).signMessage(bytes);
+        const signature = await new Wallet(found.walletInfo.privateKey).signMessage(bytes);
         return { ok: true, signature };
       } catch {
         return { ok: false, error: '签名失败' };
       }
     };
 
+    const signTyped = async (typedData?: EthRequest['typedData'], address?: string) => {
+      if (!typedData?.domain || !typedData.types || !typedData.message) {
+        return { ok: false, error: '无效的 TypedData 签名请求' };
+      }
+      const found = findWallet(address);
+      if ('error' in found) return { ok: false, error: found.error };
+      const { EIP712Domain: _ignored, ...types } = typedData.types;
+      try {
+        const signature = await new Wallet(found.walletInfo.privateKey).signTypedData(
+          typedData.domain as Parameters<Wallet['signTypedData']>[0],
+          types,
+          typedData.message
+        );
+        return { ok: true, signature };
+      } catch {
+        return { ok: false, error: 'TypedData 签名失败' };
+      }
+    };
+
+    const sendTx = async (tx?: Record<string, unknown> | null, address?: string, chainId?: string) => {
+      if (!tx || typeof tx !== 'object') return { ok: false, error: '无效的交易请求' };
+      const found = findWallet(address || (typeof tx.from === 'string' ? tx.from : undefined));
+      if ('error' in found) return { ok: false, error: found.error };
+      const network = rpcForChainId(
+        chainId || (typeof tx.chainId === 'string' || typeof tx.chainId === 'number' ? tx.chainId : undefined)
+      );
+      try {
+        const provider = new JsonRpcProvider(network.rpcUrl, network.chainId);
+        const signer = new Wallet(found.walletInfo.privateKey, provider);
+        const request: Record<string, unknown> = {
+          to: typeof tx.to === 'string' ? tx.to : undefined,
+          data: typeof tx.data === 'string' ? tx.data : undefined,
+          value: tx.value,
+          gasLimit: tx.gasLimit || tx.gas,
+          gasPrice: tx.gasPrice,
+          maxFeePerGas: tx.maxFeePerGas,
+          maxPriorityFeePerGas: tx.maxPriorityFeePerGas,
+          nonce: tx.nonce,
+          chainId: network.chainId
+        };
+        const sent = await signer.sendTransaction(request as Parameters<Wallet['sendTransaction']>[0]);
+        return { ok: true, txHash: sent.hash };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : '发送交易失败' };
+      }
+    };
+
+    const handleRequest = async (request: EthRequest) => {
+      const kind = request.kind || 'personal_sign';
+      if (kind === 'eth_signTypedData_v4') return signTyped(request.typedData, request.address);
+      if (kind === 'eth_sendTransaction') return sendTx(request.tx, request.address, request.chainId);
+      return signPersonal(request.messageHex, request.address);
+    };
+
     const onSign = (event: MessageEvent) => {
       if (event.source !== window || event.data?.type !== 'WALLET51_ETH_SIGN') return;
-      const { id, messageHex, address } = event.data as { id?: string; messageHex?: string; address?: string };
-      sign(messageHex, address).then((result) => {
+      const { id, ...request } = event.data as EthRequest & { id?: string };
+      handleRequest(request).then((result) => {
         window.postMessage({
           type: 'WALLET51_ETH_SIGN_RESULT',
           id,
           ok: result.ok,
-          signature: result.signature || null,
+          signature: 'signature' in result ? result.signature || null : null,
+          txHash: 'txHash' in result ? result.txHash || null : null,
           error: result.error || null
         }, '*');
       });
     };
 
-    type RuntimeListener = (message: { type?: string; messageHex?: string; address?: string }, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void;
+    type RuntimeListener = (message: EthRequest & { type?: string }, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void;
     const chromeRuntime = window.chrome?.runtime as { id?: string; onMessage?: { addListener: (fn: RuntimeListener) => void; removeListener: (fn: RuntimeListener) => void } } | undefined;
     const onRuntime: RuntimeListener = (message, _sender, sendResponse) => {
       if (message?.type === 'WALLET51_PAGE_SYNC_SOLANA') {
@@ -234,7 +333,7 @@ export default function ExtensionSolanaBridge() {
         return true;
       }
       if (message?.type !== 'WALLET51_PAGE_ETH_SIGN') return;
-      sign(message.messageHex, message.address).then(sendResponse);
+      handleRequest(message).then(sendResponse);
       return true;
     };
 

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { register, login, getWallets } from '../api/auth';
-import { setUser, setError, setWallets } from '../store/slices/userSlice';
+import { setUser, setError, setWallets, setSelectedWallet } from '../store/slices/userSlice';
 import { setCurrentWallet } from '../store/slices/walletSlice';
 import { loadCurrentWallet } from '../utils/storage';
 import { MOBILE_CONFIG } from '../config/mobile';
@@ -68,7 +68,8 @@ const SimpleLoginPage: React.FC = () => {
             if (savedWallet) {
               const walletExists = wallets.find(w => w.address === savedWallet.address);
               if (walletExists) {
-                dispatch(setCurrentWallet(savedWallet));
+                dispatch(setSelectedWallet(walletExists));
+                dispatch(setCurrentWallet(walletExists));
               }
             }
             

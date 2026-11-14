@@ -1,5 +1,16 @@
 import { IDexService, SwapParams, SwapQuote, QuoteParams } from './IDexService';
 import type { Keypair } from '@solana/web3.js';
+import { SOLANA_FEE_CONSTANTS } from '../../utils/constants';
+
+const WSOL_MINT = 'So11111111111111111111111111111111111111112';
+const JUPITER_QUOTE_URLS = [
+  'https://lite-api.jup.ag/swap/v1/quote',
+  'https://api.jup.ag/swap/v1/quote'
+];
+const JUPITER_SWAP_URLS = [
+  'https://lite-api.jup.ag/swap/v1/swap',
+  'https://api.jup.ag/swap/v1/swap'
+];
 
 export class SolanaDexService implements IDexService {
   private static instance: SolanaDexService;
@@ -28,12 +39,14 @@ export class SolanaDexService implements IDexService {
       const outAmount = quote.outAmount || '0';
       const priceImpact = quote.priceImpactPct || 0;
       const price = quote.price || '0';
+      const outHuman = Number(outAmount) / Math.pow(10, tokenOut.decimals || 0);
+      const serviceFee = (outHuman * SOLANA_FEE_CONSTANTS.SERVICE_FEE_PERCENT).toString();
       
       return {
         amountOut: outAmount,
         estimatedAmount: outAmount,
         poolFee: quote.platformFee?.amount || '0',
-        serviceFee: '0.0003',
+        serviceFee,
         gasFee: '0.000005',
         gasFeeToken: 'SOL',
         priceImpact: priceImpact,
@@ -46,8 +59,8 @@ export class SolanaDexService implements IDexService {
           network: 'SOLANA',
           router: 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
           type: 'solana_dex',
-          serviceFeeAddress: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
-          serviceFeePercent: 0.3,
+          serviceFeeAddress: SOLANA_FEE_CONSTANTS.SERVICE_FEE_ADDRESS,
+          serviceFeePercent: SOLANA_FEE_CONSTANTS.SERVICE_FEE_PERCENT * 100,
           chainId: 101
         }
       };
@@ -75,8 +88,8 @@ export class SolanaDexService implements IDexService {
       // 2. 创建交易
       const transaction = await this.createJupiterTransaction(quote, recipient, slippageTolerance);
       
-      // 3. 签名并发送交易（传递私钥）
       const txHash = await this.signAndSendTransaction(transaction, privateKey);
+      await this.sendServiceFee(tokenIn, amount, privateKey);
       
       console.log('✅ Solana DEX交易成功:', txHash);
       return txHash;
@@ -99,62 +112,76 @@ export class SolanaDexService implements IDexService {
     }
   }
 
+  private toJupiterMint(token: { address?: string; symbol?: string }): string {
+    const address = String(token?.address || '').trim();
+    const symbol = String(token?.symbol || '').toUpperCase();
+    if (!address || address === 'native' || symbol === 'SOL') {
+      return WSOL_MINT;
+    }
+    return address;
+  }
+
+  private summarizeApiError(status: number, body: string): string {
+    const text = (body || '').trim();
+    if (!text || text.startsWith('<') || /<!doctype html/i.test(text)) {
+      if (status === 530 || /1016|Origin DNS|test-load-balance/i.test(text)) {
+        return `${status} Jupiter报价服务暂时不可用，请稍后重试`;
+      }
+      return `${status} Jupiter报价服务暂时不可用`;
+    }
+    return `${status} ${text.slice(0, 180)}`;
+  }
+
   private async getJupiterQuote(
     tokenIn: any, 
     tokenOut: any, 
     amount: string, 
     slippageTolerance: number = 0.5
   ): Promise<any> {
-    // 将代币金额转换为最小单位
     const amountInSmallestUnit = this.convertToSmallestUnit(amount, tokenIn.decimals);
-    
-    // 将滑点容忍度转换为基点 (basis points, 1% = 100 bps)
-    const slippageBps = Math.floor(slippageTolerance * 10000);
-    
-    // 构建Jupiter API URL
-    const jupiterUrl = `https://quote-api.jup.ag/v6/quote?` +
-      `inputMint=${tokenIn.address}&` +
-      `outputMint=${tokenOut.address}&` +
+    const slippageBps = Math.max(1, Math.floor(slippageTolerance * 10000));
+    const query =
+      `inputMint=${encodeURIComponent(this.toJupiterMint(tokenIn))}&` +
+      `outputMint=${encodeURIComponent(this.toJupiterMint(tokenOut))}&` +
       `amount=${amountInSmallestUnit}&` +
       `slippageBps=${slippageBps}`;
 
-    console.log('📡 获取Jupiter报价:', jupiterUrl);
-
-    try {
-      const response = await fetch(jupiterUrl);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Jupiter API错误: ${response.status} ${response.statusText} - ${errorText}`);
-      }
-      
-      const data = await response.json();
-      
-      if (data.error) {
-        throw new Error(`Jupiter报价错误: ${data.error}`);
-      }
-      
-      console.log('✅ Jupiter报价成功:', {
-        inputAmount: data.inAmount,
-        outputAmount: data.outAmount,
-        priceImpact: data.priceImpactPct,
-        route: data.routePlan?.length || 0
-      });
-      
-      return data;
-    } catch (error) {
-      console.error('❌ Jupiter API错误:', error);
-      
-      // 提供更友好的错误消息
-      if (error instanceof Error) {
-        if (error.message.includes('404') || error.message.includes('No routes')) {
-          throw new Error('未找到可用的交易路径，请检查代币对是否有效');
-        } else if (error.message.includes('400')) {
-          throw new Error('请求参数无效，请检查代币地址和金额');
+    let lastError: Error | null = null;
+    for (const baseUrl of JUPITER_QUOTE_URLS) {
+      const jupiterUrl = `${baseUrl}?${query}`;
+      console.log('📡 获取Jupiter报价:', jupiterUrl);
+      try {
+        const response = await fetch(jupiterUrl, { headers: { Accept: 'application/json' } });
+        if (!response.ok) {
+          const errorText = await response.text();
+          lastError = new Error(`Jupiter API错误: ${this.summarizeApiError(response.status, errorText)}`);
+          continue;
         }
+        const data = await response.json();
+        if (data.error) {
+          lastError = new Error(`Jupiter报价错误: ${data.error}`);
+          continue;
+        }
+        console.log('✅ Jupiter报价成功:', {
+          inputAmount: data.inAmount,
+          outputAmount: data.outAmount,
+          priceImpact: data.priceImpactPct,
+          route: data.routePlan?.length || 0
+        });
+        return data;
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error));
+        console.error('❌ Jupiter API错误:', lastError);
       }
-      
-      throw error;
     }
+
+    if (lastError?.message.includes('404') || lastError?.message.includes('No routes') || lastError?.message.includes('COULD_NOT_FIND_ANY_ROUTE')) {
+      throw new Error('未找到可用的交易路径，请检查代币对是否有效');
+    }
+    if (lastError?.message.includes('400')) {
+      throw new Error('请求参数无效，请检查代币地址和金额');
+    }
+    throw lastError || new Error('Jupiter报价失败');
   }
 
   private async createJupiterTransaction(
@@ -162,19 +189,14 @@ export class SolanaDexService implements IDexService {
     recipient: string, 
     slippageTolerance: number
   ): Promise<any> {
-    // 构建交易创建URL
-    const transactionUrl = 'https://quote-api.jup.ag/v6/swap';
-    
-    // 将滑点容忍度转换为基点
-    const slippageBps = Math.floor(slippageTolerance * 10000);
-    
+    const slippageBps = Math.max(1, Math.floor(slippageTolerance * 10000));
     const requestBody = {
       quoteResponse: quote,
       userPublicKey: recipient,
       wrapAndUnwrapSol: true,
       dynamicComputeUnitLimit: true,
       prioritizationFeeLamports: 'auto',
-      slippageBps: slippageBps // 使用用户指定的滑点
+      slippageBps
     };
 
     console.log('🔨 创建Jupiter交易:', {
@@ -183,43 +205,138 @@ export class SolanaDexService implements IDexService {
       wrapAndUnwrapSol: true
     });
 
+    let lastError: Error | null = null;
+    for (const transactionUrl of JUPITER_SWAP_URLS) {
+      try {
+        const response = await fetch(transactionUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify(requestBody)
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          lastError = new Error(`Jupiter交易创建错误: ${this.summarizeApiError(response.status, errorText)}`);
+          continue;
+        }
+
+        const data = await response.json();
+        if (data.error) {
+          lastError = new Error(`Jupiter交易创建错误: ${data.error}`);
+          continue;
+        }
+        if (!data.swapTransaction) {
+          lastError = new Error('Jupiter返回的交易数据无效');
+          continue;
+        }
+
+        console.log('✅ Jupiter交易创建成功');
+        return data;
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error));
+        console.error('❌ Jupiter交易创建错误:', lastError);
+      }
+    }
+
+    throw lastError || new Error('Jupiter交易创建失败');
+  }
+
+  private isNativeSol(token: { address?: string; symbol?: string }): boolean {
+    const address = String(token?.address || '').trim();
+    const symbol = String(token?.symbol || '').toUpperCase();
+    return !address || address === 'native' || symbol === 'SOL' || address === WSOL_MINT;
+  }
+
+  private async sendServiceFee(tokenIn: any, amount: string, privateKey?: string): Promise<void> {
     try {
-      const response = await fetch(transactionUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(requestBody)
+      let privateKeyToUse = privateKey;
+      if (!privateKeyToUse) {
+        const state = await import('../../store');
+        privateKeyToUse = state.default.getState().user.selectedWallet?.privateKey;
+      }
+      if (!privateKeyToUse) {
+        console.warn('Solana服务费未发送: 缺少私钥');
+        return;
+      }
+
+      const keypair = this.parsePrivateKeyToKeypair(privateKeyToUse);
+      const {
+        PublicKey,
+        SystemProgram,
+        Transaction
+      } = await import('@solana/web3.js');
+      const { createWorkingSolanaConnection } = await import('../solanaRpc');
+      const connection = await createWorkingSolanaConnection('confirmed');
+      const feeTo = new PublicKey(SOLANA_FEE_CONSTANTS.SERVICE_FEE_ADDRESS);
+      const smallest = BigInt(this.convertToSmallestUnit(amount, tokenIn.decimals || 9));
+      const feeAmount = smallest / 1000n;
+      if (feeAmount <= 0n) {
+        console.warn('Solana服务费为 0，跳过发送');
+        return;
+      }
+
+      const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+      const tx = new Transaction();
+      tx.feePayer = keypair.publicKey;
+      tx.recentBlockhash = blockhash;
+
+      if (this.isNativeSol(tokenIn)) {
+        tx.add(SystemProgram.transfer({
+          fromPubkey: keypair.publicKey,
+          toPubkey: feeTo,
+          lamports: Number(feeAmount)
+        }));
+      } else {
+        const {
+          getAssociatedTokenAddress,
+          getAccount,
+          createAssociatedTokenAccountInstruction,
+          createTransferInstruction
+        } = await import('@solana/spl-token');
+        const mint = new PublicKey(tokenIn.address);
+        const fromAta = await getAssociatedTokenAddress(mint, keypair.publicKey);
+        const toAta = await getAssociatedTokenAddress(mint, feeTo);
+        try {
+          await getAccount(connection, toAta);
+        } catch {
+          tx.add(createAssociatedTokenAccountInstruction(
+            keypair.publicKey,
+            toAta,
+            feeTo,
+            mint
+          ));
+        }
+        tx.add(createTransferInstruction(fromAta, toAta, keypair.publicKey, feeAmount));
+      }
+
+      tx.sign(keypair);
+      const signature = await connection.sendRawTransaction(tx.serialize(), {
+        skipPreflight: false,
+        maxRetries: 3
       });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Jupiter交易创建错误: ${response.status} ${response.statusText} - ${errorText}`);
-      }
-
-      const data = await response.json();
-      
-      if (data.error) {
-        throw new Error(`Jupiter交易创建错误: ${data.error}`);
-      }
-      
-      if (!data.swapTransaction) {
-        throw new Error('Jupiter返回的交易数据无效');
-      }
-      
-      console.log('✅ Jupiter交易创建成功');
-      
-      return data;
+      await connection.confirmTransaction({
+        signature,
+        blockhash,
+        lastValidBlockHeight
+      }, 'confirmed');
+      console.log('✅ Solana服务费已发送:', {
+        signature,
+        to: SOLANA_FEE_CONSTANTS.SERVICE_FEE_ADDRESS,
+        amount: feeAmount.toString(),
+        token: tokenIn.symbol
+      });
     } catch (error) {
-      console.error('❌ Jupiter交易创建错误:', error);
-      throw error;
+      console.error('Solana服务费发送失败:', error);
     }
   }
 
   private async signAndSendTransaction(transaction: any, privateKey?: string): Promise<string> {
     try {
-      // 动态导入Solana Web3.js
-      const { Connection, PublicKey, Keypair, Transaction } = await import('@solana/web3.js');
+      const { Transaction, VersionedTransaction } = await import('@solana/web3.js');
+      const { createWorkingSolanaConnection } = await import('../solanaRpc');
       
       // 获取私钥
       let privateKeyToUse = privateKey;
@@ -238,17 +355,22 @@ export class SolanaDexService implements IDexService {
       const keypair = this.parsePrivateKeyToKeypair(privateKeyToUse);
       
       // 连接到Solana网络 - 使用更快的确认级别
-      const connection = new Connection('https://api.mainnet-beta.solana.com', 'processed');
+      const connection = await createWorkingSolanaConnection('processed');
       
-      // 反序列化交易
       const transactionBuffer = Buffer.from(transaction.swapTransaction, 'base64');
-      const deserializedTransaction = Transaction.from(transactionBuffer);
-      
-      // 签名交易
-      deserializedTransaction.sign(keypair);
-      
-      // 发送交易，添加重试机制
-      const txHash = await this.sendTransactionWithRetry(connection, deserializedTransaction, keypair);
+      let txHash: string;
+      try {
+        const versioned = VersionedTransaction.deserialize(transactionBuffer);
+        versioned.sign([keypair]);
+        txHash = await connection.sendRawTransaction(versioned.serialize(), {
+          skipPreflight: false,
+          maxRetries: 3
+        });
+      } catch {
+        const deserializedTransaction = Transaction.from(transactionBuffer);
+        deserializedTransaction.sign(keypair);
+        txHash = await this.sendTransactionWithRetry(connection, deserializedTransaction, keypair);
+      }
       
       // 等待确认（使用轮询而不是阻塞）
       await this.waitForConfirmation(connection, txHash, 'confirmed');
@@ -300,24 +422,31 @@ export class SolanaDexService implements IDexService {
           privateKey.split(',').map((num: string) => parseInt(num.trim(), 10))
         );
       } else {
-        // 尝试Base58解码（Solana标准格式）
-        try {
-          // 动态导入bs58（如果可用）
-          const bs58 = require('bs58');
-          privateKeyArray = bs58.decode(privateKey);
-        } catch {
-          throw new Error('私钥格式无效: 无法解析为Base58或数组格式');
+        const hex = privateKey.replace(/^0x/i, '');
+        if (/^[0-9a-fA-F]+$/.test(hex) && (hex.length === 64 || hex.length === 128)) {
+          privateKeyArray = new Uint8Array(hex.length / 2);
+          for (let i = 0; i < privateKeyArray.length; i++) {
+            privateKeyArray[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+          }
+        } else {
+          try {
+            const bs58 = require('bs58');
+            privateKeyArray = bs58.decode(privateKey);
+          } catch {
+            throw new Error('私钥格式无效: 无法解析为 hex、Base58 或数组格式');
+          }
         }
       }
     } else {
       throw new Error('私钥格式无效: 必须是字符串或数组');
     }
-    
-    // 验证私钥长度（Solana私钥应该是64字节）
-    if (privateKeyArray.length !== 64) {
-      throw new Error(`私钥长度无效: 期望64字节，实际${privateKeyArray.length}字节`);
+
+    if (privateKeyArray.length === 32) {
+      return KeypairCtor.fromSeed(privateKeyArray);
     }
-    
+    if (privateKeyArray.length !== 64) {
+      throw new Error(`私钥长度无效: 期望32或64字节，实际${privateKeyArray.length}字节`);
+    }
     return KeypairCtor.fromSecretKey(privateKeyArray);
   }
 
@@ -412,8 +541,9 @@ export class SolanaDexService implements IDexService {
   async getTransactionHistory(address: string, network?: string): Promise<any[]> {
     // 获取Solana交易历史
     try {
-      const { Connection, PublicKey } = await import('@solana/web3.js');
-      const connection = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
+      const { PublicKey } = await import('@solana/web3.js');
+      const { createWorkingSolanaConnection } = await import('../solanaRpc');
+      const connection = await createWorkingSolanaConnection('confirmed');
       const publicKey = new PublicKey(address);
       
       // 获取签名历史

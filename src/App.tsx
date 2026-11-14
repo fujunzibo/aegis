@@ -9,6 +9,8 @@ import ExchangePage from './pages/ExchangePage';
 import MultiChainPage from './pages/MultiChainPage';
 import SendAssetPage from './pages/SendAssetPage';
 import ExtensionSolanaBridge from './components/Wallet/ExtensionSolanaBridge';
+import WalletConnectHost from './components/Wallet/WalletConnectHost';
+import DappConnectHost from './components/Wallet/DappConnectHost';
 import ExtensionPopupExpand from './components/common/ExtensionPopupExpand';
 import { useWalletAutoLock } from './hooks/useWalletAutoLock';
 
@@ -129,6 +131,8 @@ function App() {
   return (
     <Router>
       <ExtensionSolanaBridge />
+      <WalletConnectHost />
+      <DappConnectHost />
       <ExtensionPopupExpand />
       <AppRoutes />
     </Router>

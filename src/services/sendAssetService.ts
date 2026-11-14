@@ -1,6 +1,6 @@
 import { createWeb3Instance } from '../utils/web3';
 import { Asset } from '../types/auth';
-import { NETWORKS } from '../utils/constants';
+import { NETWORKS, nativeGasSymbol } from '../utils/constants';
 
 export interface SendAssetParams {
   asset: Asset;
@@ -108,7 +108,8 @@ class SendAssetService {
       const { Connection, PublicKey, Keypair, Transaction, SystemProgram, LAMPORTS_PER_SOL } = await import('@solana/web3.js');
       
       // 连接到 Solana 主网
-      const connection = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
+      const { createWorkingSolanaConnection } = await import('./solanaRpc');
+      const connection = await createWorkingSolanaConnection('confirmed');
       
       // 从私钥创建密钥对
       const privateKeyArray = new Uint8Array(JSON.parse(`[${privateKey}]`));
@@ -345,11 +346,12 @@ class SendAssetService {
     
     // 检查余额
     const balance = await web3.eth.getBalance(fromAddress);
+    const gasSymbol = nativeGasSymbol(asset.network);
     const balanceInEth = web3.utils.fromWei(balance, 'ether');
-    console.log('账户余额:', balanceInEth, 'ETH');
+    console.log('账户余额:', balanceInEth, gasSymbol);
     
     if (BigInt(balance) < BigInt(amountInWei)) {
-      throw new Error(`余额不足: 需要 ${amount} ${asset.symbol}，当前余额: ${balanceInEth} ETH`);
+      throw new Error(`余额不足: 需要 ${amount} ${asset.symbol}，当前余额: ${balanceInEth} ${gasSymbol}`);
     }
 
     // 获取 gas 价格
@@ -453,7 +455,7 @@ class SendAssetService {
         if (balanceBigInt < minTotalCost) {
           const shortage = minTotalCost - balanceBigInt;
           const shortageEth = web3.utils.fromWei(shortage.toString(), 'ether');
-          throw new Error(`余额不足: 需要至少 ${web3.utils.fromWei(minTotalCost.toString(), 'ether')} ETH（金额: ${web3.utils.fromWei(amountInWei, 'ether')} ETH + 最低Gas费用: ${web3.utils.fromWei(minGasCost.toString(), 'ether')} ETH），当前余额: ${balanceInEth} ETH，缺少: ${shortageEth} ETH`);
+          throw new Error(`余额不足: 需要至少 ${web3.utils.fromWei(minTotalCost.toString(), 'ether')} ${gasSymbol}（金额: ${web3.utils.fromWei(amountInWei, 'ether')} ${gasSymbol} + 最低Gas费用: ${web3.utils.fromWei(minGasCost.toString(), 'ether')} ${gasSymbol}），当前余额: ${balanceInEth} ${gasSymbol}，缺少: ${shortageEth} ${gasSymbol}`);
         }
         
         // 如果余额足够但 gas 估算失败，可能是其他原因，使用默认值继续
@@ -483,7 +485,7 @@ class SendAssetService {
     const gasCostEthForValidation = Number(gasCost) / 1e18;
     if (gasCostEthForValidation > 1) { // 如果 gas 费用超过 1 ETH，可能是计算错误
       console.error(`Gas费用异常高: ${gasCostEthForValidation} ETH，gas: ${gasLimit}, gasPrice: ${gasPriceWithBuffer.toString()}`);
-      throw new Error(`Gas费用计算异常: ${gasCostEthForValidation} ETH，这可能是 gas 价格或 gas limit 计算错误。请检查网络连接或稍后重试。`);
+      throw new Error(`Gas费用计算异常: ${gasCostEthForValidation} ${nativeGasSymbol(asset.network)}，这可能是 gas 价格或 gas limit 计算错误。请检查网络连接或稍后重试。`);
     }
     
     const totalCost = BigInt(amountInWei) + gasCost;
@@ -509,14 +511,14 @@ class SendAssetService {
     
     // 验证计算是否正确（防止溢出或异常值）
     if (totalCost > BigInt('1000000000000000000000')) { // 1000 ETH
-      throw new Error(`计算的总成本异常高: ${totalCostEth} ETH，这可能是 gas 价格计算错误。请检查网络连接或稍后重试。`);
+      throw new Error(`计算的总成本异常高: ${totalCostEth} ${nativeGasSymbol(asset.network)}，这可能是 gas 价格计算错误。请检查网络连接或稍后重试。`);
     }
     
     // 检查余额是否足够（添加更详细的错误信息）
     if (balanceBigInt < totalCost) {
       const shortage = totalCost - balanceBigInt;
       const shortageEth = web3.utils.fromWei(shortage.toString(), 'ether');
-      throw new Error(`余额不足支付交易费用: 需要 ${totalCostEth} ETH（金额: ${web3.utils.fromWei(amountInWei, 'ether')} ETH + Gas: ${gasCostEth} ETH），当前余额: ${balanceInEth} ETH，缺少: ${shortageEth} ETH`);
+      throw new Error(`余额不足支付交易费用: 需要 ${totalCostEth} ${nativeGasSymbol(asset.network)}（金额: ${web3.utils.fromWei(amountInWei, 'ether')} ${nativeGasSymbol(asset.network)} + Gas: ${gasCostEth} ${nativeGasSymbol(asset.network)}），当前余额: ${balanceInEth} ${nativeGasSymbol(asset.network)}，缺少: ${shortageEth} ${nativeGasSymbol(asset.network)}`);
     }
 
     console.log('发送交易:', {
@@ -564,9 +566,9 @@ class SendAssetService {
             
             // 检查 want 值是否异常大（可能是计算错误）
             if (wantWei > BigInt('1000000000000000000000')) { // 1000 ETH
-              errorMessage = `余额检查失败: 计算的总成本异常高 (${wantEth} ETH)，这可能是 gas 价格计算错误。当前余额: ${haveEth} ETH。请检查网络连接或稍后重试。`;
+              errorMessage = `余额检查失败: 计算的总成本异常高 (${wantEth} ${gasSymbol})，这可能是 gas 价格计算错误。当前余额: ${haveEth} ${gasSymbol}。请检查网络连接或稍后重试。`;
             } else {
-              errorMessage = `余额不足: 需要 ${wantEth} ETH，当前余额: ${haveEth} ETH，缺少: ${shortageEth} ETH`;
+              errorMessage = `余额不足: 需要 ${wantEth} ${gasSymbol}，当前余额: ${haveEth} ${gasSymbol}，缺少: ${shortageEth} ${gasSymbol}`;
             }
           } else {
             errorMessage = '余额不足，无法支付交易金额和 gas 费用';
@@ -656,10 +658,10 @@ class SendAssetService {
       throw new Error(`代币余额不足: 需要 ${amount} ${asset.symbol}，当前余额: ${balanceInTokens} ${asset.symbol}`);
     }
 
-    // 检查 ETH 余额是否足够支付 gas 费用
+    const gasSymbol = nativeGasSymbol(asset.network);
     const ethBalance = await web3.eth.getBalance(fromAddress);
     const ethBalanceInEth = web3.utils.fromWei(ethBalance, 'ether');
-    console.log('ETH余额:', ethBalanceInEth, 'ETH');
+    console.log(`${gasSymbol}余额:`, ethBalanceInEth, gasSymbol);
 
     // 获取 gas 价格
     const gasPrice = await web3.eth.getGasPrice();
@@ -684,10 +686,10 @@ class SendAssetService {
       txObject.gas = 150000;
     }
 
-    // 检查是否有足够的 ETH 支付 gas 费用
+    // 检查原生代币余额是否足够支付 gas 费用
     const gasCost = BigInt(txObject.gas) * BigInt(gasPriceWithBuffer);
     if (BigInt(ethBalance) < gasCost) {
-      throw new Error(`ETH余额不足支付gas费用: 需要 ${web3.utils.fromWei(gasCost.toString(), 'ether')} ETH`);
+      throw new Error(`${gasSymbol}余额不足支付gas费用: 需要 ${web3.utils.fromWei(gasCost.toString(), 'ether')} ${gasSymbol}`);
     }
 
     console.log('发送ERC-20交易:', txObject);

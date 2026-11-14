@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { RootState } from '../../store';
+import store, { RootState } from '../../store';
 import { getWallets, deleteWallet } from '../../api/auth';
-import { saveCurrentWallet } from '../../utils/storage';
+import { loadCurrentWallet, saveCurrentWallet } from '../../utils/storage';
+import { sameWalletAddress } from '../../utils/walletAddress';
 // import { BrowserProvider, parseEther } from 'ethers';
 import { setSelectedWallet, setWallets as setUserWallets } from '../../store/slices/userSlice';
 import SendAssetDialog from './SendAssetDialog';
@@ -36,6 +37,9 @@ const WalletList: React.FC = () => {
   const [confirmIndex, setConfirmIndex] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [copiedAddress, setCopiedAddress] = useState<string | null>(null);
+  const [copyToast, setCopyToast] = useState('');
+  const copyToastTimer = useRef<number | null>(null);
 
   // 加载钱包列表
   const loadWallets = useCallback(async () => {
@@ -49,10 +53,14 @@ const WalletList: React.FC = () => {
       setWallets(walletList);
       dispatch(setUserWallets(walletList));
       
-      // 如果当前没有选中的钱包，选择第一个
-      if (walletList.length > 0 && !selectedWallet) {
-        dispatch(setSelectedWallet(walletList[0]));
-        saveCurrentWallet(user.username, walletList[0]);
+      const current = store.getState().user.selectedWallet;
+      const saved = loadCurrentWallet(user.username);
+      const preferred =
+        (saved && walletList.find((wallet) => sameWalletAddress(wallet.address, saved.address))) ||
+        (current && walletList.find((wallet) => sameWalletAddress(wallet.address, current.address))) ||
+        walletList[0];
+      if (preferred && !sameWalletAddress(current?.address, preferred.address)) {
+        dispatch(setSelectedWallet(preferred));
       }
     } catch (error) {
       console.error('加载钱包失败:', error);
@@ -60,7 +68,7 @@ const WalletList: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [user.username, selectedWallet, dispatch]);
+  }, [user.username, dispatch, t]);
 
   // 选择钱包
   const selectWallet = (wallet: Wallet) => {
@@ -68,10 +76,39 @@ const WalletList: React.FC = () => {
     saveCurrentWallet(user.username!, wallet);
   };
 
-  // 复制地址
-  const copyAddress = (address: string) => {
-    navigator.clipboard.writeText(address);
-    // 这里可以添加一个提示
+  const showCopyToast = (message: string, address?: string) => {
+    if (copyToastTimer.current) {
+      window.clearTimeout(copyToastTimer.current);
+    }
+    setCopiedAddress(address || null);
+    setCopyToast(message);
+    copyToastTimer.current = window.setTimeout(() => {
+      setCopiedAddress(null);
+      setCopyToast('');
+      copyToastTimer.current = null;
+    }, 2000);
+  };
+
+  const copyAddress = async (address: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(address);
+      } else {
+        const input = document.createElement('textarea');
+        input.value = address;
+        input.setAttribute('readonly', '');
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+      }
+      showCopyToast(t('wallet.copied'), address);
+    } catch (copyError) {
+      console.error('复制地址失败:', copyError);
+      showCopyToast(t('errors.copyFailed') || '复制失败');
+    }
   };
 
   // 发送资产
@@ -103,6 +140,14 @@ const WalletList: React.FC = () => {
     loadWallets();
   }, [loadWallets]);
 
+  useEffect(() => {
+    return () => {
+      if (copyToastTimer.current) {
+        window.clearTimeout(copyToastTimer.current);
+      }
+    };
+  }, []);
+
   if (isLoading) {
     return (
       <div className="flex justify-center items-center h-64">
@@ -130,6 +175,14 @@ const WalletList: React.FC = () => {
 
   return (
     <div className="wallet-list space-y-4">
+      {copyToast && (
+        <div
+          role="status"
+          className="fixed left-1/2 top-4 z-[200] -translate-x-1/2 rounded-lg bg-gray-900 px-4 py-2 text-sm text-white shadow-lg"
+        >
+          {copyToast}
+        </div>
+      )}
       <div className="flex justify-between items-center">
         <h2 className="wallet-list-heading text-xl font-semibold text-gray-800">{t('common.myWallets')}</h2>
         {/* <div className="text-sm text-gray-500">
@@ -146,8 +199,7 @@ const WalletList: React.FC = () => {
       ) : (
         <div className="wallet-list-items space-y-3">
           {wallets.map((wallet, index) => {
-            const selectedIndex = wallets.findIndex((item) => item.address === selectedWallet?.address);
-            const isSelected = index === selectedIndex;
+            const isSelected = sameWalletAddress(wallet.address, selectedWallet?.address);
             const shortAddress = wallet.address.length > 12
               ? `${wallet.address.slice(0, 6)}...${wallet.address.slice(-4)}`
               : wallet.address;
@@ -206,9 +258,13 @@ const WalletList: React.FC = () => {
                     </button>
                     <button
                       onClick={() => copyAddress(wallet.address)}
-                      className="rounded bg-gray-500 text-white hover:bg-gray-600"
+                      className={`rounded text-white ${
+                        copiedAddress === wallet.address
+                          ? 'bg-green-600 hover:bg-green-600'
+                          : 'bg-gray-500 hover:bg-gray-600'
+                      }`}
                     >
-                      {t('common.copyAddress')}
+                      {copiedAddress === wallet.address ? t('wallet.copied') : t('common.copyAddress')}
                     </button>
                     <button
                       onClick={() => sendAssets(wallet)}

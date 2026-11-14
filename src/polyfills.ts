@@ -1,5 +1,8 @@
 import { Buffer } from 'buffer';
+import process from 'process';
+
 globalThis.Buffer = Buffer;
+(globalThis as typeof globalThis & { process?: typeof process }).process = process;
 
 // 全局错误处理：捕获函数 name 属性修改错误
 if (typeof window !== 'undefined') {
