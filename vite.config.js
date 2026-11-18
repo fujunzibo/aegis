@@ -24,7 +24,7 @@ export default defineConfig({
         },
     },
     optimizeDeps: {
-        include: ['buffer'],
+        include: ['buffer', 'process', '@reown/walletkit', '@walletconnect/core', '@walletconnect/utils'],
         esbuildOptions: {
             // 避免修改函数 name 属性导致的错误
             keepNames: true,

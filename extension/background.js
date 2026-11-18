@@ -21,7 +21,7 @@ const DOCKED_APPROVAL_KEY = 'wallet51_docked_approval';
 const UNLOCK_KEY = 'wallet51_unlock';
 const AUTO_LOCK_MINUTES_KEY = 'wallet51_auto_lock_minutes';
 const AUTO_LOCK_ALARM = 'wallet51_auto_lock';
-const DEFAULT_AUTO_LOCK_MINUTES = 5;
+const DEFAULT_AUTO_LOCK_MINUTES = 10;
 const MAIN_POPUP = 'app/index.html';
 const WALLET_TAB_URLS = [
   `${chrome.runtime.getURL('app/')}*`,
@@ -106,9 +106,24 @@ async function isVaultUnlocked() {
   return true;
 }
 
+async function enforceAutoLock() {
+  const state = await getUnlockState();
+  if (!state.unlocked) return;
+  const minutes = await getAutoLockMinutes();
+  const idleMs = Date.now() - Number(state.lastActivity || 0);
+  const limitMs = minutes * 60 * 1000;
+  if (idleMs > limitMs) {
+    await lockVault();
+    return;
+  }
+  const remainingMinutes = Math.max((limitMs - idleMs) / 60000, 0.5);
+  await chrome.alarms.clear(AUTO_LOCK_ALARM);
+  await chrome.alarms.create(AUTO_LOCK_ALARM, { delayInMinutes: remainingMinutes });
+}
+
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === AUTO_LOCK_ALARM) {
-    lockVault();
+    void enforceAutoLock();
   }
 });
 
@@ -229,7 +244,36 @@ async function openDockedApproval(page, id) {
 }
 
 async function openEthApproval(id) {
-  await openDockedApproval('eth-approve.html', id);
+  const url = chrome.runtime.getURL(`eth-approve.html#${encodeURIComponent(id)}`);
+  const pattern = `${chrome.runtime.getURL('eth-approve.html')}*`;
+  try {
+    const existing = await chrome.tabs.query({ url: pattern });
+    const tab = existing.find((item) => item.id != null);
+    if (tab?.id != null && tab.windowId != null) {
+      await chrome.tabs.update(tab.id, { url, active: true });
+      await chrome.windows.update(tab.windowId, { focused: true, drawAttention: true });
+    } else {
+      await chrome.windows.create({
+        url,
+        type: 'popup',
+        focused: true,
+        width: 420,
+        height: 680
+      });
+    }
+  } catch (error) {
+    console.warn('open eth approval:', error);
+    await openDockedApproval('eth-approve.html', id);
+  }
+  try {
+    await chrome.notifications.create('aegis-tx', {
+      type: 'basic',
+      iconUrl: 'icons/ae-128.png',
+      title: 'aegis',
+      message: '有一笔交易等待确认。请在弹出的窗口里查看并批准。',
+      priority: 2
+    });
+  } catch (_) {}
 }
 
 function ethRequestPayload(req) {
@@ -288,8 +332,28 @@ async function requestEthActionFromWallet(req) {
 async function openExtensionPopup() {
   try {
     await chrome.action.openPopup();
+    return;
   } catch (e) {
     console.warn('open toolbar popup:', e);
+  }
+  const url = chrome.runtime.getURL(MAIN_POPUP);
+  try {
+    const existing = await chrome.tabs.query({ url: `${chrome.runtime.getURL('app/')}*` });
+    const tab = existing.find((item) => item.id != null);
+    if (tab?.id != null && tab.windowId != null) {
+      await chrome.tabs.update(tab.id, { active: true });
+      await chrome.windows.update(tab.windowId, { focused: true, drawAttention: true });
+      return;
+    }
+    await chrome.windows.create({
+      url,
+      type: 'popup',
+      focused: true,
+      width: 420,
+      height: 760
+    });
+  } catch (error) {
+    console.warn('open wallet window:', error);
   }
 }
 
@@ -362,6 +426,39 @@ const EVM_CHAIN_IDS = {
   '0xa9': 'Manta'
 };
 
+const EVM_RPC = {
+  '0x1': 'https://ethereum.publicnode.com',
+  '0x38': 'https://bsc-dataseed.binance.org',
+  '0xa': 'https://mainnet.optimism.io',
+  '0xa4b1': 'https://arb1.arbitrum.io/rpc',
+  '0x89': 'https://polygon-rpc.com',
+  '0x2105': 'https://mainnet.base.org',
+  '0xa86a': 'https://api.avax.network/ext/bc/C/rpc',
+  '0xa4ec': 'https://forno.celo.org',
+  '0x144': 'https://mainnet.era.zksync.io',
+  '0x13e31': 'https://rpc.blast.io',
+  '0xa9': 'https://pacific-rpc.manta.network/http'
+};
+
+const ETH_READ_METHODS = new Set([
+  'eth_blockNumber',
+  'eth_call',
+  'eth_estimateGas',
+  'eth_feeHistory',
+  'eth_gasPrice',
+  'eth_getBalance',
+  'eth_getBlockByHash',
+  'eth_getBlockByNumber',
+  'eth_getCode',
+  'eth_getLogs',
+  'eth_getTransactionByHash',
+  'eth_getTransactionCount',
+  'eth_getTransactionReceipt',
+  'eth_maxPriorityFeePerGas',
+  'eth_syncing',
+  'web3_clientVersion'
+]);
+
 function normalizeChainId(value) {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
     return '0x' + value.toString(16);
@@ -376,6 +473,30 @@ function normalizeChainId(value) {
 
 function isKnownEvmChain(chainId) {
   return Boolean(EVM_CHAIN_IDS[normalizeChainId(chainId)]);
+}
+
+async function forwardEthRead(method, params, chainId) {
+  if (!ETH_READ_METHODS.has(method)) throw new Error('不支持的只读方法');
+  const id = normalizeChainId(chainId) || await getStoredChainId();
+  const url = EVM_RPC[id];
+  if (!url) throw new Error('当前网络没有可用节点');
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method,
+      params: Array.isArray(params) ? params : []
+    })
+  });
+  const data = await response.json();
+  if (data.error) {
+    const error = new Error(data.error.message || '节点拒绝了请求');
+    error.code = data.error.code;
+    throw error;
+  }
+  return data.result;
 }
 
 const ETH_REQUEST_KINDS = new Set(['personal_sign', 'eth_signTypedData_v4', 'eth_sendTransaction']);
@@ -795,6 +916,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       await restoreMainPopup();
       sendResponse({ ok: true });
+      return;
+    }
+    if (message?.type === 'WALLET51_ETH_RPC') {
+      try {
+        const result = await forwardEthRead(message.method, message.params, message.chainId);
+        sendResponse({ ok: true, result });
+      } catch (error) {
+        sendResponse({
+          ok: false,
+          error: error instanceof Error ? error.message : '节点请求失败',
+          code: error && error.code
+        });
+      }
       return;
     }
     if (message?.type === 'WALLET51_ETH_SIGN_REQUEST') {

@@ -5,8 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { RootState } from '../../store';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
-import { changePassword, deleteAccount } from '../../api/auth';
-import { exportUsersJson } from '../../services/exportService';
+import { changePassword, deleteAccount, verifyPassword } from '../../api/auth';
 import { lockWallet, logout } from '../../store/slices/userSlice';
 import { isInExtension, lockExtensionWallet } from '../../api/extensionApiBridge';
 import { clearWallets } from '../../store/slices/walletSlice';
@@ -30,7 +29,6 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
   const username = useSelector((state: RootState) => state.user.username);
   const selectedFromStore = useSelector((state: RootState) => state.user.selectedWallet);
   const wallets = useSelector((state: RootState) => state.user.wallets);
@@ -78,25 +76,6 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
     }
   };
 
-  const handleExport = async () => {
-    setIsExporting(true);
-    setError('');
-    setSuccess('');
-
-    try {
-      await exportUsersJson();
-      setSuccess(t('userOptions.exportSuccess') || 'User data exported successfully!');
-      setTimeout(() => {
-        setSuccess('');
-        setMode('menu');
-      }, 2000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : (t('userOptions.exportFailed') || 'Export failed, please try again later'));
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
   const renderMenu = () => (
     <div>
       <DialogHeader>
@@ -111,20 +90,16 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
           {t('userOptions.changePassword') || 'Change Password'}
         </Button>
         <Button
-          onClick={() => setMode('privateKey')}
+          onClick={() => {
+            setError('');
+            setCurrentPassword('');
+            setMode('privateKey');
+          }}
           className="w-full justify-start"
           variant="outline"
           disabled={!selectedWallet}
         >
           {t('userOptions.showPrivateKey') || 'Show Current Wallet Private Key'}
-        </Button>
-        <Button
-          onClick={handleExport}
-          className="w-full justify-start"
-          variant="outline"
-          disabled={isExporting}
-        >
-          {isExporting ? (t('userOptions.exporting') || 'Exporting...') : (t('userOptions.exportUserData') || 'Export User Data')}
         </Button>
         <Button
           onClick={() => {
@@ -295,6 +270,23 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
     </div>
   );
 
+  const revealPrivateKey = async () => {
+    if (!username || !currentPassword) return;
+    setError('');
+    setIsLoading(true);
+    try {
+      await verifyPassword(username, currentPassword);
+      setCurrentPassword('');
+      setMode('privateKeyDisplay');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      const wrongPassword = message === 'Invalid credentials' || message === 'Invalid current password';
+      setError(wrongPassword ? t('userOptions.wrongPassword') : (message || t('userOptions.wrongPassword')));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const renderPrivateKey = () => (
     <div>
       <DialogHeader>
@@ -303,15 +295,32 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
       <div className="space-y-4 p-4">
         {mode === 'privateKey' ? (
           <>
-            <div className="text-sm text-red-500 mb-4">
+            <div className="text-sm text-red-500">
               {t('userOptions.privateKeyWarning') || 'Warning: Do not share your private key with anyone. The private key represents full control over the wallet.'}
             </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t('common.passphrase')}
+              </label>
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void revealPrivateKey();
+                }}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                placeholder={t('userOptions.enterPassphraseToReveal')}
+                autoComplete="current-password"
+              />
+            </div>
+            {error && <div className="text-red-500 text-sm">{error}</div>}
             <Button
-              onClick={() => setMode('privateKeyDisplay')}
+              onClick={() => void revealPrivateKey()}
               className="w-full"
-              variant="outline"
+              disabled={isLoading || !currentPassword}
             >
-              {t('userOptions.showPrivateKey') || 'Show Private Key'}
+              {isLoading ? t('userOptions.submitting') : t('userOptions.showPrivateKey')}
             </Button>
           </>
         ) : (
@@ -331,11 +340,15 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
           </>
         )}
         <Button
-          onClick={() => setMode('menu')}
+          onClick={() => {
+            setMode('menu');
+            setError('');
+            setCurrentPassword('');
+          }}
           variant="outline"
           className="w-full"
         >
-          返回
+          {t('common.back')}
         </Button>
       </div>
     </div>

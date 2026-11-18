@@ -20,6 +20,14 @@ function restoreOnLeave() {
   chrome.runtime.sendMessage({ type: 'WALLET51_RESTORE_MAIN_POPUP' }).catch(() => {});
 }
 
+function noteActivity() {
+  chrome.runtime.sendMessage({ type: 'WALLET51_ACTIVITY' }).catch(() => {});
+}
+noteActivity();
+['pointerdown', 'keydown', 'wheel'].forEach((eventName) => {
+  window.addEventListener(eventName, noteActivity, { passive: true });
+});
+
 window.addEventListener('pagehide', restoreOnLeave);
 
 let id = '';

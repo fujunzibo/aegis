@@ -9,7 +9,7 @@ import { getCryptoList, getCryptoListFast } from '../../api/market';
 import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets, resetWeb3Connections, BalanceFetchResult } from '../../services/walletService';
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
 import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
-import { clearAssets, setSelectedWallet } from '../../store/slices/userSlice';
+import { setSelectedWallet } from '../../store/slices/userSlice';
 import { loadCurrentWallet } from '../../utils/storage';
 import { sameWalletAddress } from '../../utils/walletAddress';
 
@@ -22,6 +22,8 @@ interface CryptoAsset {
   change24h: string;
   icon: string;
   network?: string;
+  contractAddress?: string;
+  decimals?: number;
 }
 
 // interface PriceUpdateData {
@@ -53,6 +55,8 @@ const buildAssetsFromData = (
     return acc;
   }, {} as Record<string, string>);
 
+  const STABLECOINS = new Set(['USDT', 'USDC', 'DAI', 'FDUSD', 'USDD']);
+
   const filteredAssets = rawUserAssets
     .filter(userAsset => {
       const balance = parseFloat(userAsset.balance || '0');
@@ -67,21 +71,24 @@ const buildAssetsFromData = (
     .map(userAsset => {
       const normalizedSymbol = userAsset.symbol.toUpperCase();
       const marketInfo = marketData.find(market => market.symbol.toUpperCase() === normalizedSymbol);
+      const fallbackPrice = STABLECOINS.has(normalizedSymbol) ? '1' : (userAsset.price || '0');
       const marketPrice = marketInfo?.price && parseFloat(marketInfo.price) > 0
         ? marketInfo.price
-        : (userAsset.price || '0');
+        : fallbackPrice;
       const change24h = marketInfo?.change24h || (userAsset as any).change24h || '0';
       const value = (parseFloat(userAsset.balance || '0') * parseFloat(marketPrice || '0')).toFixed(2);
 
       return {
         symbol: normalizedSymbol,
-        name: marketInfo?.name || userAsset.name,
+        name: userAsset.name || marketInfo?.name,
         balance: userAsset.balance || '0',
         price: marketPrice,
         value,
         change24h,
-        icon: marketInfo?.icon || userAsset.icon || networkIconMap[userAsset.network?.toUpperCase() || ''] || '',
-        network: userAsset.network?.toUpperCase()
+        icon: userAsset.icon || marketInfo?.icon || networkIconMap[userAsset.network?.toUpperCase() || ''] || '',
+        network: userAsset.network?.toUpperCase(),
+        contractAddress: userAsset.contractAddress,
+        decimals: userAsset.decimals
       };
     });
 
@@ -89,7 +96,10 @@ const buildAssetsFromData = (
   // 使用 Map 记录每个 key 在 filteredAssets 中的索引，确保正确比较
   const seenIdx = new Map<string, number>();
   const uniqueAssets = filteredAssets.filter((asset, idx) => {
-    const key = `${asset.symbol}-${asset.network}`;
+    const contract = String((asset as { contractAddress?: string }).contractAddress || '').toLowerCase();
+    const key = contract && contract !== 'native'
+      ? `${contract}-${asset.network}`
+      : `${asset.symbol}-${asset.network}`;
     const prevIdx = seenIdx.get(key);
     if (prevIdx !== undefined) {
       if (parseFloat(asset.balance) > parseFloat(filteredAssets[prevIdx].balance)) {
@@ -237,8 +247,7 @@ const WalletOverview: React.FC = () => {
     }
   }, []);
 
-  // 主效果：任何 userAssets 变化都立即重新计算（渐进式渲染）
-  // 使用 requestId 防止竞态：只有最新请求的结果才被采纳
+  // 主效果：余额一到立刻上屏，行情在后台补价格
   useEffect(() => {
     if (!selectedNetwork || !selectedWallet) {
       setAssets([]);
@@ -247,19 +256,9 @@ const WalletOverview: React.FC = () => {
       return;
     }
 
-    if (userAssets.length === 0) {
-      return;
-    }
-
-    const myRequestId = ++requestIdRef.current;
-
-    loadMarketData().then(marketData => {
-      // 如果有更新的请求已发出，丢弃本次结果
-      if (myRequestId !== requestIdRef.current) return;
-
-      const latestUserAssets = store.getState().user.assets;
+    const paint = (marketData: any[]) => {
       const uniqueAssets = buildAssetsFromData(
-        latestUserAssets,
+        store.getState().user.assets,
         marketData,
         selectedNetwork,
         ALL_NETWORKS_ID,
@@ -267,10 +266,18 @@ const WalletOverview: React.FC = () => {
         selectedWallet?.address
       );
       setAssets(uniqueAssets);
-      if (isLoadingRef.current) {
+      if (uniqueAssets.length > 0 && isLoadingRef.current) {
         isLoadingRef.current = false;
         setIsLoading(false);
       }
+    };
+
+    paint(marketDataCacheRef.current?.data || []);
+
+    const myRequestId = ++requestIdRef.current;
+    loadMarketData().then(marketData => {
+      if (myRequestId !== requestIdRef.current) return;
+      paint(marketData);
     });
   }, [userAssets, selectedNetwork, selectedWallet, loadMarketData]);
 
@@ -286,19 +293,23 @@ const WalletOverview: React.FC = () => {
       return;
     }
 
-    console.log('初始化钱包余额，地址:', selectedWallet.address, '网络:', selectedNetwork);
-    setIsLoading(true);
-    isLoadingRef.current = true;
+    const cachedForWallet = buildAssetsFromData(
+      store.getState().user.assets,
+      marketDataCacheRef.current?.data || [],
+      selectedNetwork,
+      ALL_NETWORKS_ID,
+      SUPPORTED_NETWORKS,
+      selectedWallet.address
+    );
+    setAssets(cachedForWallet);
+    const waitingForFirstPaint = cachedForWallet.length === 0;
+    setIsLoading(waitingForFirstPaint);
+    isLoadingRef.current = waitingForFirstPaint;
     setRpcUnavailable(false);
-    setAssets([]);
-    
-    // 关键：切换钱包时清空旧钱包的资产，防止跨钱包污染
-    store.dispatch(clearAssets());
 
     const applyBalanceResult = (result: BalanceFetchResult) => {
       if (!isMounted) return;
-      const failed = result.rpcUnavailable || (result.failedNetworks?.length ?? 0) > 0;
-      setRpcUnavailable(failed);
+      setRpcUnavailable(result.rpcUnavailable);
       if (isLoadingRef.current) {
         isLoadingRef.current = false;
         setIsLoading(false);

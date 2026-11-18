@@ -2,12 +2,13 @@ import Web3 from 'web3';
 import store  from '../store';
 import { updateAssets } from '../store/slices/userSlice';
 import { NETWORKS, TOKENS } from '../utils/constants';
-import { getTokenBalance, getBatchTokenBalances, clearBalanceCache } from './balance';
+import { getBatchTokenBalances } from './balance';
 import { fetchSolanaWalletBalances } from './solanaWalletService';
 import { fetchBTCWalletBalances } from './btcWalletService';
 import { fetchSuiWalletBalances } from './suiWalletService';
 import { createWeb3InstanceWithFallback, getNativeBalance, getTokenBalance as getTokenBalanceRobust, RpcConnectionError, isRpcConnectionError } from '../utils/rpcUtils';
 import { inferWalletNetwork, networksCompatibleWithWallet } from '../utils/walletAddress';
+import { discoverWalletTokens } from './tokenDiscovery';
 // duplicate Web3 import removed
 
 type SupportedNetworks = keyof typeof NETWORKS;
@@ -85,22 +86,10 @@ export const getWeb3Instance = async (networkId: string = 'ETHEREUM'): Promise<W
 
 const getNetworkTokens = (networkId: string): TokenConfig[] => {
   const upperNetworkId = networkId.toUpperCase();
-  console.log(`正在获取 ${upperNetworkId} 网络的代币列表`);
-  
-  const networkTokens = Object.values(TOKENS).filter((token): token is TokenConfig => {
-    if (!token || typeof token !== 'object' || !('network' in token) || !('symbol' in token)) return false; //if (!token || typeof token !== 'object') return false;
-    const tokenNetwork = (token as TokenConfig).network.toUpperCase().trim();
-    const isMatch = tokenNetwork === upperNetworkId.trim();
-    console.log(`检查代币 ${(token as TokenConfig).symbol} - 网络: ${tokenNetwork}, 目标网络: ${upperNetworkId}, 匹配: ${isMatch}`);
-    return isMatch;
+  return Object.values(TOKENS).filter((token): token is TokenConfig => {
+    if (!token || typeof token !== 'object' || !('network' in token) || !('symbol' in token)) return false;
+    return (token as TokenConfig).network.toUpperCase().trim() === upperNetworkId.trim();
   });
-
-  console.log(`找到 ${networkTokens.length} 个 ${upperNetworkId} 网络的代币`);
-  networkTokens.forEach(token => {
-    console.log(`- ${token.symbol}: ${token.address}`);
-  });
-
-  return networkTokens;
 };
 
 export const fetchWalletBalances = async (networkId: string = 'ETHEREUM'): Promise<BalanceFetchResult> => {
@@ -133,20 +122,6 @@ export const fetchWalletBalances = async (networkId: string = 'ETHEREUM'): Promi
     }
 
     console.log(`开始获取 ${networkId} 网络资产余额`);
-    // 清空余额缓存，确保获取最新链上数据
-    clearBalanceCache();
-    BALANCE_CACHE.clear();
-    console.log(`🔍 调试信息: networkId = ${networkId}, upperNetworkId = ${upperNetworkId}`);
-    console.log(`🔍 网络配置:`, networkConfig);
-    console.log(`🔍 网络配置检查:`, {
-      name: networkConfig.name,
-      chainId: networkConfig.chainId,
-      symbol: networkConfig.symbol
-    });
-    console.log(`🔍 网络ID检查: networkId = ${networkId}, 是否为BSC: ${networkId === 'BSC'}`);
-    console.log(`🔍 网络ID检查: upperNetworkId = ${upperNetworkId}, 是否为BSC: ${upperNetworkId === 'BSC'}`);
-    console.log(`🔍 网络ID检查: networkId = ${networkId}, 是否为ARBITRUM: ${networkId === 'ARBITRUM'}`);
-    console.log(`🔍 网络ID检查: upperNetworkId = ${upperNetworkId}, 是否为ARBITRUM: ${upperNetworkId === 'ARBITRUM'}`);
 
     // 根据网络类型选择不同的处理方式
     switch (upperNetworkId) {
@@ -183,26 +158,20 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
   if (!selectedWallet) return;
 
   const web3 = await getWeb3Instance(upperNetworkId);
-
-  const nativeBalance = await getNativeBalance(web3, selectedWallet.address, upperNetworkId as SupportedNetworks);
-  console.log(`${upperNetworkId} 原生代币余额:`, nativeBalance);
-
-  // Step 2: 获取 ERC20 代币余额
   const networkTokens = getNetworkTokens(upperNetworkId);
-  console.log(`发现 ${networkTokens.length} 个 ${upperNetworkId} 网络的代币`);
-  
   const balanceRequests = networkTokens.map(token => ({
     symbol: token.symbol,
     network: upperNetworkId,
     address: selectedWallet.address
   }));
 
-  let balances = new Map<string, string>();
-  try {
-    balances = await getBatchTokenBalances(web3, balanceRequests);
-  } catch (error) {
-    console.error(`批量获取代币余额失败: ${upperNetworkId}`, error);
-  }
+  const [nativeBalance, balances] = await Promise.all([
+    getNativeBalance(web3, selectedWallet.address, upperNetworkId as SupportedNetworks),
+    getBatchTokenBalances(web3, balanceRequests).catch((error) => {
+      console.error(`批量获取代币余额失败: ${upperNetworkId}`, error);
+      return new Map<string, string>();
+    })
+  ]);
 
   // Step 3: 收集所有余额>0的代币（包括原生代币），统一批量获取价格
   const assetsWithBalance: { symbol: string; name: string; balance: string; contractAddress: string; decimals: number }[] = [];
@@ -232,28 +201,8 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
     }
   }
 
-  if (assetsWithBalance.length === 0) {
-    console.log(`⏭️ ${upperNetworkId} 网络无余额资产`);
-    return;
-  }
-
-  // Step 4: 批量获取所有需要价格的代币价格（并行）
-  const { getBatchTokenPrices } = await import('./price');
-  const priceRequests = assetsWithBalance.map(a => ({ symbol: a.symbol, network: upperNetworkId }));
-  
-  let priceMap: Map<string, number> = new Map();
-  try {
-    priceMap = await getBatchTokenPrices(priceRequests);
-    console.log(`💰 批量获取了 ${priceMap.size} 个代币的价格`);
-  } catch (error) {
-    console.warn('批量获取价格失败，使用默认价格', error);
-  }
-
-  // Step 5: 一次性 dispatch 所有资产（立即执行，避免 rAF 延迟）
-  const allAssets = assetsWithBalance.map(a => {
-    const priceKey = `${a.symbol}_${upperNetworkId}`;
-    const price = priceMap.get(priceKey) || 0;
-    return {
+  if (assetsWithBalance.length > 0) {
+    const toAsset = (a: typeof assetsWithBalance[number], price = 0) => ({
       symbol: a.symbol,
       name: a.name,
       balance: a.balance,
@@ -262,14 +211,73 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
       decimals: a.decimals,
       network: upperNetworkId,
       walletAddress: selectedWallet.address
-    };
-  });
+    });
 
-  // 一次性批量 dispatch 所有资产（单次 Redux 更新 + 单次 localStorage 持久化）
-  if (allAssets.length > 0) {
-    store.dispatch(updateAssets(allAssets));
+    store.dispatch(updateAssets(assetsWithBalance.map((a) => toAsset(a))));
+
+    try {
+      const { getBatchTokenPrices } = await import('./price');
+      const priceMap = await getBatchTokenPrices(
+        assetsWithBalance.map(a => ({ symbol: a.symbol, network: upperNetworkId }))
+      );
+      store.dispatch(updateAssets(assetsWithBalance.map((a) => (
+        toAsset(a, priceMap.get(`${a.symbol}_${upperNetworkId}`) || 0)
+      ))));
+    } catch (error) {
+      console.warn('批量获取价格失败，使用默认价格', error);
+    }
   }
-  console.log(`✅ ${upperNetworkId} 网络 ${allAssets.length} 个资产全部更新完成`);
+
+  try {
+    const discovered = await discoverWalletTokens(upperNetworkId, selectedWallet.address);
+    const knownAddresses = new Set(
+      networkTokens
+        .map(token => token.address.toLowerCase())
+        .filter(address => address && address !== 'native')
+    );
+    const extras = (await Promise.all(discovered
+      .filter(token => !knownAddresses.has(token.address.toLowerCase()))
+      .map(async token => {
+        let balance = token.balance;
+        try {
+          const onChain = await getTokenBalanceRobust(
+            web3,
+            token.address,
+            selectedWallet.address,
+            token.decimals,
+            upperNetworkId as SupportedNetworks
+          );
+          if (parseFloat(onChain) > 0) balance = onChain;
+        } catch (error) {
+          console.warn(`链上读取 ${token.symbol} 余额失败，使用索引余额`, error);
+        }
+        return {
+          symbol: token.symbol,
+          name: token.name,
+          balance,
+          contractAddress: token.address,
+          decimals: token.decimals,
+          price: token.price,
+          icon: token.icon
+        };
+      })))
+      .filter(token => parseFloat(token.balance) > 0);
+    if (extras.length > 0) {
+      store.dispatch(updateAssets(extras.map(asset => ({
+        symbol: asset.symbol,
+        name: asset.name,
+        balance: asset.balance,
+        price: asset.price || '0',
+        contractAddress: asset.contractAddress,
+        decimals: asset.decimals,
+        network: upperNetworkId,
+        walletAddress: selectedWallet.address,
+        icon: asset.icon
+      }))));
+    }
+  } catch (error) {
+    console.warn(`发现 ${upperNetworkId} 链上代币失败`, error);
+  }
 };
 
 // 添加余额缓存
@@ -366,11 +374,6 @@ export const fetchAllNetworkAssets = async (): Promise<BalanceFetchResult> => {
     }
 
     console.log('并行获取所有网络的资产余额');
-
-    // 清空 balance.ts 的余额缓存，防止跨钱包/过期数据污染
-    clearBalanceCache();
-    // 同时清空本文件的余额缓存
-    BALANCE_CACHE.clear();
 
     const compatible = networksCompatibleWithWallet(selectedWallet.address);
     const networkIds = compatible

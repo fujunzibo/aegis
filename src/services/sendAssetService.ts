@@ -1,6 +1,97 @@
-import { createWeb3Instance } from '../utils/web3';
 import { Asset } from '../types/auth';
 import { NETWORKS, nativeGasSymbol } from '../utils/constants';
+import { createWeb3InstanceWithFallback, isArchiveTokenRpcError } from '../utils/rpcUtils';
+import { importSolanaWalletFromPrivateKey } from './solanaWalletService';
+import bs58 from 'bs58';
+import { Keypair } from '@solana/web3.js';
+
+function isNativeAsset(asset: Asset): boolean {
+  const addr = (asset.contractAddress || '').trim().toLowerCase();
+  return !addr || addr === 'native';
+}
+
+/** 把十进制金额转成最小单位，避免 parseFloat / Math.pow 在 18 位精度下溢出。 */
+function toBaseUnits(amount: string, decimals: number): bigint {
+  const trimmed = (amount || '').trim();
+  if (!trimmed || !/^\d+(\.\d+)?$/.test(trimmed)) {
+    throw new Error('发送数量格式无效');
+  }
+  const [wholeRaw, fracRaw = ''] = trimmed.split('.');
+  const whole = wholeRaw.replace(/^0+(?=\d)/, '') || '0';
+  const frac = (fracRaw + '0'.repeat(decimals)).slice(0, decimals);
+  const combined = `${whole}${frac}`.replace(/^0+(?=\d)/, '') || '0';
+  return BigInt(combined);
+}
+
+function fromBaseUnits(value: bigint, decimals: number): string {
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  const padded = abs.toString().padStart(decimals + 1, '0');
+  const whole = padded.slice(0, padded.length - decimals) || '0';
+  const frac = padded.slice(padded.length - decimals).replace(/0+$/, '');
+  const text = frac ? `${whole}.${frac}` : whole;
+  return negative ? `-${text}` : text;
+}
+
+function solanaKeypair(privateKey: string): Keypair {
+  const imported = importSolanaWalletFromPrivateKey(privateKey);
+  return Keypair.fromSecretKey(bs58.decode(imported.privateKey));
+}
+
+const GWEI = 1_000_000_000n;
+
+function toWeiBigInt(value: unknown): bigint {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return BigInt(Math.trunc(value));
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return 0n;
+    if (trimmed.startsWith('0x') || trimmed.startsWith('0X')) return BigInt(trimmed);
+    if (/[eE.]/.test(trimmed)) return BigInt(Math.trunc(Number(trimmed)));
+    return BigInt(trimmed);
+  }
+  if (value != null && typeof value === 'object' && 'toString' in (value as object)) {
+    return toWeiBigInt((value as { toString: () => string }).toString());
+  }
+  return 0n;
+}
+
+function defaultGasPriceWei(network: string): bigint {
+  return network.toUpperCase() === 'BSC' ? GWEI : 2n * GWEI;
+}
+
+function maxGasPriceWei(network: string): bigint {
+  switch (network.toUpperCase()) {
+    case 'BSC':
+      return 5n * GWEI;
+    case 'ETHEREUM':
+      return 80n * GWEI;
+    default:
+      return 30n * GWEI;
+  }
+}
+
+/** 公共 RPC 经常返回异常高的 gasPrice，BSC 上会把 0.02 BNB 误判为不够付费。 */
+function normalizeGasPriceWei(raw: unknown, network: string): bigint {
+  let wei = toWeiBigInt(raw);
+  const max = maxGasPriceWei(network);
+  const min = network.toUpperCase() === 'BSC' ? GWEI / 20n : GWEI / 10n;
+  if (wei === 0n || wei > max) {
+    wei = defaultGasPriceWei(network);
+  } else if (wei < min) {
+    wei = min;
+  }
+  return (wei * 12n) / 10n;
+}
+
+function normalizeGasLimit(raw: unknown, kind: 'native' | 'erc20'): number {
+  const fallback = kind === 'native' ? 21000 : 65000;
+  const max = kind === 'native' ? 100000 : 300000;
+  const min = kind === 'native' ? 21000 : 40000;
+  const n = typeof raw === 'bigint' ? Number(raw) : Number(raw);
+  if (!Number.isFinite(n) || n < min || n > max) return fallback;
+  return Math.ceil(n);
+}
 
 export interface SendAssetParams {
   asset: Asset;
@@ -41,7 +132,19 @@ class SendAssetService {
         };
       }
 
-      if (parseFloat(amount) > parseFloat(asset.balance)) {
+      const decimals = asset.decimals ?? (asset.network === 'SOLANA' ? 9 : 18);
+      let sendAmount: bigint;
+      let available: bigint;
+      try {
+        sendAmount = toBaseUnits(amount, decimals);
+        available = toBaseUnits(String(asset.balance || '0'), decimals);
+      } catch (parseError) {
+        return {
+          success: false,
+          error: parseError instanceof Error ? parseError.message : '发送数量格式无效'
+        };
+      }
+      if (sendAmount > available) {
         return {
           success: false,
           error: '发送数量不能超过可用余额'
@@ -98,61 +201,119 @@ class SendAssetService {
   }
 
   /**
-   * 发送 Solana
+   * 发送 Solana（SOL 或 SPL）
    */
   private async sendSolana(params: SendAssetParams): Promise<SendResult> {
-    const { recipientAddress, amount, privateKey } = params;
-    
+    const { asset, recipientAddress, amount, privateKey } = params;
+
     try {
-      // 动态导入 Solana Web3.js
-      const { Connection, PublicKey, Keypair, Transaction, SystemProgram, LAMPORTS_PER_SOL } = await import('@solana/web3.js');
-      
-      // 连接到 Solana 主网
+      const { PublicKey, Transaction, SystemProgram } = await import('@solana/web3.js');
       const { createWorkingSolanaConnection } = await import('./solanaRpc');
       const connection = await createWorkingSolanaConnection('confirmed');
-      
-      // 从私钥创建密钥对
-      const privateKeyArray = new Uint8Array(JSON.parse(`[${privateKey}]`));
-      const keypair = Keypair.fromSecretKey(privateKeyArray);
-      
-      // 验证地址
+      const keypair = solanaKeypair(privateKey);
       const toPublicKey = new PublicKey(recipientAddress);
-      
-      // 检查余额
-      const balance = await connection.getBalance(keypair.publicKey);
-      const amountInLamports = parseFloat(amount) * LAMPORTS_PER_SOL;
-      
-      if (balance < amountInLamports) {
-        throw new Error(`余额不足: 需要 ${amount} SOL`);
+      const decimals = asset.decimals ?? 9;
+      const amountUnits = toBaseUnits(amount, decimals);
+
+      if (isNativeAsset(asset) || asset.symbol.toUpperCase() === 'SOL') {
+        const lamports = amountUnits;
+        const solBalance = BigInt(await connection.getBalance(keypair.publicKey, 'confirmed'));
+        const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+        const transaction = new Transaction().add(
+          SystemProgram.transfer({
+            fromPubkey: keypair.publicKey,
+            toPubkey: toPublicKey,
+            lamports: Number(lamports)
+          })
+        );
+        transaction.recentBlockhash = blockhash;
+        transaction.feePayer = keypair.publicKey;
+        const fee = BigInt((await connection.getFeeForMessage(transaction.compileMessage(), 'confirmed')).value || 5000);
+        if (solBalance < lamports + fee) {
+          throw new Error(
+            `SOL 余额不足以完成本次转账。发送 ${amount} SOL 还需约 ${fromBaseUnits(fee, 9)} SOL 网络费，当前余额 ${fromBaseUnits(solBalance, 9)} SOL`
+          );
+        }
+        transaction.sign(keypair);
+        const txHash = await connection.sendRawTransaction(transaction.serialize(), { skipPreflight: false });
+        await connection.confirmTransaction({ signature: txHash, blockhash, lastValidBlockHeight }, 'confirmed');
+        return { success: true, txHash };
       }
-      
-      // 创建交易
-      const transaction = new Transaction().add(
-        SystemProgram.transfer({
-          fromPubkey: keypair.publicKey,
-          toPubkey: toPublicKey,
-          lamports: amountInLamports,
-        })
-      );
-      
-      // 获取最新的区块哈希
-      const { blockhash } = await connection.getLatestBlockhash();
-      transaction.recentBlockhash = blockhash;
+
+      const {
+        getAssociatedTokenAddress,
+        getAccount,
+        createAssociatedTokenAccountInstruction,
+        createTransferInstruction,
+        TOKEN_PROGRAM_ID,
+        TOKEN_2022_PROGRAM_ID
+      } = await import('@solana/spl-token');
+
+      const mint = new PublicKey(asset.contractAddress);
+      const mintAccount = await connection.getAccountInfo(mint);
+      if (!mintAccount) {
+        throw new Error(`找不到代币合约: ${asset.contractAddress}`);
+      }
+      const programId = mintAccount.owner.equals(TOKEN_2022_PROGRAM_ID)
+        ? TOKEN_2022_PROGRAM_ID
+        : TOKEN_PROGRAM_ID;
+      const fromAta = await getAssociatedTokenAddress(mint, keypair.publicKey, false, programId);
+      const toAta = await getAssociatedTokenAddress(mint, toPublicKey, false, programId);
+
+      let tokenBalance = 0n;
+      try {
+        const account = await getAccount(connection, fromAta, 'confirmed', programId);
+        tokenBalance = BigInt(account.amount.toString());
+      } catch {
+        throw new Error(`没有 ${asset.symbol} 代币账户，链上余额为 0`);
+      }
+      if (tokenBalance < amountUnits) {
+        throw new Error(
+          `${asset.symbol} 余额不足: 需要 ${amount}，当前 ${fromBaseUnits(tokenBalance, decimals)}`
+        );
+      }
+
+      const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+      const transaction = new Transaction();
       transaction.feePayer = keypair.publicKey;
-      
-      // 签名交易
+      transaction.recentBlockhash = blockhash;
+      try {
+        await getAccount(connection, toAta, 'confirmed', programId);
+      } catch {
+        transaction.add(
+          createAssociatedTokenAccountInstruction(
+            keypair.publicKey,
+            toAta,
+            toPublicKey,
+            mint,
+            programId
+          )
+        );
+      }
+      transaction.add(
+        createTransferInstruction(
+          fromAta,
+          toAta,
+          keypair.publicKey,
+          amountUnits,
+          [],
+          programId
+        )
+      );
+
+      const solBalance = BigInt(await connection.getBalance(keypair.publicKey, 'confirmed'));
+      const fee = BigInt((await connection.getFeeForMessage(transaction.compileMessage(), 'confirmed')).value || 5000);
+      const rent = transaction.instructions.length > 1 ? 2_039_280n : 0n;
+      if (solBalance < fee + rent) {
+        throw new Error(
+          `${asset.symbol} 数量足够，但 SOL 不够支付网络费（约 ${fromBaseUnits(fee + rent, 9)} SOL）。当前 SOL: ${fromBaseUnits(solBalance, 9)}`
+        );
+      }
+
       transaction.sign(keypair);
-      
-      // 发送交易
-      const txHash = await connection.sendTransaction(transaction, [keypair]);
-      
-      // 等待确认
-      await connection.confirmTransaction(txHash);
-      
-      return {
-        success: true,
-        txHash
-      };
+      const txHash = await connection.sendRawTransaction(transaction.serialize(), { skipPreflight: false });
+      await connection.confirmTransaction({ signature: txHash, blockhash, lastValidBlockHeight }, 'confirmed');
+      return { success: true, txHash };
     } catch (error) {
       return {
         success: false,
@@ -232,11 +393,9 @@ class SendAssetService {
     
     try {
       // 将网络名称转换为小写，因为 createWeb3Instance 期望小写
-      const networkName = asset.network.toLowerCase();
-      console.log('EVM发送 - 原始网络:', asset.network);
-      console.log('EVM发送 - 转换后网络:', networkName);
-      
-      const web3 = createWeb3Instance(networkName);
+      const networkName = asset.network.toUpperCase() as keyof typeof NETWORKS;
+      console.log('EVM发送 - 网络:', networkName);
+      const web3 = await createWeb3InstanceWithFallback(networkName);
       
       // 验证和格式化私钥
       if (!privateKey || typeof privateKey !== 'string') {
@@ -261,9 +420,12 @@ class SendAssetService {
       
       console.log('私钥验证通过，长度:', formattedPrivateKey.length);
       
-      // 添加账户
       const account = web3.eth.accounts.privateKeyToAccount(formattedPrivateKey);
       web3.eth.accounts.wallet.add(account);
+      if (fromAddress && account.address.toLowerCase() !== fromAddress.toLowerCase()) {
+        throw new Error('当前钱包地址与私钥不匹配，请重新选择钱包后再发送');
+      }
+      params.fromAddress = account.address;
 
       // 检查网络配置
       const networkConfig = NETWORKS[asset.network as keyof typeof NETWORKS];
@@ -273,12 +435,11 @@ class SendAssetService {
 
       let txHash: string;
 
-      if (asset.contractAddress === 'native' || asset.contractAddress === '') {
-        // 发送原生代币 (ETH, BNB, MATIC 等)
-        txHash = await this.sendNativeToken(web3, fromAddress, recipientAddress, amount, asset);
+      const sender = account.address;
+      if (isNativeAsset(asset)) {
+        txHash = await this.sendNativeToken(web3, sender, recipientAddress, amount, asset);
       } else {
-        // 发送 ERC-20 代币
-        txHash = await this.sendERC20Token(web3, fromAddress, recipientAddress, amount, asset);
+        txHash = await this.sendERC20Token(web3, sender, recipientAddress, amount, asset);
       }
 
       return {
@@ -297,13 +458,29 @@ class SendAssetService {
       
       if (error instanceof Error || innerError) {
         const errorMsg = error.message || innerError?.message || '';
-        
-        if (errorMsg.includes('reverted by the EVM') || errorMsg.includes('Transaction has been reverted')) {
-          errorMessage = revertReason 
+
+        if (isArchiveTokenRpcError(error) || isArchiveTokenRpcError(innerError) || isArchiveTokenRpcError(revertReason) || isArchiveTokenRpcError(errorMsg)) {
+          errorMessage = '当前网络节点不可用（PublicNode 档案接口需登录），请再试一次。发送不会扣除这笔失败请求的手续费。';
+        } else if (errorMsg.includes('reverted by the EVM') || errorMsg.includes('Transaction has been reverted')) {
+          errorMessage = revertReason && !isArchiveTokenRpcError(revertReason)
             ? `交易被EVM回滚: ${revertReason}`
             : '交易被EVM回滚，可能原因：余额不足、gas费用不足、接收地址无效或合约调用失败';
+        } else if (errorMsg.includes('余额不足')) {
+          errorMessage = errorMsg;
         } else if (errorMsg.includes('insufficient funds')) {
-          errorMessage = '余额不足，无法完成交易';
+          const match = errorMsg.match(/have (\d+) want (\d+)/);
+          const gasSymbol = nativeGasSymbol(asset.network);
+          if (match) {
+            const haveEth = fromBaseUnits(BigInt(match[1]), 18);
+            const wantEth = fromBaseUnits(BigInt(match[2]), 18);
+            errorMessage = isNativeAsset(asset)
+              ? `余额不足：发送 ${asset.symbol} 还需支付 ${gasSymbol} 网络费。需要约 ${wantEth} ${gasSymbol}，当前 ${haveEth} ${gasSymbol}`
+              : `${asset.symbol} 数量足够，但 ${gasSymbol} 不够支付网络费。需要约 ${wantEth} ${gasSymbol}，当前 ${haveEth} ${gasSymbol}`;
+          } else {
+            errorMessage = isNativeAsset(asset)
+              ? `余额不足：发送金额加上 ${gasSymbol} 网络费后超出余额`
+              : `${asset.symbol} 数量足够，但 ${gasSymbol} 不够支付网络费`;
+          }
         } else if (errorMsg.includes('gas required exceeds allowance')) {
           errorMessage = 'Gas限制不足，请增加gas limit';
         } else if (errorMsg.includes('nonce too low')) {
@@ -334,7 +511,7 @@ class SendAssetService {
    * 发送原生代币
    */
   private async sendNativeToken(web3: any, fromAddress: string, toAddress: string, amount: string, asset: Asset): Promise<string> {
-    const amountInWei = web3.utils.toWei(amount, 'ether');
+    const amountInWei = toBaseUnits(amount, asset.decimals ?? 18).toString();
     
     console.log('发送原生代币:', {
       from: fromAddress,
@@ -354,54 +531,9 @@ class SendAssetService {
       throw new Error(`余额不足: 需要 ${amount} ${asset.symbol}，当前余额: ${balanceInEth} ${gasSymbol}`);
     }
 
-    // 获取 gas 价格
-    const gasPriceRaw = await web3.eth.getGasPrice();
-    // 确保 gasPrice 是字符串格式，并转换为 BigInt
-    const gasPriceStr = gasPriceRaw?.toString() || '0';
-    let gasPriceWei = BigInt(gasPriceStr);
-    
-    // 验证 gas 价格是否合理（应该在 0.01 Gwei 到 1000 Gwei 之间）
-    const gasPriceGwei = Number(gasPriceWei) / 1e9;
-    console.log('原始Gas价格:', {
-      raw: gasPriceRaw,
-      str: gasPriceStr,
-      wei: gasPriceWei.toString(),
-      gwei: gasPriceGwei.toFixed(6)
-    });
-    
-    // 如果 gas 价格异常，使用安全默认值
-    // 放宽下限到 0.01 Gwei，因为某些网络（如测试网）可能有很低的 gas 价格
-    if (gasPriceGwei < 0.01 || gasPriceGwei > 1000 || isNaN(gasPriceGwei) || !isFinite(gasPriceGwei)) {
-      console.warn(`Gas价格异常: ${gasPriceGwei} Gwei，使用安全默认值 1.1 Gwei`);
-      const safeGasPriceWei = BigInt(web3.utils.toWei('1.1', 'gwei'));
-      gasPriceWei = safeGasPriceWei;
-    }
-    
-    // 增加20%缓冲，但确保不会过高
-    let gasPriceWithBuffer = (gasPriceWei * BigInt(12)) / BigInt(10);
-    
-    // 再次验证缓冲后的 gas 价格
-    const gasPriceWithBufferGwei = Number(gasPriceWithBuffer) / 1e9;
-    console.log('缓冲后Gas价格:', gasPriceWithBufferGwei.toFixed(6), 'Gwei');
-    
-    // 如果缓冲后的 gas 价格异常高，限制为合理值
-    if (gasPriceWithBufferGwei > 1000 || isNaN(gasPriceWithBufferGwei) || !isFinite(gasPriceWithBufferGwei)) {
-      console.warn(`缓冲后Gas价格异常: ${gasPriceWithBufferGwei} Gwei，限制为 1000 Gwei`);
-      const maxGasPriceWei = BigInt(web3.utils.toWei('1000', 'gwei'));
-      gasPriceWithBuffer = maxGasPriceWei;
-      // 重新计算 gasPriceWithBufferGwei，因为 gasPriceWithBuffer 被修改了
-      const updatedGasPriceWithBufferGwei = Number(gasPriceWithBuffer) / 1e9;
-      console.log('限制后的Gas价格:', updatedGasPriceWithBufferGwei.toFixed(6), 'Gwei');
-    }
-    
-    const finalGasPriceGwei = Number(gasPriceWei) / 1e9;
+    const gasPriceWithBuffer = normalizeGasPriceWei(await web3.eth.getGasPrice(), asset.network);
     const finalGasPriceWithBufferGwei = Number(gasPriceWithBuffer) / 1e9;
-    console.log('最终Gas价格:', finalGasPriceGwei.toFixed(6), 'Gwei (缓冲后:', finalGasPriceWithBufferGwei.toFixed(6), 'Gwei)');
-    
-    // 验证 gas 价格是否合理（防止异常值）
-    if (gasPriceWithBuffer <= 0 || gasPriceWithBuffer > BigInt('1000000000000000000000')) { // 1000 Gwei in wei
-      throw new Error(`Gas价格计算错误: ${finalGasPriceWithBufferGwei} Gwei，这可能导致交易失败。请检查网络连接或稍后重试。`);
-    }
+    console.log('Gas价格:', finalGasPriceWithBufferGwei.toFixed(6), 'Gwei');
 
     // 提前获取余额并转换为 BigInt（在 gas 估算之前）
     const balanceStr = balance?.toString() || '0';
@@ -425,7 +557,7 @@ class SendAssetService {
       to: toAddress,
       value: amountInWei,
       gas: 21000, // 标准转账 gas 限制
-      gasPrice: web3.utils.toHex(gasPriceWithBuffer.toString())
+      gasPrice: gasPriceWithBuffer.toString()
     };
 
     // 估算 gas
@@ -514,11 +646,16 @@ class SendAssetService {
       throw new Error(`计算的总成本异常高: ${totalCostEth} ${nativeGasSymbol(asset.network)}，这可能是 gas 价格计算错误。请检查网络连接或稍后重试。`);
     }
     
-    // 检查余额是否足够（添加更详细的错误信息）
     if (balanceBigInt < totalCost) {
-      const shortage = totalCost - balanceBigInt;
-      const shortageEth = web3.utils.fromWei(shortage.toString(), 'ether');
-      throw new Error(`余额不足支付交易费用: 需要 ${totalCostEth} ${nativeGasSymbol(asset.network)}（金额: ${web3.utils.fromWei(amountInWei, 'ether')} ${nativeGasSymbol(asset.network)} + Gas: ${gasCostEth} ${nativeGasSymbol(asset.network)}），当前余额: ${balanceInEth} ${nativeGasSymbol(asset.network)}，缺少: ${shortageEth} ${nativeGasSymbol(asset.network)}`);
+      const sendable = balanceBigInt > gasCost ? balanceBigInt - gasCost : 0n;
+      if (sendable > 0n && BigInt(amountInWei) <= balanceBigInt) {
+        txObject.value = sendable.toString();
+        console.log('发送金额已扣除网络费:', fromBaseUnits(sendable, 18), gasSymbol);
+      } else {
+        const shortage = totalCost - balanceBigInt;
+        const shortageEth = web3.utils.fromWei(shortage.toString(), 'ether');
+        throw new Error(`余额不足支付交易费用: 需要 ${totalCostEth} ${gasSymbol}（金额: ${web3.utils.fromWei(amountInWei, 'ether')} ${gasSymbol} + Gas: ${gasCostEth} ${gasSymbol}），当前余额: ${balanceInEth} ${gasSymbol}，缺少: ${shortageEth} ${gasSymbol}`);
+      }
     }
 
     console.log('发送交易:', {
@@ -526,7 +663,7 @@ class SendAssetService {
       to: toAddress,
       value: web3.utils.fromWei(amountInWei, 'ether') + ' ETH',
       gas: txObject.gas,
-      gasPrice: gasPriceGwei.toFixed(2) + ' Gwei',
+      gasPrice: finalGasPriceWithBufferGwei.toFixed(2) + ' Gwei',
       totalCost: totalCostEth + ' ETH'
     });
 
@@ -544,7 +681,9 @@ class SendAssetService {
       // 提取详细的错误信息
       let errorMessage = '交易发送失败';
       
-      if (error?.innerError) {
+      if (isArchiveTokenRpcError(error) || isArchiveTokenRpcError(error?.innerError)) {
+        errorMessage = '当前网络节点不可用（PublicNode 档案接口需登录），请再试一次';
+      } else if (error?.innerError) {
         errorMessage = `交易被回滚: ${error.innerError.message || error.message}`;
       } else if (error?.receipt) {
         // 如果交易已发送但被回滚，尝试获取 revert reason
@@ -641,60 +780,54 @@ class SendAssetService {
 
     const contract = new web3.eth.Contract(ERC20_ABI, asset.contractAddress);
     
-    // 根据代币精度计算数量
-    // EVM 原生代币通常是 18 位精度，但很多 ERC-20（如 USDT、USDC）是 6 位，需要按实际 decimals 处理
-    const decimals = asset.decimals ?? 18;
-    const amountFloat = parseFloat(amount);
-    const amountInWei = Math.floor(amountFloat * Math.pow(10, decimals)).toString();
+    const decimals = Number(asset.decimals ?? 18);
+    const amountInWei = toBaseUnits(amount, decimals).toString();
     console.log('代币数量(最小单位):', amountInWei, 'decimals:', decimals);
-    
-    // 检查代币余额（同样使用实际 decimals 转为可读格式）
+
     const balance = await contract.methods.balanceOf(fromAddress).call();
     const balanceStr = balance?.toString() || '0';
-    const balanceInTokens = (parseFloat(balanceStr) / Math.pow(10, decimals)).toString();
+    const balanceInTokens = fromBaseUnits(BigInt(balanceStr), decimals);
     console.log('代币余额:', balanceInTokens, asset.symbol);
-    
-    if (BigInt(balance) < BigInt(amountInWei)) {
+
+    if (BigInt(balanceStr) < BigInt(amountInWei)) {
       throw new Error(`代币余额不足: 需要 ${amount} ${asset.symbol}，当前余额: ${balanceInTokens} ${asset.symbol}`);
     }
 
     const gasSymbol = nativeGasSymbol(asset.network);
     const ethBalance = await web3.eth.getBalance(fromAddress);
-    const ethBalanceInEth = web3.utils.fromWei(ethBalance, 'ether');
-    console.log(`${gasSymbol}余额:`, ethBalanceInEth, gasSymbol);
+    const ethBalanceInEth = web3.utils.fromWei(ethBalance.toString(), 'ether');
+    const gasPriceWei = normalizeGasPriceWei(await web3.eth.getGasPrice(), asset.network);
+    let gasLimit = 65000;
+    try {
+      const estimatedGas = await contract.methods.transfer(toAddress, amountInWei).estimateGas({
+        from: fromAddress
+      });
+      gasLimit = normalizeGasLimit(estimatedGas, 'erc20');
+    } catch (error) {
+      console.warn('Gas估算失败，使用默认值 65000:', error);
+      gasLimit = 65000;
+    }
 
-    // 获取 gas 价格
-    const gasPrice = await web3.eth.getGasPrice();
-    const gasPriceWithBuffer = BigInt(gasPrice) * BigInt(12) / BigInt(10);
-    console.log('Gas价格:', web3.utils.fromWei(gasPrice, 'gwei'), 'Gwei');
+    const gasCost = BigInt(gasLimit) * gasPriceWei;
+    const nativeWei = toWeiBigInt(ethBalance);
+    if (nativeWei < gasCost) {
+      throw new Error(
+        `${asset.symbol} 数量足够，但 ${gasSymbol} 不够支付网络费: 需要 ${fromBaseUnits(gasCost, 18)} ${gasSymbol}，当前 ${ethBalanceInEth} ${gasSymbol}`
+      );
+    }
 
-    // 构建交易对象
     const txObject = {
       from: fromAddress,
-      gas: 100000, // ERC-20 转账 gas 限制
-      gasPrice: web3.utils.toHex(gasPriceWithBuffer.toString())
+      gas: gasLimit,
+      gasPrice: gasPriceWei.toString()
     };
+    console.log('发送ERC-20交易:', {
+      ...txObject,
+      gasPriceGwei: Number(gasPriceWei) / 1e9,
+      gasCost: fromBaseUnits(gasCost, 18),
+      nativeBalance: ethBalanceInEth
+    });
 
-    // 估算 gas
-    try {
-      const estimatedGas = await contract.methods.transfer(toAddress, amountInWei).estimateGas(txObject);
-      console.log('估算Gas:', estimatedGas);
-      txObject.gas = estimatedGas;
-    } catch (error) {
-      console.warn('Gas估算失败，使用默认值:', error);
-      // 如果估算失败，增加 gas limit
-      txObject.gas = 150000;
-    }
-
-    // 检查原生代币余额是否足够支付 gas 费用
-    const gasCost = BigInt(txObject.gas) * BigInt(gasPriceWithBuffer);
-    if (BigInt(ethBalance) < gasCost) {
-      throw new Error(`${gasSymbol}余额不足支付gas费用: 需要 ${web3.utils.fromWei(gasCost.toString(), 'ether')} ${gasSymbol}`);
-    }
-
-    console.log('发送ERC-20交易:', txObject);
-
-    // 发送交易
     const tx = await contract.methods.transfer(toAddress, amountInWei).send(txObject);
 
     return tx.transactionHash;
@@ -740,11 +873,11 @@ class SendAssetService {
       }
 
       // EVM 网络费用估算
-      const web3 = createWeb3Instance(asset.network.toLowerCase());
-      const gasPrice = await web3.eth.getGasPrice();
-      const gasLimit = asset.contractAddress === 'native' || asset.contractAddress === '' ? 21000 : 100000;
-      const feeInWei = BigInt(gasPrice) * BigInt(gasLimit);
-      return web3.utils.fromWei(feeInWei.toString(), 'ether');
+      const web3 = await createWeb3InstanceWithFallback(asset.network.toUpperCase() as keyof typeof NETWORKS);
+      const gasPrice = normalizeGasPriceWei(await web3.eth.getGasPrice(), asset.network);
+      const gasLimit = isNativeAsset(asset) ? 21000 : 65000;
+      const feeInWei = gasPrice * BigInt(gasLimit);
+      return fromBaseUnits(feeInWei, 18);
     } catch (error) {
       console.error('估算费用失败:', error);
       return '0.001'; // 默认费用

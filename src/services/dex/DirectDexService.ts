@@ -6,6 +6,7 @@ import { RootState } from '../../store/index';
 import { UNISWAP_V3_CONSTANTS } from '../../utils/constants';
 import { GasOptimizer } from '../../utils/gasOptimizer';
 import { EnhancedLiquidityPoolFinder } from '../../utils/enhancedLiquidityPoolFinder';
+import { nativeWrapDirection, quoteNativeWrap, sendWrapWithWeb3, WRAPPED_NATIVE_BY_NETWORK } from './wrapNative';
 import { safeToString } from '../../utils/web3Helpers';
 // import Web3 from 'web3'; // 不再需要，因为使用 web3 实例
 
@@ -687,6 +688,18 @@ export class DirectDexService implements IDexService {
       const web3 = createWeb3Instance(networkLower);
       console.log('Web3实例创建成功');
 
+      const wrappedNative = WRAPPED_NATIVE_BY_NETWORK[network.toUpperCase()];
+      const wrapWay = nativeWrapDirection(tokenIn.address, tokenOut.address, wrappedNative);
+      if (wrapWay && wrappedNative) {
+        const gasFeeToken = network.toUpperCase() === 'POLYGON' ? 'MATIC' : 'ETH';
+        return quoteNativeWrap(params, wrapWay, {
+          wrapped: wrappedNative,
+          network,
+          chainId: Number(await web3.eth.getChainId()),
+          gasFeeToken
+        });
+      }
+
       // 验证输入参数
       if (!amount || amount === '0' || amount === '0x0') {
         throw new Error(`无效的交易金额: ${amount}`);
@@ -1130,6 +1143,14 @@ export class DirectDexService implements IDexService {
       
       if (BigInt(balance) === BigInt(0)) {
         throw new Error('账户余额不足，无法支付Gas费用');
+      }
+
+      const wrappedNative = WRAPPED_NATIVE_BY_NETWORK[network.toUpperCase()];
+      const wrapWay = nativeWrapDirection(tokenIn.address, tokenOut.address, wrappedNative);
+      if (wrapWay && wrappedNative) {
+        const amountWei = web3.utils.toWei(amount, 'ether');
+        const gasFeeToken = network.toUpperCase() === 'POLYGON' ? 'MATIC' : 'ETH';
+        return await sendWrapWithWeb3(web3, wrappedNative, wrapWay, amountWei, account.address, gasFeeToken);
       }
 
       // 使用 Uniswap V3 方法

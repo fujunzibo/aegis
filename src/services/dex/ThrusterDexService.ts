@@ -5,6 +5,7 @@ import { IDexService, SwapQuote, SwapParams, QuoteParams, DexPool, DexInfo } fro
 import { DEX_CONFIGS, TOKENS, NETWORKS, UNISWAP_V3_CONSTANTS } from '../../utils/constants';
 import { getWeb3Instance } from '../../services/walletService';
 import store from '../../store';
+import { nativeWrapDirection, quoteNativeWrap, sendWrapWithWeb3 } from './wrapNative';
 //import { ethers } from 'ethers';
 
 
@@ -238,6 +239,15 @@ export class ThrusterDexService implements IDexService {
 
       // 处理原生代币的情况
       const wrappedToken = this.getWrappedNativeToken();
+      const wrapWay = nativeWrapDirection(tokenIn.address, tokenOut.address, wrappedToken.address);
+      if (wrapWay) {
+        return quoteNativeWrap(params, wrapWay, {
+          wrapped: wrappedToken.address,
+          network: this.networkKey,
+          chainId: this.chainId,
+          gasFeeToken: 'ETH'
+        });
+      }
       const tokenInAddress = tokenIn.address === 'native' ? wrappedToken.address : tokenIn.address;
       const tokenOutAddress = tokenOut.address === 'native' ? wrappedToken.address : tokenOut.address;
 
@@ -332,6 +342,11 @@ export class ThrusterDexService implements IDexService {
 
       // 处理原生代币的情况
       const wrappedToken = this.getWrappedNativeToken();
+      const wrapWay = nativeWrapDirection(tokenIn.address, tokenOut.address, wrappedToken.address);
+      if (wrapWay) {
+        const amountWei = this.web3.utils.toWei(amount, 'ether');
+        return await sendWrapWithWeb3(this.web3, wrappedToken.address, wrapWay, amountWei, account.address, 'ETH');
+      }
       const tokenInAddress = tokenIn.address === 'native' ? wrappedToken.address : tokenIn.address;
       const tokenOutAddress = tokenOut.address === 'native' ? wrappedToken.address : tokenOut.address;
 

@@ -327,9 +327,24 @@ export class TransactionDebugger {
         const deadline = Math.floor(Date.now() / 1000) + 60 * 20; // 20分钟
         const minAmountOut = ((BigInt(amountInWei) * BigInt(Math.floor((100 - slippageTolerance) * 100))) / BigInt(10000)).toString();
         
+        const wrappedForSimulation: Record<string, string> = {
+          ETHEREUM: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+          ARBITRUM: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+          OPTIMISM: '0x4200000000000000000000000000000000000006',
+          POLYGON: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270',
+          BSC: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
+          AVALANCHE: '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7'
+        };
+        const wrappedNative = wrappedForSimulation[(network || '').toUpperCase()] || wrappedForSimulation.ETHEREUM;
+        const simulationTokenOut = tokenOutAddress === 'native' || tokenOutAddress === '0x0000000000000000000000000000000000000000'
+          ? wrappedNative
+          : tokenOutAddress;
+        if ((network || '').toUpperCase() === 'BSC' || !web3.utils.isAddress(simulationTokenOut)) {
+          throw new Error('当前网络使用 PancakeSwap V2，跳过 V3 路由模拟');
+        }
         const params = {
-          tokenIn: isNativeOrWETH ? '0x0000000000000000000000000000000000000000' : tokenInAddress,
-          tokenOut: tokenOutAddress,
+          tokenIn: isNativeOrWETH ? wrappedNative : tokenInAddress,
+          tokenOut: simulationTokenOut,
           fee: 3000, // 使用默认费率
           recipient: walletAddress,
           deadline: deadline,
@@ -748,6 +763,17 @@ export class TransactionDebugger {
   ): string {
     const network = (extras?.network || 'ETHEREUM').toUpperCase();
     const isSolana = network === 'SOLANA';
+    const explorerBase: Record<string, string> = {
+      ETHEREUM: 'https://etherscan.io',
+      BSC: 'https://bscscan.com',
+      POLYGON: 'https://polygonscan.com',
+      ARBITRUM: 'https://arbiscan.io',
+      OPTIMISM: 'https://optimistic.etherscan.io',
+      BASE: 'https://basescan.org',
+      AVALANCHE: 'https://snowtrace.io',
+      BLAST: 'https://blastscan.io'
+    };
+    const base = explorerBase[network] || 'https://etherscan.io';
     const explorer = isSolana
       ? {
           wallet: `https://solscan.io/account/${walletAddress}`,
@@ -757,11 +783,13 @@ export class TransactionDebugger {
           tx: extras?.txHash ? `https://solscan.io/tx/${extras.txHash}` : ''
         }
       : {
-          wallet: `https://etherscan.io/address/${walletAddress}`,
-          token: `https://etherscan.io/token/${tokenInAddress}`,
-          tx: extras?.txHash ? `https://etherscan.io/tx/${extras.txHash}` : ''
+          wallet: `${base}/address/${walletAddress}`,
+          token: tokenInAddress && tokenInAddress !== 'native'
+            ? `${base}/token/${tokenInAddress}`
+            : base,
+          tx: extras?.txHash ? `${base}/tx/${extras.txHash}` : ''
         };
-    const nativeLabel = isSolana ? 'SOL' : 'ETH';
+    const nativeLabel = isSolana ? 'SOL' : (network === 'BSC' ? 'BNB' : network === 'POLYGON' ? 'MATIC' : network === 'AVALANCHE' ? 'AVAX' : 'ETH');
     const nativeNote = isSolana
       ? (tokenInAddress === 'native' || tokenInAddress === 'So11111111111111111111111111111111111111112'
         ? '• 注意: 使用原生 SOL / WSOL 兑换，Jupiter 会自动 wrap/unwrap'

@@ -316,7 +316,7 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
           
           return (
             <AssetRow
-              key={`${safeAsset.symbol}-${safeAsset.network}`}
+              key={`${safeAsset.contractAddress || safeAsset.symbol}-${safeAsset.network}`}
               asset={updatedAsset}
               showNetwork={showNetworkColumn}
               onExchange={onExchange}

@@ -16,6 +16,7 @@ export function useWalletAutoLock() {
   const isAuthenticated = useSelector((state: RootState) => state.user.isAuthenticated);
   const username = useSelector((state: RootState) => state.user.username);
   const lastActivityRef = useRef(Date.now());
+  const lastPingRef = useRef(0);
   const readyRef = useRef(false);
 
   useEffect(() => {
@@ -47,7 +48,9 @@ export function useWalletAutoLock() {
   }, []);
 
   useEffect(() => {
-    const lockNow = () => {
+    const awaitingPassword = { current: false };
+
+    const showPassword = () => {
       if (!isAuthenticated) return;
       dispatch(lockWallet());
       if (isInExtension()) {
@@ -56,26 +59,51 @@ export function useWalletAutoLock() {
     };
 
     const markActivity = () => {
+      if (awaitingPassword.current) return;
       lastActivityRef.current = Date.now();
-      if (isInExtension() && isAuthenticated) {
-        void pingExtensionActivity();
-      }
+      if (!isInExtension() || !isAuthenticated) return;
+      if (Date.now() - lastPingRef.current < 5000) return;
+      lastPingRef.current = Date.now();
+      void pingExtensionActivity();
     };
 
     const onIdleTick = () => {
-      if (!isAuthenticated) return;
-      if (Date.now() - lastActivityRef.current >= AUTO_LOCK_MS) {
-        lockNow();
+      if (!isAuthenticated || awaitingPassword.current) return;
+      if (!isInExtension()) {
+        if (Date.now() - lastActivityRef.current > AUTO_LOCK_MS) {
+          awaitingPassword.current = true;
+        }
+        return;
       }
+      void getExtensionLockState().then((state) => {
+        if (!state.unlocked) awaitingPassword.current = true;
+      }).catch(() => {
+        if (Date.now() - lastActivityRef.current > AUTO_LOCK_MS) {
+          awaitingPassword.current = true;
+        }
+      });
     };
 
-    const events: Array<keyof WindowEventMap> = ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'];
-    events.forEach((event) => window.addEventListener(event, markActivity, { passive: true }));
+    const onUse = (event: Event) => {
+      if (!awaitingPassword.current) {
+        markActivity();
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      showPassword();
+    };
+
+    const activityEvents: Array<keyof WindowEventMap> = ['pointermove', 'scroll', 'input'];
+    const useEvents: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'click', 'touchstart', 'wheel'];
+    activityEvents.forEach((event) => window.addEventListener(event, markActivity, { passive: true }));
+    useEvents.forEach((event) => window.addEventListener(event, onUse, { capture: true }));
     const timer = window.setInterval(onIdleTick, 15000);
     markActivity();
 
     return () => {
-      events.forEach((event) => window.removeEventListener(event, markActivity));
+      activityEvents.forEach((event) => window.removeEventListener(event, markActivity));
+      useEvents.forEach((event) => window.removeEventListener(event, onUse, { capture: true }));
       window.clearInterval(timer);
     };
   }, [dispatch, isAuthenticated]);

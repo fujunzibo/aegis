@@ -1008,6 +1008,7 @@ ${error instanceof Error ? error.message : '未知错误'}
       if (fromTokenData && toTokenData) {
         const fromAsset = assets.find(
           asset => asset.symbol === fromTokenData.symbol && asset.network === fromTokenData.network
+            && (!fromTokenData.address || !asset.contractAddress || asset.contractAddress.toLowerCase() === fromTokenData.address.toLowerCase())
         );
         if (fromAsset) {
           const currentBalance = parseFloat(fromAsset.balance);
@@ -1020,6 +1021,7 @@ ${error instanceof Error ? error.message : '未知错误'}
 
         const toAsset = assets.find(
           asset => asset.symbol === toTokenData.symbol && asset.network === toTokenData.network
+            && (!toTokenData.address || !asset.contractAddress || asset.contractAddress.toLowerCase() === toTokenData.address.toLowerCase())
         );
         if (toAsset) {
           const currentBalance = parseFloat(toAsset.balance);

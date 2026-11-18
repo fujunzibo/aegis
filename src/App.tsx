@@ -120,10 +120,27 @@ function isExtensionDocument(): boolean {
 function App() {
   // 在 Android 上为 body 添加 class，便于 CSS 单独调整（如 assets 页字段宽度/间距）
   useEffect(() => {
-    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-      document.body.classList.add('platform-android');
-    }
-    return () => document.body.classList.remove('platform-android');
+    if (!(Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')) return;
+    document.body.classList.add('platform-android');
+    let cancelled = false;
+    (async () => {
+      try {
+        const { StatusBar } = await import('@capacitor/status-bar');
+        const info = await StatusBar.getInfo();
+        const height = (info as { height?: number }).height ?? 0;
+        if (!cancelled) {
+          document.documentElement.style.setProperty('--status-bar-inset', `${height > 0 ? height : 32}px`);
+        }
+      } catch {
+        if (!cancelled) {
+          document.documentElement.style.setProperty('--status-bar-inset', '32px');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      document.body.classList.remove('platform-android');
+    };
   }, []);
 
   const Router = isExtensionDocument() ? HashRouter : BrowserRouter;

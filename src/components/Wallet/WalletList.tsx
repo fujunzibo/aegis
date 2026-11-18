@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import store, { RootState } from '../../store';
-import { getWallets, deleteWallet } from '../../api/auth';
+import { getWallets, deleteWallet, verifyPassword } from '../../api/auth';
 import { loadCurrentWallet, saveCurrentWallet } from '../../utils/storage';
 import { sameWalletAddress } from '../../utils/walletAddress';
 // import { BrowserProvider, parseEther } from 'ethers';
@@ -35,6 +35,7 @@ const WalletList: React.FC = () => {
   const [showSendDialog, setShowSendDialog] = useState(false);
   const [selectedWalletForSend, setSelectedWalletForSend] = useState<Wallet | null>(null);
   const [confirmIndex, setConfirmIndex] = useState<number | null>(null);
+  const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [copiedAddress, setCopiedAddress] = useState<string | null>(null);
@@ -117,20 +118,38 @@ const WalletList: React.FC = () => {
     setShowSendDialog(true);
   };
 
+  const cancelDelete = () => {
+    setConfirmIndex(null);
+    setDeletePassword('');
+    setDeleteError('');
+  };
+
   const removeWallet = async (index: number) => {
     if (!user.username || deleting) return;
+    if (!deletePassword) {
+      setDeleteError(t('userOptions.enterPassphraseToDelete'));
+      return;
+    }
     setDeleting(true);
     setDeleteError('');
     try {
+      await verifyPassword(user.username, deletePassword);
       const next = await deleteWallet(user.username, index);
       setWallets(next);
       dispatch(setUserWallets(next));
       const current = next.find((item) => item.address === selectedWallet?.address) || next[0] || null;
       saveCurrentWallet(user.username, current);
       setConfirmIndex(null);
+      setDeletePassword('');
     } catch (deleteFailure) {
       console.error('删除钱包失败:', deleteFailure);
-      setDeleteError(t('errors.deleteWalletFailed') || 'Failed to delete wallet');
+      const message = deleteFailure instanceof Error ? deleteFailure.message : '';
+      const wrongPassword = message === 'Invalid credentials' || message === 'Invalid current password';
+      setDeleteError(
+        wrongPassword
+          ? t('userOptions.wrongPassword')
+          : (t('errors.deleteWalletFailed') || 'Failed to delete wallet')
+      );
     } finally {
       setDeleting(false);
     }
@@ -183,13 +202,6 @@ const WalletList: React.FC = () => {
           {copyToast}
         </div>
       )}
-      <div className="flex justify-between items-center">
-        <h2 className="wallet-list-heading text-xl font-semibold text-gray-800">{t('common.myWallets')}</h2>
-        {/* <div className="text-sm text-gray-500">
-          钱包信息从 users.json 文件加载
-        </div> */}
-      </div>
-
       {deleteError && <div className="text-sm text-red-600">{deleteError}</div>}
       {wallets.length === 0 ? (
         <div className="text-center py-8 text-gray-500">
@@ -225,23 +237,38 @@ const WalletList: React.FC = () => {
                 </div>
                 <span className="shrink-0 font-mono text-xs text-gray-500">{shortAddress}</span>
               </div>
-              <div className="wallet-card-actions">
+              <div className={`wallet-card-actions ${confirmIndex === index ? 'wallet-card-actions-confirm' : ''}`}>
                 {confirmIndex === index ? (
                   <>
-                    <button
-                      onClick={() => removeWallet(index)}
+                    <input
+                      type="password"
+                      value={deletePassword}
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void removeWallet(index);
+                      }}
+                      className="wallet-delete-passphrase w-full rounded border border-gray-300 px-2 text-sm"
+                      placeholder={t('userOptions.enterPassphraseToDelete')}
+                      autoComplete="current-password"
                       disabled={deleting}
+                    />
+                    <button
+                      onClick={() => void removeWallet(index)}
+                      disabled={deleting || !deletePassword}
                       className="rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
                     >
                       {t('common.confirmDeleteWallet')}
                     </button>
                     <button
-                      onClick={() => setConfirmIndex(null)}
+                      onClick={cancelDelete}
                       disabled={deleting}
                       className="rounded bg-gray-100 text-gray-700 hover:bg-gray-200"
                     >
                       {t('common.cancel')}
                     </button>
+                    {deleteError && (
+                      <p className="w-full text-xs text-red-600">{deleteError}</p>
+                    )}
                   </>
                 ) : (
                   <>
@@ -273,7 +300,11 @@ const WalletList: React.FC = () => {
                       {t('common.sendAsset')}
                     </button>
                     <button
-                      onClick={() => setConfirmIndex(index)}
+                      onClick={() => {
+                        setConfirmIndex(index);
+                        setDeletePassword('');
+                        setDeleteError('');
+                      }}
                       className="rounded border border-red-200 bg-white text-red-600 hover:bg-red-50"
                     >
                       {t('common.deleteWallet')}

@@ -75,8 +75,6 @@
     "title": "Options utilisateur",
     "changePassword": "Changer le mot de passe",
     "showPrivateKey": "Afficher la clé privée du portefeuille actuel",
-    "exportUserData": "Exporter les données utilisateur",
-    "exporting": "Exportation...",
     "walletPrivateKey": "Clé privée du portefeuille",
     "privateKeyWarning": "Attention : ne partagez jamais votre clé privée. Elle donne un contrôle total sur le portefeuille.",
     "currentPassword": "Mot de passe actuel",
@@ -90,13 +88,13 @@
     "passwordMismatch": "Le nouveau mot de passe et la confirmation ne correspondent pas",
     "passwordChangeSuccess": "Mot de passe modifié avec succès",
     "passwordChangeFailed": "Échec du changement de mot de passe",
-    "exportSuccess": "Données utilisateur exportées avec succès !",
-    "exportFailed": "Échec de l'exportation, veuillez réessayer plus tard",
     "deleteAccount": "Supprimer le compte",
     "deleteAccountWarning": "Cela efface le compte, les portefeuilles et les clés privées de cet appareil. Sans la phrase secrète, les fonds ne peuvent pas être récupérés.",
     "confirmDelete": "Confirmer la suppression",
     "deleteAccountFailed": "Impossible de supprimer le compte",
-    "wrongPassword": "Mot de passe incorrect"
+    "wrongPassword": "Mot de passe incorrect",
+    "enterPassphraseToReveal": "Entrez le mot de passe pour afficher la clé privée",
+    "enterPassphraseToDelete": "Entrez le mot de passe pour supprimer ce portefeuille"
   },
   "errors": {
     "usernameTaken": "Ce nom d'utilisateur est déjà utilisé",

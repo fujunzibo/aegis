@@ -2,6 +2,7 @@ import { ethers } from 'ethers';
 import { Token } from '../../types/token';    //import { Token } from '@uniswap/sdk-core';
 import { IDexService, SwapQuote, QuoteParams, DexPool } from './IDexService';      //SwapParams,
 import { DEX_CONFIGS, UNISWAP_V3_CONSTANTS } from '../../utils/constants';
+import { nativeWrapDirection, quoteNativeWrap } from './wrapNative';
 //import { DirectDexService } from './DirectDexService';
 //import { JsonRpcProvider } from 'ethers';
 
@@ -160,6 +161,16 @@ export class UniswapV3DexService implements IDexService {
       console.log(`  - 金额: ${amount}`);
       console.log(`Getting Uniswap V3 quote for ${amount} ${tokenIn.symbol} to ${tokenOut.symbol}`);
       console.log(`🔍 网络信息: ${this.networkKey} (Chain ID: ${this.chainId})`);
+
+      const wrapWay = nativeWrapDirection(tokenIn.address, tokenOut.address, this.getWrappedNativeAddress());
+      if (wrapWay) {
+        return quoteNativeWrap(params, wrapWay, {
+          wrapped: this.getWrappedNativeAddress(),
+          network: this.networkKey,
+          chainId: this.chainId,
+          gasFeeToken: this.getNativeTokenSymbol()
+        });
+      }
 
       // 处理原生代币
       console.log(`🔍 处理原生代币: tokenIn.address = ${tokenIn.address}, tokenOut.address = ${tokenOut.address}`);
@@ -452,6 +463,39 @@ export class UniswapV3DexService implements IDexService {
     console.log(`  - 滑点容忍度: ${params.slippageTolerance}%`);
 
     try {
+      const wrapWay = nativeWrapDirection(
+        params.tokenIn.address,
+        params.tokenOut.address,
+        this.getWrappedNativeAddress()
+      );
+      if (wrapWay) {
+        if (!params.privateKey) {
+          throw new Error('缺少私钥，无法签名交易');
+        }
+        const amountWei = ethers.parseUnits(params.amount || '0', params.tokenIn.decimals || 18);
+        if (amountWei <= 0n) {
+          throw new Error('兑换数量必须大于 0');
+        }
+        const wallet = new ethers.Wallet(params.privateKey, this.provider);
+        const wrapped = new ethers.Contract(this.getWrappedNativeAddress(), [
+          'function deposit() payable',
+          'function withdraw(uint256 wad)'
+        ], wallet);
+        try {
+          const tx = wrapWay === 'wrap'
+            ? await wrapped.deposit({ value: amountWei })
+            : await wrapped.withdraw(amountWei);
+          return tx.hash;
+        } catch (wrapError) {
+          const message = wrapError instanceof Error ? wrapError.message : String(wrapError);
+          const symbol = this.getNativeTokenSymbol();
+          if (/insufficient funds/i.test(message)) {
+            throw new Error(`原生 ${symbol} 不足以支付手续费。请先向这个地址转入少量 ${symbol}。`);
+          }
+          throw new Error(wrapWay === 'wrap' ? `包装失败: ${message}` : `解包失败: ${message}`);
+        }
+      }
+
       // 处理原生代币与多合约代币地址（如 Arbitrum USDC.e vs USDC）
       // 默认地址
       let effectiveTokenInAddress = params.tokenIn.address === 'native' ? this.getWrappedNativeAddress() : params.tokenIn.address.toLowerCase();
@@ -1103,6 +1147,7 @@ export class UniswapV3DexService implements IDexService {
       'OPTIMISM': '0x4200000000000000000000000000000000000006',
       'POLYGON': '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270', // WMATIC
       'BASE': '0x4200000000000000000000000000000000000006',
+      'MANTA': '0x4200000000000000000000000000000000000006',
       'BSC': '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c', // WBNB
       'AVALANCHE': '0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7' // WAVAX
     };

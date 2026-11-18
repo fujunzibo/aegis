@@ -7,6 +7,7 @@ import { setUser, setError, setWallets, setSelectedWallet } from '../store/slice
 import { setCurrentWallet } from '../store/slices/walletSlice';
 import { loadCurrentWallet } from '../utils/storage';
 import { MOBILE_CONFIG } from '../config/mobile';
+import Logo from '../components/common/Logo';
 
 const SimpleLoginPage: React.FC = () => {
   const { t } = useTranslation();
@@ -120,10 +121,8 @@ const SimpleLoginPage: React.FC = () => {
       {/* 顶部标题区域 */}
       <div className="flex-shrink-0 pt-8 pb-4 px-4">
         <div className="text-center">
-          <div className="mx-auto h-16 w-16 flex items-center justify-center rounded-full bg-blue-100 mb-4">
-            <svg className="h-8 w-8 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-            </svg>
+          <div className="flex justify-center mb-3">
+            <Logo showWordmark={false} markClassName="login-logo h-20 w-20" />
           </div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2">aegis</h1>
           <p className="text-gray-600">安全、便捷的数字资产管理</p>

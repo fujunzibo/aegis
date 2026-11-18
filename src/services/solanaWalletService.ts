@@ -150,6 +150,7 @@ export const getSplTokenBalance = async (
 
 // 获取Solana钱包所有资产余额
 export const fetchSolanaWalletBalances = async () => {
+  let published = false;
   try {
     const selectedWallet = store.getState().user.selectedWallet;
 
@@ -163,25 +164,28 @@ export const fetchSolanaWalletBalances = async () => {
       return;
     }
 
-    console.log('开始获取Solana网络资产余额');
-    const connection = await createWorkingSolanaConnection('confirmed');
+    const connection = await createWorkingSolanaConnection('processed');
     const owner = new PublicKey(selectedWallet.address);
     const { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } = await import('@solana/spl-token');
 
     let solLamports = 0;
-    try {
-      solLamports = await connection.getBalance(owner, 'confirmed');
-    } catch (error) {
-      console.error('获取 SOL 余额失败:', error);
-      throw new RpcConnectionError('SOLANA');
-    }
-
     const mintBalances = new Map<string, { amount: string; decimals: number }>();
+    const [balanceResult, classicResult, token2022Result] = await Promise.allSettled([
+      connection.getBalance(owner, 'processed'),
+      connection.getParsedTokenAccountsByOwner(owner, { programId: TOKEN_PROGRAM_ID }, 'processed'),
+      connection.getParsedTokenAccountsByOwner(owner, { programId: TOKEN_2022_PROGRAM_ID }, 'processed')
+    ]);
+    if (balanceResult.status === 'fulfilled') {
+      solLamports = balanceResult.value;
+    } else {
+      console.error('获取 SOL 余额失败:', balanceResult.reason);
+    }
     try {
-      const [classicAccounts, token2022Accounts] = await Promise.all([
-        connection.getParsedTokenAccountsByOwner(owner, { programId: TOKEN_PROGRAM_ID }, 'confirmed'),
-        connection.getParsedTokenAccountsByOwner(owner, { programId: TOKEN_2022_PROGRAM_ID }, 'confirmed').catch(() => ({ value: [] as any[] }))
-      ]);
+      const classicAccounts = classicResult.status === 'fulfilled' ? classicResult.value : { value: [] as any[] };
+      const token2022Accounts = token2022Result.status === 'fulfilled' ? token2022Result.value : { value: [] as any[] };
+      if (classicResult.status === 'rejected' && token2022Result.status === 'rejected') {
+        throw classicResult.reason;
+      }
       for (const item of [...classicAccounts.value, ...token2022Accounts.value]) {
         const info = item.account.data?.parsed?.info;
         const mint = info?.mint;
@@ -279,6 +283,7 @@ export const fetchSolanaWalletBalances = async () => {
       network: 'SOLANA',
       walletAddress: selectedWallet.address
     }))));
+    published = true;
 
     try {
       const { getBatchTokenPrices } = await import('./price');
@@ -301,6 +306,7 @@ export const fetchSolanaWalletBalances = async () => {
     console.log('Solana网络资产余额获取完成');
   } catch (error) {
     console.error('获取Solana钱包余额失败:', error);
+    if (published) return;
     if (error instanceof RpcConnectionError) throw error;
     throw new RpcConnectionError('SOLANA');
   }

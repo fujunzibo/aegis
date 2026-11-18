@@ -325,7 +325,7 @@ export default function ExtensionSolanaBridge() {
     };
 
     type RuntimeListener = (message: EthRequest & { type?: string }, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void;
-    const chromeRuntime = window.chrome?.runtime as { id?: string; onMessage?: { addListener: (fn: RuntimeListener) => void; removeListener: (fn: RuntimeListener) => void } } | undefined;
+    const chromeRuntime = window.chrome?.runtime as unknown as { id?: string; onMessage?: { addListener: (fn: RuntimeListener) => void; removeListener: (fn: RuntimeListener) => void } } | undefined;
     const onRuntime: RuntimeListener = (message, _sender, sendResponse) => {
       if (message?.type === 'WALLET51_PAGE_SYNC_SOLANA') {
         if (isAuthenticated && wallets.length) pushWalletAccounts(wallets, selectedWallet);

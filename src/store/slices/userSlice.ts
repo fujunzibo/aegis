@@ -25,6 +25,22 @@ const resolveSelectedWallet = (
   return wallets[0];
 };
 
+const tokenContract = (contractAddress?: string) => {
+  const value = (contractAddress || '').trim().toLowerCase();
+  if (!value || value === 'native') return '';
+  return value;
+};
+
+const findAssetIndex = (assets: Asset[], symbol: string, network: string, contractAddress?: string) => {
+  const contract = tokenContract(contractAddress);
+  return assets.findIndex(asset => {
+    if ((asset.network || '').toUpperCase() !== network) return false;
+    const existing = tokenContract(asset.contractAddress);
+    if (contract && existing) return existing === contract;
+    return asset.symbol.toUpperCase() === symbol;
+  });
+};
+
 const initialState: UserState = {
   username: null,
   wallets: [],
@@ -136,10 +152,7 @@ const userSlice = createSlice({
       const normalizedSymbol = symbol.toUpperCase();
       const normalizedNetwork = network ? network.toUpperCase() : '';
       
-      const index = state.assets.findIndex(
-        asset => asset.symbol.toUpperCase() === normalizedSymbol && 
-                (asset.network?.toUpperCase() === normalizedNetwork)
-      );
+      const index = findAssetIndex(state.assets, normalizedSymbol, normalizedNetwork, assetData.contractAddress);
       
       if (index !== -1) {
         state.assets[index] = { 
@@ -164,10 +177,7 @@ const userSlice = createSlice({
         const normalizedSymbol = symbol.toUpperCase();
         const normalizedNetwork = network ? network.toUpperCase() : '';
         
-        const index = state.assets.findIndex(
-          a => a.symbol.toUpperCase() === normalizedSymbol && 
-               (a.network?.toUpperCase() === normalizedNetwork)
-        );
+        const index = findAssetIndex(state.assets, normalizedSymbol, normalizedNetwork, assetData.contractAddress);
         
         if (index !== -1) {
           state.assets[index] = { 

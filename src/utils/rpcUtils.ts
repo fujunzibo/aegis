@@ -20,61 +20,67 @@ export const isRpcConnectionError = (error: unknown): error is RpcConnectionErro
   );
 };
 
-// 网络特定的RPC配置
+export function isArchiveTokenRpcError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /archive requests require a personal token|allnodes\.com\/publicnode/i.test(message);
+}
+
+// 网络特定的RPC配置（不用 PublicNode：免费节点对 archive 请求会要求 token，发送交易会被误报成回滚）
 const NETWORK_RPC_CONFIGS = {
   ETHEREUM: {
-    primary: 'https://ethereum.publicnode.com',
+    primary: 'https://eth.llamarpc.com',
     fallbacks: [
       'https://rpc.ankr.com/eth',
-      'https://eth.llamarpc.com',
-      'https://eth-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
       'https://cloudflare-eth.com',
-      'https://eth.merkle.io'
+      'https://eth.merkle.io',
+      'https://eth-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5'
     ]
   },
   OPTIMISM: {
-    primary: 'https://optimism.publicnode.com',
+    primary: 'https://mainnet.optimism.io',
     fallbacks: [
       'https://rpc.ankr.com/optimism',
-      'https://opt-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
-      'https://optimism.llamarpc.com'
+      'https://optimism.llamarpc.com',
+      'https://opt-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5'
     ]
   },
   ARBITRUM: {
-    primary: 'https://arbitrum.publicnode.com',
+    primary: 'https://arb1.arbitrum.io/rpc',
     fallbacks: [
       'https://rpc.ankr.com/arbitrum',
-      'https://arb-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
-      'https://arbitrum.llamarpc.com'
+      'https://arbitrum.llamarpc.com',
+      'https://arb-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5'
     ]
   },
   POLYGON: {
-    primary: 'https://polygon.publicnode.com',
+    primary: 'https://polygon-rpc.com',
     fallbacks: [
       'https://rpc.ankr.com/polygon',
-      'https://polygon-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5',
-      'https://polygon.llamarpc.com'
+      'https://polygon.llamarpc.com',
+      'https://polygon-mainnet.g.alchemy.com/v2/HQX6e_lRSqPIZpBmcEZgZsOAGNAZZNI5'
     ]
   },
   BASE: {
     primary: 'https://mainnet.base.org',
     fallbacks: [
-      'https://base.publicnode.com',
-      'https://rpc.ankr.com/base'
+      'https://rpc.ankr.com/base',
+      'https://base.llamarpc.com'
     ]
   },
   BSC: {
     primary: 'https://bsc-dataseed.binance.org',
     fallbacks: [
-      'https://bsc.publicnode.com',
-      'https://rpc.ankr.com/bsc'
+      'https://bsc-dataseed1.binance.org',
+      'https://bsc-dataseed2.binance.org',
+      'https://1rpc.io/bnb',
+      'https://binance.llamarpc.com'
     ]
   },
   AVALANCHE: {
     primary: 'https://api.avax.network/ext/bc/C/rpc',
     fallbacks: [
-      'https://avalanche.publicnode.com',
-      'https://rpc.ankr.com/avalanche'
+      'https://rpc.ankr.com/avalanche',
+      'https://avalanche.drpc.org'
     ]
   },
   CELO: {
@@ -87,8 +93,8 @@ const NETWORK_RPC_CONFIGS = {
   ZKSYNC: {
     primary: 'https://mainnet.era.zksync.io',
     fallbacks: [
-      'https://zksync.publicnode.com',
-      'https://rpc.ankr.com/zksync_era'
+      'https://rpc.ankr.com/zksync_era',
+      'https://1rpc.io/zksync2-era'
     ]
   },
   WORLD_CHAIN: {
@@ -98,15 +104,13 @@ const NETWORK_RPC_CONFIGS = {
   ZORA: {
     primary: 'https://rpc.zora.energy',
     fallbacks: [
-      'https://rpc.zora.energy',
-      'https://zora.publicnode.com'
+      'https://rpc.zora.energy'
     ]
   },
   BLAST: {
     primary: 'https://rpc.blast.io',
     fallbacks: [
-      'https://rpc.blast.io',
-      'https://blast.publicnode.com'
+      'https://rpc.blast.io'
     ]
   },
   MANTA: {
@@ -152,45 +156,33 @@ export const createWeb3InstanceWithFallback = async (network: keyof typeof NETWO
     throw new Error(`不支持的网络: ${network}`);
   }
 
-  const rpcUrls = [config.primary, ...config.fallbacks];
-  // 限制最多尝试 3 个 RPC 节点（主 + 2 个备选），避免过多超时累积
-  const MAX_RPC_ATTEMPTS = Math.min(rpcUrls.length, 3);
-  
-  for (let i = 0; i < MAX_RPC_ATTEMPTS; i++) {
+  const rpcUrls = [config.primary, ...config.fallbacks]
+    .filter((url, index, list) => Boolean(url) && !/publicnode\.com/i.test(url) && list.indexOf(url) === index)
+    .slice(0, 4);
+
+  const tryUrl = async (url: string): Promise<Web3> => {
+    const provider = new Web3.providers.HttpProvider(url);
+    const web3 = new Web3(provider);
+    await Promise.race([
+      web3.eth.getChainId(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Connection timeout')), 2500))
+    ]);
+    return web3;
+  };
+
+  let lastError: unknown;
+  for (const url of rpcUrls) {
     try {
-      console.log(`🔍 尝试RPC ${i + 1}/${MAX_RPC_ATTEMPTS}: ${rpcUrls[i]}`);
-      
-      const provider = new Web3.providers.HttpProvider(rpcUrls[i]);
-      const web3 = new Web3(provider);
-      
-      // 测试连接，带超时控制（3秒超时，避免长等待）
-      const chainId = await Promise.race([
-        web3.eth.getChainId(),
-        new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Connection timeout')), 3000)
-        )
-      ]);
-      
-      console.log(`✅ RPC连接成功: ${rpcUrls[i]}, Chain ID: ${chainId}`);
-      
-      return web3;
+      return await tryUrl(url);
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-      console.log(`❌ RPC连接失败: ${rpcUrls[i]}, 错误: ${errorMsg}`);
-      
-      // 如果是连接超时或网络错误，继续尝试下一个
-      if (errorMsg.includes('timeout') || errorMsg.includes('ERR_CONNECTION') || errorMsg.includes('ERR_NETWORK')) {
-        console.log(`🔄 网络错误，尝试下一个RPC节点...`);
-      }
-      
-      if (i === MAX_RPC_ATTEMPTS - 1) {
-        console.error(`🚨 所有RPC节点都连接失败: ${network}`);
-        throw new Error(`所有RPC节点都连接失败: ${network}。请检查网络连接或稍后重试。`);
-      }
+      lastError = error;
+      console.warn(`RPC 不可用 ${network}: ${url}`, error);
     }
   }
-  
-  throw new Error(`无法连接到网络: ${network}`);
+  if (isArchiveTokenRpcError(lastError)) {
+    throw new Error('当前 RPC 节点需要付费档案接口，已切换失败。请稍后重试发送。');
+  }
+  throw new Error(`所有RPC节点都连接失败: ${network}。请检查网络连接或稍后重试。`);
 };
 
 // 检查方法是否支持

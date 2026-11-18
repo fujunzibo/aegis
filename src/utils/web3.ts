@@ -7,19 +7,19 @@ export const createWeb3Instance = (networkId: string = 'ethereum'): Web3 => {
   const networks: { [key: string]: string } = {
     ethereum: 'https://eth.llamarpc.com',
     eth: 'https://eth.llamarpc.com',
-    optimism: 'https://optimism.publicnode.com',
-    polygon: 'https://polygon.publicnode.com',
-    arbitrum: 'https://arbitrum.publicnode.com',
-    bsc: 'https://bsc.publicnode.com',
-    bnb: 'https://bsc.publicnode.com',
-    avalanche: 'https://avalanche.publicnode.com',
+    optimism: 'https://mainnet.optimism.io',
+    polygon: 'https://polygon-rpc.com',
+    arbitrum: 'https://arb1.arbitrum.io/rpc',
+    bsc: 'https://bsc-dataseed.binance.org',
+    bnb: 'https://bsc-dataseed.binance.org',
+    avalanche: 'https://api.avax.network/ext/bc/C/rpc',
     blast: 'https://rpc.blast.io',
     // Manta 和 AlienX 通过代理访问，避免 CORS 错误
     manta: SERVER_CONFIG.getProxyEndpoint('/api/rpc/manta'),
     alienx: SERVER_CONFIG.getProxyEndpoint('/api/rpc/alienx'),
-    base: 'https://base.publicnode.com',
+    base: 'https://mainnet.base.org',
     celo: 'https://1rpc.io/celo',
-    zksync: 'https://zksync.publicnode.com',
+    zksync: 'https://mainnet.era.zksync.io',
     worldchain: SERVER_CONFIG.getProxyEndpoint('/api/rpc/world-chain'),
     zora: 'https://rpc.zora.energy'
   };

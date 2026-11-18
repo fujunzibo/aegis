@@ -94,6 +94,25 @@
     return { address: isEthAddress(address) ? address : null, messageHex };
   }
 
+  const READ_RPC_METHODS = new Set([
+    'eth_blockNumber',
+    'eth_call',
+    'eth_estimateGas',
+    'eth_feeHistory',
+    'eth_gasPrice',
+    'eth_getBalance',
+    'eth_getBlockByHash',
+    'eth_getBlockByNumber',
+    'eth_getCode',
+    'eth_getLogs',
+    'eth_getTransactionByHash',
+    'eth_getTransactionCount',
+    'eth_getTransactionReceipt',
+    'eth_maxPriorityFeePerGas',
+    'eth_syncing',
+    'web3_clientVersion'
+  ]);
+
   const EVM_CHAIN_IDS = {
     '0x1': 'Ethereum',
     '0x38': 'BNB Smart Chain',
@@ -191,6 +210,15 @@
   const provider = {
     isAegis: true,
     isWallet51: true,
+    // PancakeSwap has no aegis entry and no generic "Injected" button in this
+    // dialog. The EVM buttons below all use window.ethereum, and each one only
+    // looks installed when its own flag is set. Phantom, Solflare, Glow and
+    // Exodus are Solana adapters and do not read these flags.
+    isMetaMask: true,
+    isMathWallet: true,
+    isTokenPocket: true,
+    isSafePal: true,
+    isCoin98: true,
     selectedAddress: null,
     chainId: null,
 
@@ -205,11 +233,21 @@
     },
 
     request: async ({ method, params = [] }) => {
-      if (method === 'eth_requestAccounts') {
+      if (method === 'eth_requestAccounts' || method === 'wallet_requestPermissions') {
         const accounts = await requestEthereumAccounts();
         provider.selectedAddress = accounts[0];
         emit('accountsChanged', accounts);
+        if (method === 'wallet_requestPermissions') {
+          return [{ parentCapability: 'eth_accounts' }];
+        }
         return accounts;
+      }
+      if (method === 'wallet_getPermissions') {
+        const { accounts } = await callBackground({ type: 'WALLET51_GET_ACCOUNTS' });
+        return accounts && accounts.length ? [{ parentCapability: 'eth_accounts' }] : [];
+      }
+      if (method === 'wallet_revokePermissions') {
+        return null;
       }
       if (method === 'eth_accounts') {
         const { accounts } = await callBackground({ type: 'WALLET51_GET_ACCOUNTS' });
@@ -269,6 +307,17 @@
           typedData: parsed.typedData
         });
         return waitEthApproval(started, '签名超时。请在弹出的窗口中确认签名。');
+      }
+      if (READ_RPC_METHODS.has(method)) {
+        const known = provider.chainId || (await callBackground({ type: 'WALLET51_GET_CHAIN_ID' }))?.chainId;
+        const rpc = await callBackground({
+          type: 'WALLET51_ETH_RPC',
+          method,
+          params,
+          chainId: known
+        });
+        if (!rpc?.ok) throw providerError(rpc?.error || `节点请求失败: ${method}`, rpc?.code);
+        return rpc.result;
       }
       if (method === 'eth_sendTransaction') {
         const tx = parseTransaction(params);
@@ -362,7 +411,7 @@
 
   const ICON =
     'data:image/svg+xml;base64,' +
-    btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#6d28d9"/><text x="32" y="42" text-anchor="middle" font-size="32" fill="#fff" font-family="sans-serif">A</text></svg>');
+    btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><defs><linearGradient id="a" x1="2" y1="8" x2="38" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#F0ABFC"/><stop offset="42%" stop-color="#D946EF"/><stop offset="100%" stop-color="#7C3AED"/></linearGradient><linearGradient id="e" x1="28" y1="8" x2="62" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#818CF8"/><stop offset="48%" stop-color="#22D3EE"/><stop offset="100%" stop-color="#2DD4BF"/></linearGradient></defs><g transform="rotate(-7 32 32)" stroke-linecap="round" fill="none"><circle cx="20.4" cy="32" r="15.2" stroke="url(#a)" stroke-width="6.8"/><path d="M35.6 16.8 V47.2" stroke="url(#a)" stroke-width="6.8"/><path d="M58.8 19.8 A15.2 15.2 0 1 0 58.8 44.2" stroke="url(#e)" stroke-width="6.8"/><path d="M35.6 32 H61.4" stroke="url(#e)" stroke-width="6.8"/></g></svg>');
   const EIP6963_INFO = Object.freeze({
     uuid: 'f0a9c1e5-51a2-4e91-9c51-a3915a390001',
     name: 'aegis',
@@ -431,7 +480,7 @@
   ];
   const ICON =
     'data:image/svg+xml;base64,' +
-    btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#6d28d9"/><text x="32" y="42" text-anchor="middle" font-size="32" fill="#fff" font-family="sans-serif">A</text></svg>');
+    btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><defs><linearGradient id="a" x1="2" y1="8" x2="38" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#F0ABFC"/><stop offset="42%" stop-color="#D946EF"/><stop offset="100%" stop-color="#7C3AED"/></linearGradient><linearGradient id="e" x1="28" y1="8" x2="62" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#818CF8"/><stop offset="48%" stop-color="#22D3EE"/><stop offset="100%" stop-color="#2DD4BF"/></linearGradient></defs><g transform="rotate(-7 32 32)" stroke-linecap="round" fill="none"><circle cx="20.4" cy="32" r="15.2" stroke="url(#a)" stroke-width="6.8"/><path d="M35.6 16.8 V47.2" stroke="url(#a)" stroke-width="6.8"/><path d="M58.8 19.8 A15.2 15.2 0 1 0 58.8 44.2" stroke="url(#e)" stroke-width="6.8"/><path d="M35.6 32 H61.4" stroke="url(#e)" stroke-width="6.8"/></g></svg>');
 
   const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 

@@ -18,6 +18,7 @@ import WalletAuthModal from '../components/Wallet/WalletAuthModal';
 import UserOptionsDialog from '../components/Auth/UserOptionsDialog';
 import { WalletConnectButton } from '../components/Wallet/WalletConnectHost';
 import LanguageSwitcher from '../components/common/LanguageSwitcher';
+import Logo from '../components/common/Logo';
 import { RootState } from '../store';
 
 const AppPage: React.FC = () => {
@@ -100,12 +101,14 @@ const AppPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-100">
       {/* 导航栏 */}
-      <nav className="bg-white shadow">
+      <nav className="app-header bg-white shadow">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex">
               <div className="flex-shrink-0 flex items-center">
-                <h1 className="text-xl font-bold text-gray-900">{t('web3Wallet')}</h1>
+                <h1 className="text-xl font-bold text-gray-900">
+                  <Logo markClassName="h-8 w-8" />
+                </h1>
               </div>
               {/* 桌面端导航菜单 */}
               <div className="hidden sm:ml-6 sm:flex sm:space-x-8">

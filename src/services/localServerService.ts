@@ -251,6 +251,10 @@ class LocalServer {
         return { status: 'ok', message: 'Server is running' };
       } else if (path === '/api/register' && method === 'POST') {
         return await this.handleRegister(body);
+      } else if (path === '/api/usernames' && method === 'GET') {
+        return await this.handleListUsernames();
+      } else if (path === '/api/unlock' && method === 'POST') {
+        return await this.handleUnlock(body);
       } else if (path === '/api/login' && method === 'POST') {
         return await this.handleLogin(body);
       } else if (path.startsWith('/api/wallets/') && method === 'GET') {
@@ -373,6 +377,28 @@ class LocalServer {
       mnemonic: finalMnemonic,
       walletCount: wallets.length,
     };
+  }
+
+  private async handleListUsernames(): Promise<{ usernames: string[] }> {
+    const users = await this.storage.loadUsers();
+    return { usernames: Object.keys(users || {}) };
+  }
+
+  private async handleUnlock(body: any): Promise<any> {
+    const { password } = body || {};
+    if (!password) {
+      throw new Error('Password is required');
+    }
+    const users = await this.storage.loadUsers();
+    const username = Object.keys(users || {}).find((name) => users[name]?.password === password);
+    if (!username) {
+      throw new Error('Invalid credentials');
+    }
+    const user = users[username];
+    const preferredWallet = user.wallets?.length
+      ? { name: user.wallets[0].name, address: user.wallets[0].address }
+      : null;
+    return { message: 'Login successful', username, preferredWallet };
   }
 
   /**

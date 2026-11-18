@@ -11,32 +11,49 @@ const PUBLIC_SOLANA_RPC_URLS = [
   'https://endpoints.omniatech.io/v1/solana/mainnet/public'
 ].filter((url, index, list) => Boolean(url) && list.indexOf(url) === index);
 
+const PREFERRED_TTL_MS = 2 * 60 * 1000;
+
 let preferredUrl = '';
+let preferredAt = 0;
+
+function isExtension(): boolean {
+  return typeof window !== 'undefined' && window.location.protocol === 'chrome-extension:';
+}
+
+function isLocalRpc(url: string): boolean {
+  return /localhost|127\.0\.0\.1/i.test(url);
+}
 
 function proxyRpcUrls(): string[] {
   const urls: string[] = [];
-  if (typeof window !== 'undefined' && window.location.protocol !== 'chrome-extension:') {
+  if (typeof window !== 'undefined' && !isExtension()) {
     urls.push(`${window.location.origin}/api/rpc/solana`);
   }
   const apiBase = SERVER_CONFIG.getApiBaseUrl();
   if (apiBase) {
     urls.push(`${apiBase.replace(/\/$/, '')}/api/rpc/solana`);
   }
-  urls.push('https://localhost:3003/api/rpc/solana');
+  if (!isExtension()) {
+    urls.push('https://localhost:3003/api/rpc/solana');
+  }
   return urls.filter((url, index, list) => list.indexOf(url) === index);
 }
 
 export function solanaRpcUrls(): string[] {
-  return [...proxyRpcUrls(), ...PUBLIC_SOLANA_RPC_URLS].filter(
-    (url, index, list) => list.indexOf(url) === index
+  const urls = [...proxyRpcUrls(), ...PUBLIC_SOLANA_RPC_URLS].filter(
+    (url, index, list) => Boolean(url) && list.indexOf(url) === index
   );
+  if (isExtension()) {
+    return urls.filter((url) => !isLocalRpc(url));
+  }
+  return urls;
 }
 
 export function getSolanaRpcUrl(): string {
   return preferredUrl || solanaRpcUrls()[0];
 }
 
-export function createSolanaConnection(commitment: Commitment = 'confirmed'): Connection {
+export function createSolanaConnection(commitment: Commitment = 'processed'): Connection {
   return new Connection(getSolanaRpcUrl(), {
     commitment,
     confirmTransactionInitialTimeout: 60000
@@ -48,7 +65,7 @@ export function isSolanaRpcForbidden(error: unknown): boolean {
   return /403|Access forbidden|429|Too many requests|401|fetch failed|Failed to fetch|aborted|timeout/i.test(message);
 }
 
-async function probeRpc(url: string, timeoutMs = 4000): Promise<void> {
+async function probeRpc(url: string, timeoutMs = 1500): Promise<void> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -73,28 +90,37 @@ async function probeRpc(url: string, timeoutMs = 4000): Promise<void> {
   }
 }
 
+function connectionFor(url: string, commitment: Commitment): Connection {
+  return new Connection(url, {
+    commitment,
+    confirmTransactionInitialTimeout: 60000
+  });
+}
+
 export async function createWorkingSolanaConnection(
-  commitment: Commitment = 'confirmed'
+  commitment: Commitment = 'processed'
 ): Promise<Connection> {
-  let lastError: unknown;
+  if (preferredUrl && Date.now() - preferredAt < PREFERRED_TTL_MS) {
+    return connectionFor(preferredUrl, commitment);
+  }
+
   const urls = solanaRpcUrls();
   const ordered = preferredUrl
     ? [preferredUrl, ...urls.filter((url) => url !== preferredUrl)]
     : urls;
 
-  for (const url of ordered) {
-    try {
+  const winner = await Promise.any(
+    ordered.map(async (url) => {
       await probeRpc(url);
-      preferredUrl = url;
-      console.log('✅ Solana RPC:', url);
-      return new Connection(url, {
-        commitment,
-        confirmTransactionInitialTimeout: 60000
-      });
-    } catch (error) {
-      lastError = error;
-      console.warn(`Solana RPC 不可用: ${url}`, error);
-    }
+      return url;
+    })
+  ).catch(() => '');
+
+  if (!winner) {
+    throw new Error('Solana RPC 全部不可用');
   }
-  throw lastError instanceof Error ? lastError : new Error('Solana RPC 全部不可用');
+
+  preferredUrl = winner;
+  preferredAt = Date.now();
+  return connectionFor(winner, commitment);
 }

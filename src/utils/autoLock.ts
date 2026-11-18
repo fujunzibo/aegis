@@ -1,4 +1,4 @@
-export const AUTO_LOCK_MINUTES = 5;
+export const AUTO_LOCK_MINUTES = 10;
 export const AUTO_LOCK_MS = AUTO_LOCK_MINUTES * 60 * 1000;
 
 export function isExtensionRuntime(): boolean {

@@ -16,6 +16,14 @@ async function approvalId() {
   return stored.wallet51_docked_approval?.id || '';
 }
 
+function noteActivity() {
+  chrome.runtime.sendMessage({ type: 'WALLET51_ACTIVITY' }).catch(() => {});
+}
+noteActivity();
+['pointerdown', 'keydown', 'wheel'].forEach((eventName) => {
+  window.addEventListener(eventName, noteActivity, { passive: true });
+});
+
 window.addEventListener('pagehide', () => {
   chrome.runtime.sendMessage({ type: 'WALLET51_RESTORE_MAIN_POPUP' }).catch(() => {});
 });

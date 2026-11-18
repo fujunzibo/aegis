@@ -12,6 +12,7 @@ export class BitcoinDexService implements IDexService {
   }
 
   async getQuote(params: QuoteParams): Promise<SwapQuote> {
+    this.rejectBtcWbtcPair(params.tokenIn?.symbol, params.tokenOut?.symbol);
     const { tokenIn, tokenOut, amount } = params;
     
     console.log('Bitcoin DEX Quote:', {
@@ -67,6 +68,7 @@ export class BitcoinDexService implements IDexService {
     });
 
     try {
+      this.rejectBtcWbtcPair(tokenIn?.symbol, tokenOut?.symbol);
       // Bitcoin网络使用原子交换
       // 这里实现一个简化的交易逻辑
       
@@ -85,6 +87,15 @@ export class BitcoinDexService implements IDexService {
     } catch (error) {
       console.error('Bitcoin DEX Trade Error:', error);
       throw new Error(`Bitcoin DEX交易失败: ${error instanceof Error ? error.message : '未知错误'}`);
+    }
+  }
+
+  private rejectBtcWbtcPair(tokenIn?: string, tokenOut?: string): void {
+    const left = (tokenIn || '').toUpperCase();
+    const right = (tokenOut || '').toUpperCase();
+    const pair = new Set([left, right]);
+    if (pair.has('BTC') && pair.has('WBTC')) {
+      throw new Error('BTC 和 WBTC 不能在钱包里按 1:1 直接兑换。WBTC 是以太坊上由托管商发行的代币，合约没有像 WETH 那样的解包功能。在以太坊主网可以把 WBTC 换成 ETH 或其他 ERC-20；换成比特币网络上的 BTC 需要托管商或跨链桥，本钱包不能直接完成。');
     }
   }
 

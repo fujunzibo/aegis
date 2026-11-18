@@ -481,7 +481,7 @@ const MarketList: React.FC = () => {
                   ['change7d', 'text-right', `7d ${getSortIcon('change7d')}`],
                   ['marketCap', 'text-right', `${t('market.marketCap')} ${getSortIcon('marketCap')}`],
                   ['volume', 'text-right', `${t('market.volume')} ${getSortIcon('volume')}`],
-                ] as Array<[MarketColumnKey, string, string]>).map(([key, align, label]) => (
+                ] as Array<[Exclude<MarketColumnKey, 'watchlist'>, string, string]>).map(([key, align, label]) => (
                   <th
                     key={key}
                     scope="col"

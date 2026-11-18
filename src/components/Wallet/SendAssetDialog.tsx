@@ -71,9 +71,14 @@ const SendAssetDialog: React.FC<SendAssetDialogProps> = ({
   };
 
   const handleMaxAmount = () => {
-    if (selectedAsset) {
-      setAmount(selectedAsset.balance);
+    if (!selectedAsset) return;
+    const isNative = !selectedAsset.contractAddress || selectedAsset.contractAddress === 'native';
+    if (isNative && parseFloat(gasFee) > 0) {
+      const max = parseFloat(selectedAsset.balance) - parseFloat(gasFee) * 1.2;
+      setAmount(max > 0 ? max.toFixed(Math.min(selectedAsset.decimals || 8, 8)) : '0');
+      return;
     }
+    setAmount(selectedAsset.balance);
   };
 
   // 估算 gas 费用
