@@ -10,7 +10,7 @@ import {
   MultiChainWallet 
 } from '../services/multiChainWalletService';
 import { clearAssets, setSelectedWallet, setWallets } from '../store/slices/userSlice';
-import { getWallets } from '../api/auth';
+import { getWallets, importWalletsFromMnemonic } from '../api/auth';
 import { RootState } from '../store';
 import { inferWalletNetwork, sameWalletAddress } from '../utils/walletAddress';
 import { WalletInfo } from '../types/auth';
@@ -53,6 +53,8 @@ const MultiChainPage: React.FC = () => {
       
     } catch (error) {
       console.error('加载钱包失败:', error);
+      const message = error instanceof Error ? error.message : '';
+      if (/锁定|locked/i.test(message)) return;
       setError(t('errors.loadWalletsFailed') || 'Failed to load wallets');
     } finally {
       setLoading(false);
@@ -141,9 +143,9 @@ const MultiChainPage: React.FC = () => {
     }
 
     // 验证助记词格式（12个单词）
-    const words = importMnemonic.trim().split(' ');
-    if (words.length !== 12) {
-      setError(t('errors.mnemonicMustBe12Words') || 'Mnemonic must be 12 words');
+    const words = importMnemonic.trim().split(/\s+/);
+    if (![12, 15, 18, 21, 24].includes(words.length)) {
+      setError(t('errors.mnemonicMustBe12Words') || '请输入 12、15、18、21 或 24 个单词的助记词');
       return;
     }
 
@@ -151,15 +153,11 @@ const MultiChainPage: React.FC = () => {
     setError(null);
 
     try {
-      // 使用助记词创建4种类型的多链钱包
-      const importedWallet = await createMultiChainWallet({
-        name: walletName.trim() || 'Imported Wallet',
-        networks: ['ETHEREUM', 'BITCOIN', 'SOLANA', 'SUI'],
-        username: user.username!
-      });
-      
-      setWalletsState(prev => [...prev, importedWallet]);
+      await importWalletsFromMnemonic(user.username!, importMnemonic, walletName);
+      const latest = await getWallets(user.username!);
+      dispatch(setWallets(latest));
       setImportMnemonic('');
+      setWalletName('');
       setShowMnemonicImportForm(false);
       
       // 重新加载钱包列表
@@ -167,7 +165,7 @@ const MultiChainPage: React.FC = () => {
       
     } catch (error) {
       console.error('从助记词导入钱包失败:', error);
-      setError(t('errors.importMnemonicFailed') || 'Failed to import wallet from mnemonic');
+      setError(error instanceof Error ? error.message : (t('errors.importMnemonicFailed') || '从助记词导入钱包失败'));
     } finally {
       setLoading(false);
     }
@@ -522,6 +520,12 @@ const MultiChainPage: React.FC = () => {
                           >
                             <span className="font-medium">{getNetworkDisplayName(networkId, networkInfo.address)}:</span>
                             <span className="ml-2 font-mono">{networkInfo.address.slice(0, 8)}...{networkInfo.address.slice(-6)}</span>
+                            {(inferWalletNetwork(networkInfo.address) === 'BITCOIN' || inferWalletNetwork(networkInfo.address) === 'SUI') && (
+                              <span className="ml-2 text-[11px] text-gray-500">仅收发</span>
+                            )}
+                            {(inferWalletNetwork(networkInfo.address) === 'ETHEREUM' || inferWalletNetwork(networkInfo.address) === 'SOLANA') && (
+                              <span className="ml-2 text-[11px] text-gray-500">可连接网站</span>
+                            )}
                           </button>
                         ))}
                       </div>

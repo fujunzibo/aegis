@@ -26,7 +26,7 @@ export function networksCompatibleWithWallet(address?: string | null): string[] 
     return [
       'ETHEREUM', 'OPTIMISM', 'ARBITRUM', 'POLYGON', 'BASE', 'BSC',
       'AVALANCHE', 'BLAST', 'MANTA', 'ALIENX', 'CELO', 'ZKSYNC',
-      'WORLD_CHAIN', 'ZORA'
+      'WORLD_CHAIN', 'ZORA', 'AEGIS', 'AEGIS_MAINNET'
     ];
   }
   return null;

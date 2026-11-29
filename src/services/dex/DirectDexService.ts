@@ -435,7 +435,7 @@ export class DirectDexService implements IDexService {
           amountOut: estimatedAmount,
           estimatedAmount,
           poolFee: '0.001', // 0.1%
-          serviceFee: '0.0005', // 0.05%
+          serviceFee: (parseFloat(amount) * UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT).toString(),
           gasFee: '0.0001', // BTC交易费用
           gasFeeToken: 'BTC',
           priceImpact: 0.005, // 0.5%
@@ -447,8 +447,8 @@ export class DirectDexService implements IDexService {
           name: 'Bitcoin Cross-Chain',
           router: '',
           type: 'bitcoin_dex',
-          serviceFeeAddress: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4',
-          serviceFeePercent: 0.0005,
+          serviceFeeAddress: UNISWAP_V3_CONSTANTS.SERVICE_FEE_ADDRESS,
+          serviceFeePercent: UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT * 100,
           network: 'BITCOIN',
           chainId: 1
         }
@@ -463,7 +463,7 @@ export class DirectDexService implements IDexService {
           amountOut: estimatedAmount,
           estimatedAmount,
           poolFee: '0.001',
-          serviceFee: '0.0005',
+          serviceFee: (parseFloat(amount) * UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT).toString(),
           gasFee: '0.0001',
           gasFeeToken: 'BTC',
           priceImpact: 0.005,
@@ -475,8 +475,8 @@ export class DirectDexService implements IDexService {
           name: 'Bitcoin Cross-Chain',
           router: '',
           type: 'bitcoin_dex',
-          serviceFeeAddress: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4',
-          serviceFeePercent: 0.0005,
+          serviceFeeAddress: UNISWAP_V3_CONSTANTS.SERVICE_FEE_ADDRESS,
+          serviceFeePercent: UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT * 100,
           network: 'BITCOIN',
           chainId: 1
         }
@@ -520,8 +520,8 @@ export class DirectDexService implements IDexService {
         name: 'Solana Cross-Chain',
         router: '',
         type: 'solana_dex',
-        serviceFeeAddress: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4',
-        serviceFeePercent: 0.001,
+        serviceFeeAddress: UNISWAP_V3_CONSTANTS.SERVICE_FEE_ADDRESS,
+        serviceFeePercent: UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT * 100,
         network: 'SOLANA',
         chainId: 101
       }
@@ -564,8 +564,8 @@ export class DirectDexService implements IDexService {
         name: 'Sui Cross-Chain',
         router: '',
         type: 'sui_dex',
-        serviceFeeAddress: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4',
-        serviceFeePercent: 0.0008,
+        serviceFeeAddress: UNISWAP_V3_CONSTANTS.SERVICE_FEE_ADDRESS,
+        serviceFeePercent: UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT * 100,
         network: 'SUI',
         chainId: 101
       }

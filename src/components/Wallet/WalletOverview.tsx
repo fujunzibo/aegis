@@ -438,7 +438,7 @@ const WalletOverview: React.FC = () => {
                   </div>
                 )}
               </div>
-              {rpcUnavailable && (
+              {rpcUnavailable && assets.length === 0 && (
                 <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-center justify-between gap-4">
                   <span>{t('assets.rpcUnavailable')}</span>
                   <button

@@ -6,6 +6,60 @@ import {
   signSolanaMessage,
   signSolanaTransaction
 } from './solanaProvider.js';
+import { openSecrets, sealSecrets } from './vault.js';
+
+const openSessions = new Map();
+
+function publicWallets(wallets = []) {
+  return wallets.map((wallet) => ({ name: wallet?.name, address: wallet?.address }));
+}
+
+async function unlockStoredUser(user, password) {
+  if (user?.vault) return openSecrets(user.vault, password);
+  if (user && user.password === password) return { mnemonic: user.mnemonic, wallets: user.wallets || [] };
+  return null;
+}
+
+async function holdSession(username, password, secrets) {
+  const session = {
+    password,
+    mnemonic: secrets?.mnemonic || '',
+    wallets: Array.isArray(secrets?.wallets) ? secrets.wallets : []
+  };
+  openSessions.set(username, session);
+  await chrome.storage.session.set({
+    [OPEN_SESSION_KEY]: { username, ...session }
+  });
+}
+
+async function getOpenSession(username) {
+  const cached = openSessions.get(username);
+  if (cached) return cached;
+  const stored = await chrome.storage.session.get(OPEN_SESSION_KEY);
+  const session = stored[OPEN_SESSION_KEY];
+  if (!session || session.username !== username || !session.password) return null;
+  const restored = {
+    password: session.password,
+    mnemonic: session.mnemonic || '',
+    wallets: Array.isArray(session.wallets) ? session.wallets : []
+  };
+  openSessions.set(username, restored);
+  return restored;
+}
+
+async function persistSecrets(users, username, password, secrets) {
+  const wallets = Array.isArray(secrets?.wallets) ? secrets.wallets : [];
+  users[username] = {
+    vault: await sealSecrets(password, { mnemonic: secrets?.mnemonic || '', wallets }),
+    wallets: publicWallets(wallets)
+  };
+  await holdSession(username, password, { mnemonic: secrets?.mnemonic, wallets });
+  await setUsers(users);
+}
+
+async function rememberSession(username, password, secrets) {
+  await holdSession(username, password, secrets);
+}
 
 // Simple origin authorization store using chrome.storage.local
 const AUTH_KEY = 'authorized_origins';
@@ -19,6 +73,7 @@ const CONNECT_CHOICE_KEY = 'wallet51_connect_choice';
 const PENDING_CONNECT_KEY = 'wallet51_pending_connect';
 const DOCKED_APPROVAL_KEY = 'wallet51_docked_approval';
 const UNLOCK_KEY = 'wallet51_unlock';
+const OPEN_SESSION_KEY = 'wallet51_open_session';
 const AUTO_LOCK_MINUTES_KEY = 'wallet51_auto_lock_minutes';
 const AUTO_LOCK_ALARM = 'wallet51_auto_lock';
 const DEFAULT_AUTO_LOCK_MINUTES = 10;
@@ -69,6 +124,8 @@ async function notifyPagesLocked() {
 
 async function lockVault() {
   const state = await getUnlockState();
+  openSessions.clear();
+  await chrome.storage.session.remove([SOLANA_ACCOUNT_KEY, SOLANA_ACCOUNTS_KEY, OPEN_SESSION_KEY]);
   await chrome.storage.session.set({
     [UNLOCK_KEY]: { unlocked: false, username: state.username || null, lastActivity: 0 }
   });
@@ -145,20 +202,31 @@ function senderOrigin(sender) {
 }
 
 async function getSolanaAccount() {
-  const { [SOLANA_ACCOUNT_KEY]: stored } = await chrome.storage.local.get(SOLANA_ACCOUNT_KEY);
+  const session = await chrome.storage.session.get(SOLANA_ACCOUNT_KEY);
+  let stored = session[SOLANA_ACCOUNT_KEY];
+  if (!stored?.secretKeyHex) {
+    const legacy = await chrome.storage.local.get(SOLANA_ACCOUNT_KEY);
+    stored = legacy[SOLANA_ACCOUNT_KEY];
+    if (stored?.secretKeyHex) {
+      await chrome.storage.session.set({ [SOLANA_ACCOUNT_KEY]: stored });
+      await chrome.storage.local.remove(SOLANA_ACCOUNT_KEY);
+    }
+  }
   if (!stored?.address || !stored?.secretKeyHex) return null;
   return stored;
 }
 
 async function setSolanaAccount(account) {
   if (!account) {
+    await chrome.storage.session.remove(SOLANA_ACCOUNT_KEY);
     await chrome.storage.local.remove(SOLANA_ACCOUNT_KEY);
     return;
   }
   await assertSecretMatchesAddress(account.address, account.secretKeyHex);
-  await chrome.storage.local.set({
+  await chrome.storage.session.set({
     [SOLANA_ACCOUNT_KEY]: { address: account.address, secretKeyHex: account.secretKeyHex }
   });
+  await chrome.storage.local.remove(SOLANA_ACCOUNT_KEY);
 }
 
 async function setSolanaAccountList(accounts, preferredAddress) {
@@ -173,10 +241,12 @@ async function setSolanaAccountList(accounts, preferredAddress) {
     });
   }
   if (!clean.length) {
+    await chrome.storage.session.remove([SOLANA_ACCOUNT_KEY, SOLANA_ACCOUNTS_KEY]);
     await chrome.storage.local.remove([SOLANA_ACCOUNT_KEY, SOLANA_ACCOUNTS_KEY]);
     return;
   }
-  await chrome.storage.local.set({ [SOLANA_ACCOUNTS_KEY]: clean });
+  await chrome.storage.session.set({ [SOLANA_ACCOUNTS_KEY]: clean });
+  await chrome.storage.local.remove(SOLANA_ACCOUNTS_KEY);
   const current = await getSolanaAccount();
   const preferred = clean.find((item) => item.address === preferredAddress)
     || clean.find((item) => item.address === current?.address)
@@ -184,9 +254,22 @@ async function setSolanaAccountList(accounts, preferredAddress) {
   await setSolanaAccount(preferred);
 }
 
+void getSolanaAccount();
+void readSolanaAccountList();
+
+async function readSolanaAccountList() {
+  const session = await chrome.storage.session.get(SOLANA_ACCOUNTS_KEY);
+  if (Array.isArray(session[SOLANA_ACCOUNTS_KEY])) return session[SOLANA_ACCOUNTS_KEY];
+  const legacy = await chrome.storage.local.get(SOLANA_ACCOUNTS_KEY);
+  const list = legacy[SOLANA_ACCOUNTS_KEY];
+  if (!Array.isArray(list)) return [];
+  await chrome.storage.session.set({ [SOLANA_ACCOUNTS_KEY]: list });
+  await chrome.storage.local.remove(SOLANA_ACCOUNTS_KEY);
+  return list;
+}
+
 async function selectSolanaAccount(address) {
-  const { [SOLANA_ACCOUNTS_KEY]: stored } = await chrome.storage.local.get(SOLANA_ACCOUNTS_KEY);
-  const list = Array.isArray(stored) ? stored : [];
+  const list = await readSolanaAccountList();
   let chosen = list.find((item) => item.address === address);
   if (!chosen) {
     const current = await getSolanaAccount();
@@ -194,6 +277,31 @@ async function selectSolanaAccount(address) {
   }
   if (!chosen) throw new Error('请选择一个 Solana 地址');
   await setSolanaAccount(chosen);
+}
+
+function hexWeiToDecimal(value) {
+  try {
+    const wei = BigInt(value || '0x0');
+    const base = 10n ** 18n;
+    const whole = wei / base;
+    const fraction = (wei % base).toString().padStart(18, '0').replace(/0+$/, '');
+    return fraction ? `${whole}.${fraction}` : `${whole}`;
+  } catch {
+    return String(value || '0');
+  }
+}
+
+function describeEthTransaction(tx, address, chainId) {
+  const data = typeof tx?.data === 'string' ? tx.data : '0x';
+  const contractCall = data.length > 2;
+  return [
+    `站点要发送一笔交易。请核对收款地址和金额后再确认。`,
+    `网络 ${chainId}`,
+    `付款账户 ${tx?.from || address}`,
+    `收款地址 ${tx?.to || '创建合约'}`,
+    `金额 ${hexWeiToDecimal(tx?.value)}（18 位小数的主币）`,
+    contractCall ? '这笔交易包含合约数据，可能是授权、兑换或转代币，不只是普通转账。' : '这笔交易没有合约数据，是普通转账。'
+  ].join('\n');
 }
 
 function signStorageKey(id) {
@@ -682,8 +790,7 @@ async function openPermissionPopup(origin, chain) {
 
 async function syncWalletAccountsFromSession() {
   const existingEth = await getEthAccountList();
-  const storedSol = await chrome.storage.local.get(SOLANA_ACCOUNTS_KEY);
-  const existingSol = Array.isArray(storedSol[SOLANA_ACCOUNTS_KEY]) ? storedSol[SOLANA_ACCOUNTS_KEY] : [];
+  const existingSol = await readSolanaAccountList();
   if (existingEth.length || existingSol.length) return;
 
   const tabs = await walletTabs();
@@ -832,7 +939,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: true, accounts: [], selected: null, locked: true });
         return;
       }
-      const { [SOLANA_ACCOUNTS_KEY]: stored } = await chrome.storage.local.get(SOLANA_ACCOUNTS_KEY);
+      const stored = await readSolanaAccountList();
       const current = await getSolanaAccount();
       const list = Array.isArray(stored) ? stored : [];
       const accounts = list.map((item) => ({ name: item.name, address: item.address }));
@@ -980,14 +1087,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ? hexToUtf8(messageHex).slice(0, 4000)
         : kind === 'eth_signTypedData_v4'
           ? JSON.stringify(typedData, null, 2).slice(0, 4000)
-          : JSON.stringify({
-              chainId,
-              from: tx.from || address,
-              to: tx.to || '',
-              value: tx.value || '0x0',
-              data: tx.data || '0x',
-              gas: tx.gas || tx.gasLimit || ''
-            }, null, 2).slice(0, 4000);
+          : describeEthTransaction(tx, address, chainId);
       await chrome.storage.session.set({
         [ethSignStorageKey(id)]: {
           id,
@@ -1295,21 +1395,43 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ error: 'Username already taken' });
         return;
       }
-      users[username] = { password, mnemonic: mnemonic || '', wallets: Array.isArray(wallets) ? wallets : [] };
-      await setUsers(users);
-      sendResponse({ success: true, mnemonic: mnemonic || '', walletCount: users[username].wallets.length });
+      await persistSecrets(users, username, password, { mnemonic: mnemonic || '', wallets: Array.isArray(wallets) ? wallets : [] });
+      sendResponse({ success: true, mnemonic: mnemonic || '', walletCount: (users[username].wallets || []).length });
+      return;
+    }
+    if (message?.type === 'API_GET_MNEMONIC') {
+      const { username, password } = message.payload || {};
+      const users = await getUsers();
+      const secrets = await unlockStoredUser(users[username], password);
+      if (!secrets) {
+        sendResponse({ error: 'Invalid credentials' });
+        return;
+      }
+      if (!users[username].vault) await persistSecrets(users, username, password, secrets);
+      else await rememberSession(username, password, secrets);
+      const savedOnWallet = (secrets.wallets || []).find((wallet) => typeof wallet?.mnemonic === 'string' && wallet.mnemonic.trim());
+      const mnemonic = String(secrets.mnemonic || savedOnWallet?.mnemonic || '').trim();
+      if (!mnemonic) {
+        sendResponse({ error: '没有保存助记词' });
+        return;
+      }
+      sendResponse({ mnemonic });
       return;
     }
     if (message?.type === 'API_LOGIN') {
       const { username, password } = message.payload || {};
       const users = await getUsers();
       const user = users[username];
-      if (!user || user.password !== password) {
+      const secrets = await unlockStoredUser(user, password);
+      if (!secrets) {
         sendResponse({ error: 'Invalid credentials' });
         return;
       }
+      if (!user.vault) await persistSecrets(users, username, password, secrets);
+      else await rememberSession(username, password, secrets);
       await setUnlocked(username);
-      const preferredWallet = user.wallets?.length ? { name: user.wallets[0].name, address: user.wallets[0].address } : null;
+      const wallets = secrets.wallets || [];
+      const preferredWallet = wallets.length ? { name: wallets[0].name, address: wallets[0].address } : null;
       sendResponse({ success: true, username, preferredWallet });
       return;
     }
@@ -1320,14 +1442,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       const users = await getUsers();
-      const username = Object.keys(users || {}).find((name) => users[name]?.password === password);
-      if (!username) {
+      let username = '';
+      let secrets = null;
+      for (const name of Object.keys(users || {})) {
+        secrets = await unlockStoredUser(users[name], password);
+        if (secrets) {
+          username = name;
+          break;
+        }
+      }
+      if (!username || !secrets) {
         sendResponse({ error: 'Invalid credentials' });
         return;
       }
-      const user = users[username];
+      if (!users[username].vault) await persistSecrets(users, username, password, secrets);
+      else await rememberSession(username, password, secrets);
       await setUnlocked(username);
-      const preferredWallet = user.wallets?.length ? { name: user.wallets[0].name, address: user.wallets[0].address } : null;
+      const wallets = secrets.wallets || [];
+      const preferredWallet = wallets.length ? { name: wallets[0].name, address: wallets[0].address } : null;
       sendResponse({ success: true, username, preferredWallet });
       return;
     }
@@ -1337,38 +1469,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       const { username } = message.payload || {};
-      const users = await getUsers();
-      const user = users[username];
-      if (!user) {
-        sendResponse({ error: 'User not found' });
+      const open = await getOpenSession(username);
+      if (!open) {
+        sendResponse({ error: '钱包已锁定' });
         return;
       }
-      sendResponse({ wallets: user.wallets || [] });
+      sendResponse({ wallets: open.wallets || [] });
       return;
     }
     if (message?.type === 'API_POST_WALLET') {
       const { username, wallet } = message.payload || {};
       const users = await getUsers();
-      const user = users[username];
-      if (!user) {
-        sendResponse({ error: 'User not found' });
+      const open = await getOpenSession(username);
+      if (!open || !users[username]) {
+        sendResponse({ error: '钱包已锁定' });
         return;
       }
-      if (!user.wallets) user.wallets = [];
-      user.wallets.push(wallet);
-      await setUsers(users);
+      open.wallets = [...open.wallets, wallet];
+      await persistSecrets(users, username, open.password, open);
       sendResponse({ success: true });
       return;
     }
     if (message?.type === 'API_DELETE_WALLET') {
       const { username, index } = message.payload || {};
       const users = await getUsers();
-      const user = users[username];
-      if (!user) {
-        sendResponse({ error: 'User not found' });
+      const open = await getOpenSession(username);
+      if (!open || !users[username]) {
+        sendResponse({ error: '钱包已锁定' });
         return;
       }
-      const wallets = Array.isArray(user.wallets) ? user.wallets : [];
+      const wallets = Array.isArray(open.wallets) ? open.wallets : [];
       const walletIndex = Number(index);
       if (!Number.isInteger(walletIndex) || walletIndex < 0 || walletIndex >= wallets.length) {
         sendResponse({ error: 'Wallet not found' });
@@ -1376,8 +1506,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       const removed = wallets[walletIndex];
       wallets.splice(walletIndex, 1);
-      user.wallets = wallets;
-      await setUsers(users);
+      open.wallets = wallets;
+      await persistSecrets(users, username, open.password, open);
       const removedAddress = String(removed?.address || '');
       const stillExists = wallets.some((item) => String(item?.address || '').toLowerCase() === removedAddress.toLowerCase());
       if (removedAddress && !stillExists) {
@@ -1388,12 +1518,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await setStoredAccounts(accounts.filter((address) => String(address).toLowerCase() !== removedAddress.toLowerCase()));
         const solana = await getSolanaAccount();
         if (solana && String(solana.address).toLowerCase() === removedAddress.toLowerCase()) {
+          await chrome.storage.session.remove(SOLANA_ACCOUNT_KEY);
           await chrome.storage.local.remove(SOLANA_ACCOUNT_KEY);
         }
-        const storedSolana = await chrome.storage.local.get(SOLANA_ACCOUNTS_KEY);
-        const solanaList = storedSolana[SOLANA_ACCOUNTS_KEY];
-        if (Array.isArray(solanaList)) {
-          await chrome.storage.local.set({
+        const solanaList = await readSolanaAccountList();
+        if (solanaList.length) {
+          await chrome.storage.session.set({
             [SOLANA_ACCOUNTS_KEY]: solanaList.filter((item) => String(item?.address || '').toLowerCase() !== removedAddress.toLowerCase())
           });
         }
@@ -1404,46 +1534,43 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === 'API_RECOVER_WALLETS') {
       const { username, mnemonic, wallets } = message.payload || {};
       const users = await getUsers();
-      const user = users[username];
-      if (!user) {
-        sendResponse({ error: 'User not found' });
+      const open = await getOpenSession(username);
+      if (!open || !users[username]) {
+        sendResponse({ error: '钱包已锁定' });
         return;
       }
-      user.mnemonic = mnemonic || user.mnemonic;
-      user.wallets = Array.isArray(wallets) ? wallets : user.wallets || [];
-      await setUsers(users);
-      sendResponse({ success: true, wallets: user.wallets, walletCount: user.wallets.length });
+      open.mnemonic = mnemonic || open.mnemonic;
+      open.wallets = Array.isArray(wallets) ? wallets : open.wallets || [];
+      await persistSecrets(users, username, open.password, open);
+      sendResponse({ success: true, wallets: open.wallets, walletCount: open.wallets.length });
       return;
     }
     if (message?.type === 'API_CHANGE_PASSWORD') {
       const { username, currentPassword, newPassword } = message.payload || {};
       const users = await getUsers();
-      const user = users[username];
-      if (!user || user.password !== currentPassword) {
+      const secrets = await unlockStoredUser(users[username], currentPassword);
+      if (!secrets) {
         sendResponse({ error: 'Invalid credentials' });
         return;
       }
-      user.password = newPassword;
-      await setUsers(users);
+      await persistSecrets(users, username, newPassword, secrets);
       sendResponse({ success: true });
       return;
     }
     if (message?.type === 'API_DELETE_ACCOUNT') {
       const { username, password } = message.payload || {};
       const users = await getUsers();
-      const user = users[username];
-      if (!user || user.password !== password) {
+      const secrets = await unlockStoredUser(users[username], password);
+      if (!secrets) {
         sendResponse({ error: 'Invalid credentials' });
         return;
       }
       delete users[username];
+      openSessions.delete(username);
+      await chrome.storage.session.remove(OPEN_SESSION_KEY);
       await setUsers(users);
-      await chrome.storage.local.remove([
-        ACCOUNTS_KEY,
-        SOLANA_ACCOUNT_KEY,
-        SOLANA_ACCOUNTS_KEY,
-        ETH_ACCOUNTS_KEY
-      ]);
+      await chrome.storage.local.remove([ACCOUNTS_KEY, ETH_ACCOUNTS_KEY, SOLANA_ACCOUNT_KEY, SOLANA_ACCOUNTS_KEY]);
+      await chrome.storage.session.remove([SOLANA_ACCOUNT_KEY, SOLANA_ACCOUNTS_KEY]);
       sendResponse({ success: true });
       return;
     }

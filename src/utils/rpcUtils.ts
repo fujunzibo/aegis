@@ -128,6 +128,14 @@ const NETWORK_RPC_CONFIGS = {
       'https://localhost:3001/api/rpc/alienx', // 使用代理作为主要和备用
       import.meta.env.VITE_ALIENX_NETWORK || 'https://rpc.alienxchain.io' // 如果代理失败，尝试直接访问
     ]
+  },
+  AEGIS: {
+    primary: 'http://127.0.0.1:8545',
+    fallbacks: ['http://127.0.0.1:8545']
+  },
+  AEGIS_MAINNET: {
+    primary: 'http://127.0.0.1:8547',
+    fallbacks: ['http://127.0.0.1:8547']
   }
 };
 
@@ -146,7 +154,9 @@ const NETWORK_METHOD_SUPPORT = {
   ZORA: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   BLAST: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   MANTA: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  ALIENX: ['eth_getBalance', 'eth_call', 'eth_sendTransaction']
+  ALIENX: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
+  AEGIS: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
+  AEGIS_MAINNET: ['eth_getBalance', 'eth_call', 'eth_sendTransaction']
 };
 
 // 创建Web3实例，支持多RPC备选

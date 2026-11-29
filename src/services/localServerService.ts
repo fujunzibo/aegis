@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { generateMnemonic, generateWalletsFromMnemonic } from '../utils/mnemonic';
+import { openSecrets, sealSecrets, type VaultSecrets } from '../utils/vault';
 
 /**
  * 本地服务器服务 - 用于 Android/iOS 应用
@@ -12,17 +13,7 @@ const DATA_DIR = 'data';
 const USERS_FILE = 'users.json';
 const USERS_FILE_PATH = `${DATA_DIR}/${USERS_FILE}`;
 
-// 默认用户数据
-const DEFAULT_USERS: Record<string, any> = {
-  'test': {
-    password: 'test123',
-    wallets: [{
-      name: 'Main Wallet',
-      address: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e',
-      privateKey: '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
-    }]
-  }
-};
+const DEFAULT_USERS: Record<string, any> = {};
 
 /**
  * 文件存储类 - 使用 Capacitor Filesystem
@@ -106,13 +97,9 @@ class FileStorage {
       }
       
       const data = parsedData;
-      const firstUsername = Object.keys(data)[0];
-      const firstUser = firstUsername ? data[firstUsername] : null;
       console.log('✅ [文件存储] 已加载用户数据:', {
         userCount: Object.keys(data).length,
         usernames: Object.keys(data),
-        firstUserPassword: firstUser?.password ? `长度:${firstUser.password.length}, 预览:${firstUser.password.substring(0, 3)}***` : '无',
-        firstUserPasswordFull: firstUser?.password, // 完整密码用于调试
       });
       return data;
     } catch (error: any) {
@@ -194,12 +181,43 @@ const storage = new FileStorage();
 /**
  * 本地服务器 - 处理 API 请求
  */
+type OpenSession = { password: string; mnemonic?: string; wallets: any[] };
+
 class LocalServer {
   private storage: FileStorage;
   private initialized: boolean = false;
+  private sessions = new Map<string, OpenSession>();
 
   constructor() {
     this.storage = storage;
+  }
+
+  private publicWallets(wallets: any[] = []) {
+    return wallets.map((wallet) => ({ name: wallet?.name, address: wallet?.address }));
+  }
+
+  private async unlockRecord(user: any, password: string): Promise<VaultSecrets | null> {
+    if (user?.vault) return openSecrets(user.vault, password);
+    if (user && user.password === password) {
+      return { mnemonic: user.mnemonic, wallets: user.wallets || [] };
+    }
+    return null;
+  }
+
+  private async writeSecrets(users: Record<string, any>, username: string, password: string, secrets: VaultSecrets) {
+    const wallets = Array.isArray(secrets.wallets) ? secrets.wallets : [];
+    users[username] = {
+      vault: await sealSecrets(password, { mnemonic: secrets.mnemonic || '', wallets }),
+      wallets: this.publicWallets(wallets)
+    };
+    this.sessions.set(username, { password, mnemonic: secrets.mnemonic, wallets });
+    await this.storage.saveUsers(users);
+  }
+
+  private async requireOpen(username: string, users: Record<string, any>) {
+    const open = this.sessions.get(username);
+    if (!open || !users[username]) throw new Error('钱包已锁定');
+    return open;
   }
 
   /**
@@ -257,6 +275,10 @@ class LocalServer {
         return await this.handleUnlock(body);
       } else if (path === '/api/login' && method === 'POST') {
         return await this.handleLogin(body);
+      } else if (path === '/api/mnemonic' && method === 'POST') {
+        return await this.handleGetMnemonic(body);
+      } else if (path === '/api/onramper/widget' && method === 'POST') {
+        return this.handleOnramperWidget(body);
       } else if (path.startsWith('/api/wallets/') && method === 'GET') {
         const username = path.split('/').pop();
         return await this.handleGetWallets(username || '');
@@ -284,6 +306,33 @@ class LocalServer {
       console.error('❌ API Error:', error);
       throw error;
     }
+  }
+
+  private handleOnramperWidget(body: any): { url: string; addressLocked: boolean } {
+    const apiKey = import.meta.env.VITE_ONRAMPER_API_KEY || '';
+    if (!apiKey) throw new Error('请先在 .env 填写 VITE_ONRAMPER_API_KEY');
+    const fields = { ...(body?.fields || {}) };
+    const url = new URL(String(apiKey).startsWith('pk_test_') ? 'https://buy.onramper.dev' : 'https://buy.onramper.com');
+    url.searchParams.set('apiKey', apiKey);
+    for (const [key, value] of Object.entries(fields)) {
+      if (value == null || value === '' || key === 'apiKey') continue;
+      url.searchParams.set(key, String(value));
+    }
+    return { url: url.toString(), addressLocked: Boolean(fields.wallets || fields.networkWallets) };
+  }
+
+  private async handleGetMnemonic(body: any): Promise<{ mnemonic: string }> {
+    const { username, password } = body || {};
+    if (!username || !password) throw new Error('Username and password are required');
+    const users = await this.storage.loadUsers();
+    const secrets = await this.unlockRecord(users[username], password);
+    if (!secrets) throw new Error('Invalid credentials');
+    if (!users[username].vault) await this.writeSecrets(users, username, password, secrets);
+    else this.sessions.set(username, { password, mnemonic: secrets.mnemonic, wallets: secrets.wallets || [] });
+    const savedOnWallet = (secrets.wallets || []).find((wallet) => typeof wallet?.mnemonic === 'string' && wallet.mnemonic.trim());
+    const mnemonic = String(secrets.mnemonic || savedOnWallet?.mnemonic || '').trim();
+    if (!mnemonic) throw new Error('没有保存助记词');
+    return { mnemonic };
   }
 
   /**
@@ -322,55 +371,7 @@ class LocalServer {
     const wallets = generateWalletsFromMnemonic(finalMnemonic, 4);
     console.log('✅ [本地服务器] 生成钱包数量:', wallets.length);
 
-    users[username] = {
-      password,
-      wallets,
-      mnemonic: finalMnemonic,
-    };
-
-    console.log('💾 [本地服务器] 保存用户数据:', {
-      username,
-      passwordLength: password.length,
-      passwordPreview: password.substring(0, 3) + '***', // 只显示前3个字符用于调试
-      passwordValue: password, // 完整密码用于调试（生产环境应移除）
-      walletCount: wallets.length,
-      totalUsers: Object.keys(users).length,
-    });
-
-    await this.storage.saveUsers(users);
-
-    // 验证保存是否成功
-    const savedUsers = await this.storage.loadUsers();
-    const savedUser = savedUsers[username];
-    console.log('✅ [本地服务器] 注册验证:', {
-      userSaved: !!savedUser,
-      passwordMatch: savedUser?.password === password,
-      originalPassword: password,
-      savedPassword: savedUser?.password,
-      passwordLengthMatch: savedUser?.password?.length === password.length,
-      walletCount: savedUser?.wallets?.length || 0,
-    });
-    
-    // 如果密码不匹配，记录详细差异
-    if (savedUser?.password !== password) {
-      console.error('❌ [本地服务器] 注册验证失败：密码不匹配！');
-      console.error('原始密码:', JSON.stringify(password));
-      console.error('保存的密码:', JSON.stringify(savedUser?.password));
-      console.error('密码长度:', {
-        original: password.length,
-        saved: savedUser?.password?.length,
-      });
-      // 字符级别比较
-      for (let i = 0; i < Math.max(password.length, savedUser?.password?.length || 0); i++) {
-        if (password[i] !== savedUser?.password?.[i]) {
-          console.error(`密码差异位置 ${i}:`, {
-            original: password[i] ? `${password[i]} (${password.charCodeAt(i)})` : 'undefined',
-            saved: savedUser?.password?.[i] ? `${savedUser.password[i]} (${savedUser.password.charCodeAt(i)})` : 'undefined',
-          });
-          break;
-        }
-      }
-    }
+    await this.writeSecrets(users, username, password, { mnemonic: finalMnemonic, wallets });
 
     return {
       message: 'User registered successfully',
@@ -390,15 +391,24 @@ class LocalServer {
       throw new Error('Password is required');
     }
     const users = await this.storage.loadUsers();
-    const username = Object.keys(users || {}).find((name) => users[name]?.password === password);
-    if (!username) {
-      throw new Error('Invalid credentials');
+    let matched = '';
+    let secrets: VaultSecrets | null = null;
+    for (const name of Object.keys(users || {})) {
+      secrets = await this.unlockRecord(users[name], password);
+      if (secrets) {
+        matched = name;
+        break;
+      }
     }
-    const user = users[username];
-    const preferredWallet = user.wallets?.length
-      ? { name: user.wallets[0].name, address: user.wallets[0].address }
-      : null;
-    return { message: 'Login successful', username, preferredWallet };
+    if (!matched || !secrets) throw new Error('Invalid credentials');
+    if (!users[matched].vault) {
+      await this.writeSecrets(users, matched, password, secrets);
+    } else {
+      this.sessions.set(matched, { password, mnemonic: secrets.mnemonic, wallets: secrets.wallets || [] });
+    }
+    const wallets = secrets.wallets || [];
+    const preferredWallet = wallets.length ? { name: wallets[0].name, address: wallets[0].address } : null;
+    return { message: 'Login successful', username: matched, preferredWallet };
   }
 
   /**
@@ -421,83 +431,17 @@ class LocalServer {
     });
 
     const user = users[username];
-    console.log('👤 [本地服务器] 查找用户:', {
-      username,
-      userFound: !!user,
-      storedPassword: user?.password ? `长度:${user.password.length}, 预览:${user.password.substring(0, 3)}***` : '无',
-      storedPasswordFull: user?.password, // 完整密码用于调试
-      inputPassword: `长度:${password.length}, 预览:${password.substring(0, 3)}***`,
-      inputPasswordFull: password, // 完整密码用于调试
-    });
-
-    if (!user) {
-      console.error('❌ [本地服务器] 用户不存在:', username);
-      console.error('❌ [本地服务器] 可用用户名:', Object.keys(users));
-      throw new Error('Invalid credentials');
+    if (!user) throw new Error('Invalid credentials');
+    const secrets = await this.unlockRecord(user, password);
+    if (!secrets) throw new Error('Invalid credentials');
+    if (!user.vault) {
+      await this.writeSecrets(users, username, password, secrets);
+    } else {
+      this.sessions.set(username, { password, mnemonic: secrets.mnemonic, wallets: secrets.wallets || [] });
     }
-
-    // 详细比较密码
-    const passwordMatch = user.password === password;
-    console.log('🔑 [本地服务器] 密码比较:', {
-      match: passwordMatch,
-      storedPassword: user.password,
-      inputPassword: password,
-      storedType: typeof user.password,
-      inputType: typeof password,
-      storedLength: user.password?.length,
-      inputLength: password?.length,
-    });
-    
-    // 如果不匹配，进行详细分析
-    if (!passwordMatch) {
-      console.error('❌ [本地服务器] 密码详细比较失败:');
-      console.error('存储的密码:', JSON.stringify(user.password));
-      console.error('输入的密码:', JSON.stringify(password));
-      console.error('密码长度:', {
-        stored: user.password?.length,
-        input: password?.length,
-        match: user.password?.length === password?.length,
-      });
-      
-      // 字符级别比较
-      const minLength = Math.min(user.password?.length || 0, password?.length || 0);
-      const maxLength = Math.max(user.password?.length || 0, password?.length || 0);
-      console.error('密码长度比较:', { minLength, maxLength, match: minLength === maxLength });
-      
-      if (minLength > 0) {
-        for (let i = 0; i < minLength; i++) {
-          if (user.password[i] !== password[i]) {
-            console.error(`密码差异位置 ${i}:`, {
-              stored: `${user.password[i]} (${user.password.charCodeAt(i)})`,
-              input: `${password[i]} (${password.charCodeAt(i)})`,
-            });
-            break;
-          }
-        }
-      }
-    }
-
-    if (!passwordMatch) {
-      console.error('❌ [本地服务器] 密码不匹配');
-      throw new Error('Invalid credentials');
-    }
-
-    // 获取首选钱包
-    const preferredWallet = user.wallets && user.wallets.length > 0 ? {
-      name: user.wallets[0].name,
-      address: user.wallets[0].address,
-    } : null;
-
-    console.log('✅ [本地服务器] 登录成功:', {
-      username,
-      walletCount: user.wallets?.length || 0,
-      preferredWallet: preferredWallet ? preferredWallet.name : '无',
-    });
-
-    return {
-      message: 'Login successful',
-      preferredWallet,
-    };
+    const wallets = secrets.wallets || [];
+    const preferredWallet = wallets.length ? { name: wallets[0].name, address: wallets[0].address } : null;
+    return { message: 'Login successful', preferredWallet };
   }
 
   /**
@@ -510,12 +454,10 @@ class LocalServer {
 
     const users = await this.storage.loadUsers();
     const user = users[username];
-
-    if (!user) {
-      throw new Error('User not found');
-    }
-
-    return user.wallets || [];
+    if (!user) throw new Error('User not found');
+    const open = this.sessions.get(username);
+    if (!open) throw new Error('钱包已锁定');
+    return open.wallets;
   }
 
   /**
@@ -532,35 +474,22 @@ class LocalServer {
     }
 
     const users = await this.storage.loadUsers();
-    const user = users[username];
-
-    if (!user) {
-      throw new Error('User not found');
-    }
-
-    if (!user.wallets) {
-      user.wallets = [];
-    }
-
-    user.wallets.push(wallet);
-    await this.storage.saveUsers(users);
-
+    const open = await this.requireOpen(username, users);
+    open.wallets = [...open.wallets, wallet];
+    await this.writeSecrets(users, username, open.password, open);
     return wallet;
   }
 
   private async handleDeleteWallet(username: string, body: any): Promise<any> {
     const walletIndex = Number(body?.index);
     const users = await this.storage.loadUsers();
-    const user = users[username];
-    if (!user || !Array.isArray(user.wallets)) {
-      throw new Error('User not found');
-    }
-    if (!Number.isInteger(walletIndex) || walletIndex < 0 || walletIndex >= user.wallets.length) {
+    const open = await this.requireOpen(username, users);
+    if (!Number.isInteger(walletIndex) || walletIndex < 0 || walletIndex >= open.wallets.length) {
       throw new Error('Wallet not found');
     }
-    user.wallets.splice(walletIndex, 1);
-    await this.storage.saveUsers(users);
-    return { success: true, wallets: user.wallets };
+    open.wallets.splice(walletIndex, 1);
+    await this.writeSecrets(users, username, open.password, open);
+    return { success: true, wallets: open.wallets };
   }
 
   /**
@@ -577,19 +506,9 @@ class LocalServer {
     }
 
     const users = await this.storage.loadUsers();
-    const user = users[username];
-
-    if (!user) {
-      throw new Error('User not found');
-    }
-
-    if (!user.wallets) {
-      user.wallets = [];
-    }
-
-    user.wallets.push(wallet);
-    await this.storage.saveUsers(users);
-
+    const open = await this.requireOpen(username, users);
+    open.wallets = [...open.wallets, wallet];
+    await this.writeSecrets(users, username, open.password, open);
     return wallet;
   }
 
@@ -604,15 +523,9 @@ class LocalServer {
     }
 
     const users = await this.storage.loadUsers();
-    const user = users[username];
-
-    if (!user || user.password !== currentPassword) {
-      throw new Error('Invalid current password');
-    }
-
-    user.password = newPassword;
-    await this.storage.saveUsers(users);
-
+    const secrets = await this.unlockRecord(users[username], currentPassword);
+    if (!secrets) throw new Error('Invalid current password');
+    await this.writeSecrets(users, username, newPassword, secrets);
     return { message: 'Password changed successfully' };
   }
 
@@ -622,11 +535,10 @@ class LocalServer {
       throw new Error('Username and password are required');
     }
     const users = await this.storage.loadUsers();
-    const user = users[username];
-    if (!user || user.password !== password) {
-      throw new Error('Invalid current password');
-    }
+    const secrets = await this.unlockRecord(users[username], password);
+    if (!secrets) throw new Error('Invalid current password');
     delete users[username];
+    this.sessions.delete(username);
     await this.storage.saveUsers(users);
     return { success: true };
   }

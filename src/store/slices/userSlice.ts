@@ -130,13 +130,6 @@ const userSlice = createSlice({
       const fullWallet = state.wallets.find(w => sameWalletAddress(w.address, action.payload.address));
       const walletToSelect = fullWallet || action.payload;
       
-      console.log('🔍 设置选中钱包:', {
-        actionPayload: action.payload,
-        foundInWallets: !!fullWallet,
-        selectedWallet: walletToSelect,
-        hasPrivateKey: !!walletToSelect.privateKey
-      });
-      
       state.selectedWallet = walletToSelect;
       if (state.username) {
         saveCurrentWallet(state.username, {

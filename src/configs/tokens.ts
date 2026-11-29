@@ -86,6 +86,13 @@ export const TOKENS: TokenConfigs = {
     decimals: 18,
     network: 'ETHEREUM'
   },
+  WBTC_ETHEREUM: {
+    symbol: 'WBTC',
+    name: 'Wrapped BTC',
+    address: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599',
+    decimals: 8,
+    network: 'ETHEREUM'
+  },
 
   // BSC Tokens
   BNB_BSC: {
@@ -254,7 +261,7 @@ export const TOKENS: TokenConfigs = {
     symbol: 'WBTC',
     name: 'Wrapped Bitcoin(Avalanche)',
     address: '0x50b7545627a5162F82A992c33b87aDc75187B218',
-    decimals: 18,
+    decimals: 8,
     network: 'AVALANCHE'
   },
   WETH_AVALANCHE: {
@@ -460,6 +467,20 @@ export const TOKENS: TokenConfigs = {
     address: '0xaf8cd4e70b0c43945e0b06c34e9766c112d1b3f9',
     decimals: 18,
     network: 'SUI'
+  },
+  AEG_AEGIS: {
+    symbol: 'AEG',
+    name: 'Aegis',
+    address: 'native',
+    decimals: 18,
+    network: 'AEGIS'
+  },
+  AEG_AEGIS_MAINNET: {
+    symbol: 'AEG',
+    name: 'Aegis',
+    address: 'native',
+    decimals: 18,
+    network: 'AEGIS_MAINNET'
   }
 };
 

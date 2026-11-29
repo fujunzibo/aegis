@@ -118,6 +118,24 @@ export const SUPPORTED_NETWORKS: Network[] = [
     rpcUrl: 'https://btc.publicnode.com',
     symbol: 'BTC',
     explorerUrl: 'https://blockstream.info'
+  },
+  {
+    id: 'AEGIS',
+    name: 'Aegis Testnet',
+    icon: '/icons/aegis.svg',
+    chainId: 2000251,
+    rpcUrl: 'http://127.0.0.1:8545',
+    symbol: 'AEG',
+    explorerUrl: 'http://127.0.0.1:8545'
+  },
+  {
+    id: 'AEGIS_MAINNET',
+    name: 'Aegis',
+    icon: '/icons/aegis.svg',
+    chainId: 200025,
+    rpcUrl: 'http://127.0.0.1:8547',
+    symbol: 'AEG',
+    explorerUrl: 'http://127.0.0.1:8547'
   }
 ];
 

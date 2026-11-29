@@ -1,76 +1,68 @@
 {
   "test": {
-    "password": "123",
+    "vault": {
+      "kdf": "pbkdf2-sha256",
+      "iterations": 120000,
+      "salt": "sPoA6+ifj9b1dnANsHdZew==",
+      "iv": "8s/JEHzZY30093mw",
+      "data": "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"
+    },
     "wallets": [
       {
         "name": "Main Wallet",
-        "address": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
-        "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        "address": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e"
       },
       {
         "name": "0123456789abcdef",
-        "address": "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c",
-        "privateKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        "address": "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c"
       },
       {
         "name": "T8",
-        "address": "0x1981e8E7B2e517349c7e7FA271189EBaEec5f035",
-        "privateKey": "0xbeda67dea645089bdd2c1e3a2c3607a997b32afb52043cdafe82b8b8e9f290f9"
+        "address": "0x1981e8E7B2e517349c7e7FA271189EBaEec5f035"
       },
       {
         "name": "t567",
-        "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf",
-        "privateKey": "0xe54d427768206b1c53caeab797e5a0e0f08d51428a1d5180dbe06e9414f4db97"
+        "address": "0x54b0Ed07019820c8f7af021CF8917Ba09517fCAf"
       },
       {
         "name": "T562",
-        "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C",
-        "privateKey": "0x00c1369a36df409686536049af9f170e112a4cd0ef93a27c5c38509885ddc8fd"
+        "address": "0x467E8ad37C0C67113087AA88f0D695724e35cE1C"
       },
       {
         "name": "T566",
-        "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8",
-        "privateKey": "0x309bb7a7d34762b32dbfb7caa25b625585a9668f5efec9f4f0c9f3c4bbe81abf"
+        "address": "0xafB1800958271417c663Fd9Ffe24BC45FEdA2Fa8"
       },
       {
         "name": "T568",
-        "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e",
-        "privateKey": "0xee5b7738ee018475ea47dbbedbacd3d4fecb91a8005d3661663ed3f9e6c0e4b0"
+        "address": "0x8CE1175DD91A8a44c55A2c3C70A76cbD59203f3e"
       },
       {
         "name": "T9",
-        "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247",
-        "privateKey": "0x01234abcd5ef0123456789abcdef012345cba9a9876bcdef01234edf89a321ef"
+        "address": "0x163d1E6498763Fa44DE116aa372E5098BBCc5247"
       },
       {
         "name": "btc002_ETHEREUM",
-        "address": "0xdCC7bA44d21a03bE064B67d2216AAbe408Ce4D26",
-        "privateKey": "0xe476be75d251d9035ddd1aa115356b51019e3e449c9edcfe8e208799dcfed970"
+        "address": "0xdCC7bA44d21a03bE064B67d2216AAbe408Ce4D26"
       },
       {
         "name": "btc002_BITCOIN",
-        "address": "bc1q46371bb43b1b72645c5cd91c39cc8d72569170",
-        "privateKey": "46371bb43b1b72645c5cd91c39cc8d72569170ea0b345b7a6ebd7914fcb0e8d9"
+        "address": "bc1q46371bb43b1b72645c5cd91c39cc8d72569170"
       },
       {
         "name": "sol003_SOLANA",
-        "address": "2LxuJVbvHfkoq8ChsDnUBG4m1C6TGdcWYpojUqUREQSo",
-        "privateKey": "9276bfc769de0c4735fc50880c294efbcde9356c08658a8429cf68e427c40bdb13f8ee3c8710d93b14004f4c5ca1c1bd318d436f840c86f0f57c4d237d156afc"
+        "address": "2LxuJVbvHfkoq8ChsDnUBG4m1C6TGdcWYpojUqUREQSo"
       },
       {
         "name": "sui001_SUI",
-        "address": "0x04017eb2",
-        "privateKey": "6f479b64baa08e676d041fb79f87d87c64fb6a68d856ab9e286add55b8cabc05"
+        "address": "0x04017eb2"
       },
       {
         "name": "sol001_SOLANA",
-        "address": "262BQdidY9u7EzmEAXX8MgxfNePkiZqC22W7cKyBdJAJ",
-        "privateKey": "1c6aaa37fe5c013072d157e609cb3f2901d4ac1fdc159ffddde58dd7c69d7cc51024ecb078cb706658416c025c516400984fbc36029b735677fada11d9da20bf"
+        "address": "262BQdidY9u7EzmEAXX8MgxfNePkiZqC22W7cKyBdJAJ"
       },
       {
         "name": "sol002_SOLANA",
-        "address": "9vTLjdjqMAH3XwadQVmy9428D2rjcM4zYx5yMi23yUSp",
-        "privateKey": "333ba0e2041dc238f8e2245c7058ec7a7fd28bc95dd6f7fc1b2f715e02b6c958848f0fb28eae018dd3de76ff62bf2856804a29478f87b74b186883c8fe914765"
+        "address": "9vTLjdjqMAH3XwadQVmy9428D2rjcM4zYx5yMi23yUSp"
       }
     ]
   },

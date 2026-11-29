@@ -13,6 +13,7 @@ import WalletConnectHost from './components/Wallet/WalletConnectHost';
 import DappConnectHost from './components/Wallet/DappConnectHost';
 import ExtensionPopupExpand from './components/common/ExtensionPopupExpand';
 import { useWalletAutoLock } from './hooks/useWalletAutoLock';
+import { openWalletConnectFromLink } from './services/walletConnectService';
 
 // 内部组件，用于处理路由和 App 状态
 function AppRoutes() {
@@ -140,6 +141,31 @@ function App() {
     return () => {
       cancelled = true;
       document.body.classList.remove('platform-android');
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let remove = () => {};
+    let cancelled = false;
+    (async () => {
+      try {
+        const { App: NativeApp } = await import('@capacitor/app');
+        const open = (url?: string | null) => {
+          if (!url || !url.includes('wc:')) return;
+          void openWalletConnectFromLink(url).catch((error) => console.error(error));
+        };
+        const launch = await NativeApp.getLaunchUrl();
+        if (!cancelled) open(launch?.url);
+        const listener = await NativeApp.addListener('appUrlOpen', (event) => open(event.url));
+        remove = () => { void listener.remove(); };
+      } catch (error) {
+        console.error(error);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      remove();
     };
   }, []);
 

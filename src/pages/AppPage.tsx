@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { lockWallet } from '../store/slices/userSlice';
 import { isInExtension, lockExtensionWallet } from '../api/extensionApiBridge';
+import { buyCryptoFields, createOnramperWidget } from '../services/onramper';
 import { 
   updateMarketAssets, 
   updateMarketPairs, 
@@ -13,7 +14,6 @@ import {
 import { getCryptoList } from '../api/market';
 import WalletOverview from '../components/Wallet/WalletOverview';
 import MarketList from '../components/Market/MarketList';
-import FiatExchange from '../components/Fiat/FiatExchange';
 import WalletAuthModal from '../components/Wallet/WalletAuthModal';
 import UserOptionsDialog from '../components/Auth/UserOptionsDialog';
 import { WalletConnectButton } from '../components/Wallet/WalletConnectHost';
@@ -28,7 +28,25 @@ const AppPage: React.FC = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('assets');
+  const [buyUrl, setBuyUrl] = useState('');
+  const [buyError, setBuyError] = useState('');
+  const [buyLoading, setBuyLoading] = useState(false);
   const user = useSelector((state: RootState) => state.user);
+
+  const openBuyCrypto = () => {
+    setShowMobileMenu(false);
+    setActiveTab('fiat');
+    if (buyUrl || buyLoading) return;
+    setBuyError('');
+    setBuyLoading(true);
+    const fields = buyCryptoFields(user.wallets || []);
+    void createOnramperWidget(fields).then((result) => {
+      setBuyUrl(result.url);
+    }).catch((error: unknown) => {
+      setBuyUrl('');
+      setBuyError(error instanceof Error ? error.message : '无法打开购买页');
+    }).finally(() => setBuyLoading(false));
+  };
 
   // 检查登录状态，如果未登录则重定向到登录页
   useEffect(() => {
@@ -92,16 +110,33 @@ const AppPage: React.FC = () => {
       case 'market':
         return <MarketList />;
       case 'fiat':
-        return <FiatExchange />;
+        return (
+          <>
+            {buyError && (
+              <p className="p-4 text-sm text-red-600">{buyError}</p>
+            )}
+            {!buyError && !buyUrl && (
+              <p className="p-4 text-sm text-gray-500">正在打开购买页…</p>
+            )}
+            {buyUrl && (
+              <iframe
+                title="Buy crypto"
+                src={buyUrl}
+                className="buy-crypto-frame"
+                allow="accelerometer; autoplay; camera; gyroscope; payment"
+              />
+            )}
+          </>
+        );
       default:
         return null;
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className={activeTab === 'fiat' ? 'buy-crypto-panel bg-gray-100' : 'min-h-screen bg-gray-100'}>
       {/* 导航栏 */}
-      <nav className="app-header bg-white shadow">
+      <nav className="app-header shrink-0 bg-white shadow">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex">
@@ -115,7 +150,13 @@ const AppPage: React.FC = () => {
                 {['assets', 'market', 'fiat'].map((tab) => (
                   <button
                     key={tab}
-                    onClick={() => setActiveTab(tab)}
+                    onClick={() => {
+                      if (tab === 'fiat') {
+                        openBuyCrypto();
+                        return;
+                      }
+                      setActiveTab(tab);
+                    }}
                     className={`${
                       activeTab === tab
                         ? 'border-blue-500 text-gray-900'
@@ -184,6 +225,10 @@ const AppPage: React.FC = () => {
                   <button
                     key={tab}
                     onClick={() => {
+                      if (tab === 'fiat') {
+                        openBuyCrypto();
+                        return;
+                      }
                       setActiveTab(tab);
                       setShowMobileMenu(false);
                     }}
@@ -237,8 +282,8 @@ const AppPage: React.FC = () => {
       </nav>
 
       {/* 主要内容区域 */}
-      <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-        <div className="px-4 py-6 sm:px-0">
+      <main className={activeTab === 'fiat' ? 'buy-crypto-main' : 'max-w-7xl mx-auto py-6 sm:px-6 lg:px-8'}>
+        <div className={activeTab === 'fiat' ? 'buy-crypto-stage' : 'px-4 py-6 sm:px-0'}>
           {renderContent()}
         </div>
       </main>

@@ -1,17 +1,15 @@
 import { UserState } from '../types/auth';
-import { AUTO_LOCK_MS, isExtensionRuntime } from '../utils/autoLock';
 
 function persistableSession(state: UserState) {
-  const locked = !state.isAuthenticated;
   return {
     username: state.username,
-    isAuthenticated: state.isAuthenticated,
+    isAuthenticated: false,
     loginTimestamp: state.loginTimestamp,
     lastActivity: Date.now(),
-    wallets: locked ? [] : state.wallets,
-    selectedWallet: locked ? null : state.selectedWallet,
-    assets: locked ? [] : state.assets,
-    error: state.error
+    wallets: [],
+    selectedWallet: null,
+    assets: [],
+    error: null
   };
 }
 
@@ -28,26 +26,17 @@ export const loadSessionState = (): UserState | null => {
     const sessionData = localStorage.getItem('userSession');
     if (!sessionData) return null;
     const parsed = JSON.parse(sessionData) as UserState & { lastActivity?: number };
-    if (isExtensionRuntime()) {
-      return {
-        ...parsed,
-        isAuthenticated: false,
-        wallets: [],
-        selectedWallet: null,
-        assets: []
-      };
-    }
-    const lastActivity = parsed.lastActivity || parsed.loginTimestamp;
-    if (parsed.isAuthenticated && lastActivity && Date.now() - lastActivity > AUTO_LOCK_MS) {
-      return {
-        ...parsed,
-        isAuthenticated: false,
-        wallets: [],
-        selectedWallet: null,
-        assets: []
-      };
-    }
-    return parsed;
+    const safe: UserState = {
+      username: parsed.username,
+      isAuthenticated: false,
+      wallets: [],
+      selectedWallet: null,
+      assets: [],
+      error: null,
+      loginTimestamp: parsed.loginTimestamp
+    };
+    localStorage.setItem('userSession', JSON.stringify(safe));
+    return safe;
   } catch (error) {
     console.error('Error loading session state:', error);
   }

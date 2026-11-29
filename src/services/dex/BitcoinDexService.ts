@@ -1,4 +1,5 @@
 import { IDexService, SwapParams, SwapQuote, QuoteParams } from './IDexService';
+import { UNISWAP_V3_CONSTANTS } from '../../utils/constants';
 // import { createWeb3Instance } from '../../utils/web3';
 
 export class BitcoinDexService implements IDexService {
@@ -32,7 +33,7 @@ export class BitcoinDexService implements IDexService {
         amountOut: amountOut.toString(),
         estimatedAmount: amountOut.toString(),
         poolFee: '0.0005',
-        serviceFee: '0.0003',
+        serviceFee: (parseFloat(amount) * UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT).toString(),
         gasFee: '0.0001',
         gasFeeToken: 'BTC',
         priceImpact: 0.1,
@@ -45,8 +46,8 @@ export class BitcoinDexService implements IDexService {
           network: 'BITCOIN',
           router: '0x0000000000000000000000000000000000000000',
           type: 'bitcoin_dex',
-          serviceFeeAddress: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
-          serviceFeePercent: 0.3,
+          serviceFeeAddress: UNISWAP_V3_CONSTANTS.SERVICE_FEE_ADDRESS,
+          serviceFeePercent: UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT * 100,
           chainId: 0
         }
       };

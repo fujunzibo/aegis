@@ -299,8 +299,8 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
           balance: asset.balance,
           icon: asset.icon || tokenConfig?.icon || `/icons/${asset.symbol.toLowerCase()}.svg`,
           price: asset.price || tokenConfig?.price || '0',
-          address: asset.contractAddress || 'native',
-          decimals: asset.decimals || 18,
+          address: asset.contractAddress || tokenConfig?.address || 'native',
+          decimals: tokenConfig?.decimals ?? asset.decimals ?? 18,
           network: asset.network
         };
       })

@@ -2,16 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { UserData, UsersStore, WalletInfo } from '../types/auth';
 
 // 默认数据
-const DEFAULT_USERS: UsersStore = {
-  'test': {
-    password: 'test123',
-    wallets: [{
-      name: 'Main Wallet',
-      address: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e',
-      privateKey: '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
-    }]
-  }
-};
+const DEFAULT_USERS: UsersStore = {};
 
 // 从 API 或 localStorage 读取用户数据
 export const readUsersData = async (): Promise<UsersStore> => {
@@ -64,7 +55,10 @@ export const readUsersData = async (): Promise<UsersStore> => {
 export const saveCurrentWallet = (username: string, wallet: WalletInfo | null): void => {
   try {
     if (wallet) {
-      localStorage.setItem(`wallet_${username}_current`, JSON.stringify(wallet));
+      localStorage.setItem(`wallet_${username}_current`, JSON.stringify({
+        name: wallet.name,
+        address: wallet.address
+      }));
     } else {
       localStorage.removeItem(`wallet_${username}_current`);
     }
@@ -78,7 +72,13 @@ export const loadCurrentWallet = (username: string): WalletInfo | null => {
   try {
     const savedWallet = localStorage.getItem(`wallet_${username}_current`);
     if (savedWallet) {
-      return JSON.parse(savedWallet);
+      const parsed = JSON.parse(savedWallet) as WalletInfo;
+      const safe = { name: parsed.name, address: parsed.address, privateKey: '' };
+      localStorage.setItem(`wallet_${username}_current`, JSON.stringify({
+        name: safe.name,
+        address: safe.address
+      }));
+      return safe;
     }
   } catch (error) {
     console.error('Error loading current wallet:', error);

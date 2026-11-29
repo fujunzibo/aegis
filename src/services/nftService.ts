@@ -1,9 +1,8 @@
 import Web3 from 'web3';
-import { ethers } from 'ethers';
-import { Connection, PublicKey } from '@solana/web3.js';
+import { PublicKey } from '@solana/web3.js';
 import { getWeb3Instance } from './walletService';
-import { getSolanaConnection } from './solanaWalletService';
-import { SUPPORTED_NETWORKS } from '../components/NetworkSelector/networkConstants';
+import { createWorkingSolanaConnection } from './solanaRpc';
+import { NETWORKS } from '../utils/constants';
 import type { NFT, NFTCollection } from '../types/nft';
 
 // ERC721 ABI
@@ -78,6 +77,11 @@ const getIPFSUrl = (url: string): string => {
 // 获取NFT元数据
 const fetchNFTMetadata = async (tokenURI: string): Promise<any> => {
   try {
+    if (tokenURI.startsWith('data:application/json')) {
+      const payload = tokenURI.slice(tokenURI.indexOf(',') + 1);
+      const json = tokenURI.includes(';base64') ? atob(payload) : decodeURIComponent(payload);
+      return JSON.parse(json);
+    }
     const url = getIPFSUrl(tokenURI);
     const response = await fetch(url);
     if (!response.ok) {
@@ -90,30 +94,90 @@ const fetchNFTMetadata = async (tokenURI: string): Promise<any> => {
   }
 };
 
-// 获取EVM链上的NFT（ERC721）
+const BLOCKSCOUT_HOSTS: Record<string, string> = {
+  ETHEREUM: 'https://eth.blockscout.com',
+  POLYGON: 'https://polygon.blockscout.com',
+  OPTIMISM: 'https://optimism.blockscout.com',
+  ARBITRUM: 'https://arbitrum.blockscout.com',
+  BASE: 'https://base.blockscout.com',
+  BSC: 'https://bsc.blockscout.com'
+};
+
+const readText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+const mapBlockscoutNft = (item: any, networkId: string, owner: string): NFT | null => {
+  const token = item?.token || {};
+  const contractAddress = readText(token.address || item?.token_contract_address_hash);
+  const tokenId = readText(item?.id || item?.token_id);
+  if (!contractAddress || !tokenId) return null;
+  const metadata = item?.metadata && typeof item.metadata === 'object' ? item.metadata : {};
+  const image = getIPFSUrl(readText(metadata.image || metadata.image_url || item?.image_url));
+  const tokenType = readText(item?.token_type || token.type).toUpperCase();
+  const standard = tokenType.includes('1155') ? 'ERC1155' : 'ERC721';
+  return {
+    tokenId,
+    contractAddress,
+    name: readText(metadata.name) || `${readText(token.name) || 'NFT'} #${tokenId}`,
+    description: readText(metadata.description),
+    image,
+    imageUrl: image,
+    animationUrl: getIPFSUrl(readText(metadata.animation_url || item?.animation_url)),
+    attributes: Array.isArray(metadata.attributes) ? metadata.attributes : [],
+    collection: {
+      name: readText(token.name) || 'Unknown Collection',
+      symbol: readText(token.symbol),
+      contractAddress
+    },
+    network: networkId.toUpperCase(),
+    standard,
+    owner,
+    quantity: readText(item?.value || item?.amount) || '1',
+    metadata
+  };
+};
+
+const fetchBlockscoutType = async (host: string, address: string, type: string): Promise<any[]> => {
+  const items: any[] = [];
+  let next: Record<string, string> | null = null;
+  for (let page = 0; page < 2; page += 1) {
+    const params = new URLSearchParams({ type });
+    if (next) {
+      Object.entries(next).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) params.set(key, String(value));
+      });
+    }
+    const response = await fetch(`${host}/api/v2/addresses/${address}/nft?${params.toString()}`);
+    if (!response.ok) break;
+    const data = await response.json();
+    if (Array.isArray(data?.items)) items.push(...data.items);
+    next = data?.next_page_params || null;
+    if (!next) break;
+  }
+  return items;
+};
+
+// 获取 EVM 地址持有的 NFT。使用各链公开索引，不需要单独的 API 密钥。
 export const getEVMNFTs = async (
   address: string,
   networkId: string
 ): Promise<NFT[]> => {
+  const networkKey = networkId.toUpperCase();
+  const host = BLOCKSCOUT_HOSTS[networkKey];
+  if (!host || !address?.startsWith('0x')) return [];
   try {
-    const web3 = await getWeb3Instance(networkId);
-    const network = SUPPORTED_NETWORKS.find(n => n.id === networkId.toUpperCase());
-    
-    if (!network) {
-      throw new Error(`不支持的网络: ${networkId}`);
-    }
-
-    // 使用Alchemy或OpenSea API获取NFT（这里使用简单的合约扫描方式）
-    // 注意：实际应用中应该使用专业的NFT API服务如Alchemy、Moralis等
-    
-    // 这里提供一个基础实现，通过已知的NFT合约地址获取
-    // 实际应用中应该使用NFT索引服务
-    const nfts: NFT[] = [];
-    
-    // 示例：可以添加一些已知的NFT合约地址
-    // 实际应用中应该从API获取用户拥有的所有NFT合约
-    
-    return nfts;
+    const [erc721, erc1155] = await Promise.all([
+      fetchBlockscoutType(host, address, 'ERC-721'),
+      fetchBlockscoutType(host, address, 'ERC-1155')
+    ]);
+    const seen = new Set<string>();
+    return [...erc721, ...erc1155].flatMap((item) => {
+      const nft = mapBlockscoutNft(item, networkKey, address);
+      if (!nft) return [];
+      const key = `${nft.contractAddress.toLowerCase()}:${nft.tokenId}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [nft];
+    });
   } catch (error) {
     console.error(`获取${networkId}网络NFT失败:`, error);
     return [];
@@ -162,10 +226,7 @@ export const getERC721NFT = async (
     }
 
     // 获取元数据
-    const metadata = await fetchNFTMetadata(tokenURI);
-    if (!metadata) {
-      return null;
-    }
+    const metadata = await fetchNFTMetadata(tokenURI) || {};
 
     const nft: NFT = {
       tokenId,
@@ -194,60 +255,151 @@ export const getERC721NFT = async (
   }
 };
 
-// 使用Alchemy API获取NFT（推荐方式）
 export const getNFTsFromAlchemy = async (
   address: string,
   networkId: string
-): Promise<NFT[]> => {
+): Promise<NFT[]> => getEVMNFTs(address, networkId);
+
+const SOLANA_TOKEN_PROGRAMS = [
+  new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'),
+  new PublicKey('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb')
+];
+const SOLANA_METADATA_PROGRAM = new PublicKey('metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s');
+
+const readBorshString = (data: Uint8Array, offset: number): { text: string; next: number } => {
+  if (offset + 4 > data.length) return { text: '', next: offset };
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const length = view.getUint32(offset, true);
+  const start = offset + 4;
+  const end = Math.min(start + length, data.length);
+  const text = new TextDecoder().decode(data.subarray(start, end)).replace(/\0/g, '').trim();
+  return { text, next: start + length };
+};
+
+const readSolanaChainMetadata = async (connection: Awaited<ReturnType<typeof createWorkingSolanaConnection>>, mint: PublicKey) => {
+  const [pda] = PublicKey.findProgramAddressSync(
+    [new TextEncoder().encode('metadata'), SOLANA_METADATA_PROGRAM.toBytes(), mint.toBytes()],
+    SOLANA_METADATA_PROGRAM
+  );
+  const info = await connection.getAccountInfo(pda);
+  if (!info?.data) return null;
+  const data = info.data instanceof Uint8Array ? info.data : new Uint8Array(info.data);
+  let cursor = 1 + 32 + 32;
+  const name = readBorshString(data, cursor);
+  const symbol = readBorshString(data, name.next);
+  const uri = readBorshString(data, symbol.next);
+  return { name: name.text, symbol: symbol.text, uri: uri.text };
+};
+
+export const getSolanaNFTs = async (address: string): Promise<NFT[]> => {
+  let owner: PublicKey;
   try {
-    // Alchemy API端点映射
-    const alchemyEndpoints: Record<string, string> = {
-      'ETHEREUM': 'eth-mainnet',
-      'POLYGON': 'polygon-mainnet',
-      'ARBITRUM': 'arb-mainnet',
-      'OPTIMISM': 'opt-mainnet',
-    };
-
-    const alchemyNetwork = alchemyEndpoints[networkId.toUpperCase()];
-    if (!alchemyNetwork) {
-      // 如果不支持Alchemy，使用基础方法
-      return await getEVMNFTs(address, networkId);
-    }
-
-    // 注意：这里需要配置Alchemy API Key
-    // const apiKey = import.meta.env.VITE_ALCHEMY_API_KEY;
-    // if (!apiKey) {
-    //   console.warn('未配置Alchemy API Key，使用基础方法');
-    //   return await getEVMNFTs(address, networkId);
-    // }
-
-    // const url = `https://${alchemyNetwork}.g.alchemy.com/nft/v2/${apiKey}/getNFTs?owner=${address}`;
-    // const response = await fetch(url);
-    // const data = await response.json();
-    
-    // 实际实现应该解析Alchemy返回的数据
+    owner = new PublicKey(address);
+  } catch {
     return [];
+  }
+  try {
+    const connection = await createWorkingSolanaConnection('confirmed');
+    const accounts = (await Promise.all(SOLANA_TOKEN_PROGRAMS.map((programId) => (
+      connection.getParsedTokenAccountsByOwner(owner, { programId }).catch(() => ({ value: [] }))
+    )))).flatMap((result) => result.value);
+    const mints = accounts.flatMap((account) => {
+      const info = account.account.data?.parsed?.info;
+      const amount = info?.tokenAmount;
+      if (!info?.mint || amount?.decimals !== 0 || Number(amount?.uiAmount) !== 1) return [];
+      return [new PublicKey(info.mint)];
+    }).slice(0, 24);
+
+    const nfts: NFT[] = [];
+    for (const mint of mints) {
+      try {
+        const chain = await readSolanaChainMetadata(connection, mint);
+        const metadata = chain?.uri ? await fetchNFTMetadata(chain.uri) : null;
+        const image = getIPFSUrl(metadata?.image || metadata?.image_url || '');
+        nfts.push({
+          tokenId: mint.toBase58(),
+          contractAddress: mint.toBase58(),
+          name: metadata?.name || chain?.name || mint.toBase58().slice(0, 8),
+          description: metadata?.description || '',
+          image,
+          imageUrl: image,
+          animationUrl: getIPFSUrl(metadata?.animation_url || ''),
+          attributes: Array.isArray(metadata?.attributes) ? metadata.attributes : [],
+          collection: {
+            name: chain?.symbol || metadata?.symbol || 'Solana NFT',
+            symbol: chain?.symbol,
+            contractAddress: mint.toBase58()
+          },
+          network: 'SOLANA',
+          standard: 'SPL',
+          owner: address,
+          quantity: '1',
+          metadata
+        });
+      } catch (error) {
+        console.warn('读取 Solana NFT 失败:', mint.toBase58(), error);
+      }
+    }
+    return nfts;
   } catch (error) {
-    console.error('从Alchemy获取NFT失败:', error);
-    return await getEVMNFTs(address, networkId);
+    console.error('获取Solana NFT失败:', error);
+    return [];
   }
 };
 
-// 获取Solana NFT
-export const getSolanaNFTs = async (address: string): Promise<NFT[]> => {
+const isSuiAddress = (address: string) => /^0x[a-fA-F0-9]{64}$/.test(address);
+
+export const getSuiNFTs = async (address: string): Promise<NFT[]> => {
+  if (!isSuiAddress(address)) return [];
+  const rpcUrl = NETWORKS.SUI?.rpcUrl || 'https://fullnode.mainnet.sui.io:443';
+  const nfts: NFT[] = [];
+  let cursor: string | null = null;
   try {
-    const connection = getSolanaConnection('SOLANA');
-    const publicKey = new PublicKey(address);
-    
-    // 使用Metaplex或Helius API获取Solana NFT
-    // 这里提供一个基础实现框架
-    
-    // 实际实现应该使用Metaplex SDK或Helius API
-    // const nfts = await metaplex.nfts().findAllByOwner({ owner: publicKey });
-    
-    return [];
+    for (let page = 0; page < 3 && nfts.length < 60; page += 1) {
+      const response = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'suix_getOwnedObjects',
+          params: [address, { options: { showType: true, showDisplay: true, showContent: true } }, cursor, 50]
+        })
+      });
+      const payload = await response.json();
+      if (payload.error) throw new Error(payload.error.message || 'Sui RPC 错误');
+      const result = payload.result || {};
+      for (const item of result.data || []) {
+        const object = item?.data;
+        const type = String(object?.type || '');
+        if (!object?.objectId || type.includes('::coin::Coin')) continue;
+        const display = object.display?.data || {};
+        const fields = object.content?.fields || {};
+        const image = getIPFSUrl(String(display.image_url || display.url || fields.image_url || fields.url || ''));
+        const name = String(display.name || fields.name || '').trim();
+        if (!name && !image) continue;
+        const collectionName = type.split('::').pop() || 'Sui NFT';
+        nfts.push({
+          tokenId: object.objectId,
+          contractAddress: type || object.objectId,
+          name: name || collectionName,
+          description: String(display.description || fields.description || ''),
+          image,
+          imageUrl: image,
+          attributes: [],
+          collection: { name: collectionName, contractAddress: type || object.objectId },
+          network: 'SUI',
+          standard: 'SUI',
+          owner: address,
+          quantity: '1'
+        });
+      }
+      if (!result.hasNextPage) break;
+      cursor = result.nextCursor || null;
+    }
+    return nfts;
   } catch (error) {
-    console.error('获取Solana NFT失败:', error);
+    console.error('获取 Sui NFT 失败:', error);
     return [];
   }
 };
@@ -263,10 +415,12 @@ export const getAllNFTs = async (
     try {
       let nfts: NFT[] = [];
       
-      if (networkId.toUpperCase() === 'SOLANA') {
+      const networkKey = networkId.toUpperCase();
+      if (networkKey === 'SOLANA') {
         nfts = await getSolanaNFTs(address);
+      } else if (networkKey === 'SUI') {
+        nfts = await getSuiNFTs(address);
       } else {
-        // 优先使用Alchemy API
         nfts = await getNFTsFromAlchemy(address, networkId);
       }
       
@@ -277,6 +431,57 @@ export const getAllNFTs = async (
   }
   
   return allNFTs;
+};
+
+const TRANSFER_ABI = [
+  {
+    name: 'safeTransferFrom',
+    type: 'function',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'from', type: 'address' },
+      { name: 'to', type: 'address' },
+      { name: 'tokenId', type: 'uint256' }
+    ],
+    outputs: []
+  },
+  {
+    name: 'safeTransferFrom',
+    type: 'function',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'from', type: 'address' },
+      { name: 'to', type: 'address' },
+      { name: 'id', type: 'uint256' },
+      { name: 'amount', type: 'uint256' },
+      { name: 'data', type: 'bytes' }
+    ],
+    outputs: []
+  }
+];
+
+export const transferNFT = async (nft: NFT, toAddress: string, privateKey: string): Promise<string> => {
+  if (!toAddress || !/^0x[a-fA-F0-9]{40}$/.test(toAddress)) {
+    throw new Error('请填写有效的收款地址');
+  }
+  if (nft.standard === 'SPL' || nft.standard === 'SUI' || !nft.contractAddress.startsWith('0x')) {
+    throw new Error('当前只支持转出以太坊及兼容网络上的 NFT');
+  }
+  const formattedKey = privateKey.startsWith('0x') ? privateKey : `0x${privateKey}`;
+  const web3 = await getWeb3Instance(nft.network);
+  const account = web3.eth.accounts.privateKeyToAccount(formattedKey);
+  web3.eth.accounts.wallet.add(account);
+  const abi = nft.standard === 'ERC1155' ? [TRANSFER_ABI[1]] : [TRANSFER_ABI[0]];
+  const contract = new web3.eth.Contract(abi as any, nft.contractAddress);
+  const method = nft.standard === 'ERC1155'
+    ? contract.methods.safeTransferFrom(account.address, toAddress, nft.tokenId, nft.quantity || '1', '0x')
+    : contract.methods.safeTransferFrom(account.address, toAddress, nft.tokenId);
+  const gas = await method.estimateGas({ from: account.address });
+  const receipt = await method.send({
+    from: account.address,
+    gas: Math.ceil(Number(gas) * 1.2).toString()
+  });
+  return receipt.transactionHash;
 };
 
 // 获取NFT集合信息

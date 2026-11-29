@@ -176,7 +176,9 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
       'ALIENX': 'AlienX',
       'BITCOIN': '比特币',
       'SOLANA': 'Solana',
-      'SUI': 'Sui'
+      'SUI': 'Sui',
+      'AEGIS': 'Aegis Testnet',
+      'AEGIS_MAINNET': 'Aegis'
     };
     return networkNames[networkId] || networkId;
   };

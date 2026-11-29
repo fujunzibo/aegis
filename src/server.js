@@ -4,9 +4,23 @@ import https from 'https';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import fs from 'fs';
+import { openSecrets, sealSecrets } from '../extension/vault.js';
+import { hashClientIp, signOnramperWidgetUrl } from './server/onramperSign.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function readProjectEnv(name) {
+  if (process.env[name]) return process.env[name];
+  try {
+    const text = fs.readFileSync(path.join(__dirname, '../.env'), 'utf8');
+    const line = text.split(/\r?\n/).find((item) => item.startsWith(`${name}=`));
+    if (!line) return '';
+    return line.slice(name.length + 1).trim().replace(/^["']|["']$/g, '');
+  } catch {
+    return '';
+  }
+}
 
 // 助记词钱包生成函数 - 生成4种类型的多链钱包
 const generateWalletsFromMnemonic = async (mnemonic, walletCount = 4) => {
@@ -150,17 +164,39 @@ if (!fs.existsSync(DATA_DIR)) {
   console.log('Created data directory:', DATA_DIR);
 }
 
-// 默认用户数据
-const DEFAULT_USERS = {
-  'test': {
-    password: 'test123',
-    wallets: [{
-      name: 'Main Wallet',
-      address: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e',
-      privateKey: '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
-    }]
-  }
-};
+const DEFAULT_USERS = {};
+const openSessions = new Map();
+
+function publicWallets(wallets = []) {
+  return (Array.isArray(wallets) ? wallets : []).map((wallet) => ({
+    name: wallet?.name,
+    address: wallet?.address
+  }));
+}
+
+async function unlockStoredUser(user, password) {
+  if (user?.vault) return openSecrets(user.vault, password);
+  if (user && user.password === password) return { mnemonic: user.mnemonic, wallets: user.wallets || [] };
+  return null;
+}
+
+function rememberSession(username, password, secrets) {
+  openSessions.set(username, {
+    password,
+    mnemonic: secrets?.mnemonic,
+    wallets: Array.isArray(secrets?.wallets) ? secrets.wallets : []
+  });
+}
+
+async function persistSecrets(users, username, password, secrets) {
+  const wallets = Array.isArray(secrets?.wallets) ? secrets.wallets : [];
+  users[username] = {
+    vault: await sealSecrets(password, { mnemonic: secrets?.mnemonic || '', wallets }),
+    wallets: publicWallets(wallets)
+  };
+  rememberSession(username, password, secrets);
+  writeUsers(users);
+}
 
 // 默认连接数据
 const DEFAULT_CONNECTIONS = {};
@@ -181,8 +217,9 @@ if (!fs.existsSync(CONNECTIONS_FILE)) {
 function readUsers() {
   try {
     const data = fs.readFileSync(USERS_FILE, 'utf8');
-    console.log('Read users data:', data);
-    return JSON.parse(data);
+    const users = JSON.parse(data);
+    console.log('Read users data:', { userCount: Object.keys(users || {}).length });
+    return users;
   } catch (error) {
     console.error('Error reading users file:', error);
     return DEFAULT_USERS;
@@ -193,7 +230,7 @@ function readUsers() {
 function writeUsers(users) {
   try {
     fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
-    console.log('Wrote users data:', JSON.stringify(users, null, 2));
+    console.log('Wrote users data:', { userCount: Object.keys(users || {}).length });
   } catch (error) {
     console.error('Error writing users file:', error);
     throw error;
@@ -330,8 +367,12 @@ app.get('/api/health', (req, res) => {
 app.get('/api/data/users.json', (req, res) => {
   try {
     const users = readUsers();
+    const visible = {};
+    for (const [name, user] of Object.entries(users || {})) {
+      visible[name] = { wallets: publicWallets(user?.wallets) };
+    }
     res.setHeader('Content-Type', 'application/json');
-    res.json(users);
+    res.json(visible);
   } catch (error) {
     console.error('Error reading users.json:', error);
     res.status(500).json({ error: 'Failed to read users.json' });
@@ -341,9 +382,7 @@ app.get('/api/data/users.json', (req, res) => {
 // 写入 users.json 文件（Web 平台使用）
 app.put('/api/data/users.json', (req, res) => {
   try {
-    const users = req.body;
-    writeUsers(users);
-    res.json({ message: 'Users data saved successfully' });
+    res.status(403).json({ error: '请使用登录和钱包接口保存账户' });
   } catch (error) {
     console.error('Error writing users.json:', error);
     res.status(500).json({ error: 'Failed to write users.json' });
@@ -411,7 +450,7 @@ app.post('/api/register', async (req, res) => {
   console.log('Register endpoint hit');
   try {
     const { username, password, mnemonic } = req.body;
-    console.log('Registration request:', { username, password, hasMnemonic: !!mnemonic });
+    console.log('Registration request:', { username, hasMnemonic: !!mnemonic });
 
     const users = readUsers();
     if (users[username]) {
@@ -445,13 +484,7 @@ app.post('/api/register', async (req, res) => {
     console.log('Generated 4 multi-chain wallets from mnemonic:', wallets.length);
     console.log('Wallet types:', wallets.map(w => w.networkType));
 
-    users[username] = {
-      password,
-      mnemonic: finalMnemonic,
-      wallets: wallets
-    };
-
-    writeUsers(users);
+    await persistSecrets(users, username, password, { mnemonic: finalMnemonic, wallets });
     console.log('User registered successfully:', username, 'with', wallets.length, 'wallets');
     res.status(201).json({ 
       message: 'User registered successfully',
@@ -479,7 +512,7 @@ app.post('/api/generate-wallet-from-mnemonic', async (req, res) => {
     // 从助记词生成指定类型的钱包
     const wallet = await generateWalletFromMnemonic(mnemonic, index || 0, networkType || 'ETHEREUM');
     
-    console.log('Wallet generated successfully:', wallet);
+    console.log('Wallet generated successfully:', { networkType: wallet.networkType, address: wallet.address });
     
     res.status(200).json({ 
       message: 'Wallet generated successfully',
@@ -512,13 +545,12 @@ app.post('/api/recover-wallets', async (req, res) => {
     }
 
     // 从助记词恢复4种类型的多链钱包
+    const open = openSessions.get(username);
+    if (!open) {
+      return res.status(401).json({ error: '钱包已锁定' });
+    }
     const recoveredWallets = await generateWalletsFromMnemonic(mnemonic, 4);
-    
-    // 更新用户的钱包列表
-    users[username].wallets = recoveredWallets;
-    users[username].mnemonic = mnemonic;
-    
-    writeUsers(users);
+    await persistSecrets(users, username, open.password, { mnemonic, wallets: recoveredWallets });
     console.log('Wallets recovered successfully for user:', username);
     
     res.status(200).json({ 
@@ -532,8 +564,61 @@ app.post('/api/recover-wallets', async (req, res) => {
   }
 });
 
+function savedMnemonic(secrets) {
+  const savedOnWallet = (secrets?.wallets || []).find((wallet) => typeof wallet?.mnemonic === 'string' && wallet.mnemonic.trim());
+  return String(secrets?.mnemonic || savedOnWallet?.mnemonic || '').trim();
+}
+
+app.post('/api/mnemonic', async (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Username and password are required' });
+    }
+    const users = readUsers();
+    const secrets = await unlockStoredUser(users[username], password);
+    if (!secrets) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+    if (!users[username].vault) await persistSecrets(users, username, password, secrets);
+    else rememberSession(username, password, secrets);
+    const mnemonic = savedMnemonic(secrets);
+    if (!mnemonic) {
+      return res.status(404).json({ error: '没有保存助记词' });
+    }
+    res.json({ mnemonic });
+  } catch (error) {
+    console.error('Read mnemonic error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.post('/api/onramper/widget', (req, res) => {
+  try {
+    const apiKey = readProjectEnv('ONRAMPER_API_KEY') || readProjectEnv('VITE_ONRAMPER_API_KEY');
+    if (!apiKey) {
+      return res.status(400).json({ error: '请先在 .env 填写 VITE_ONRAMPER_API_KEY' });
+    }
+    const fields = { ...(req.body?.fields || {}), apiKey };
+    const signingKey = readProjectEnv('ONRAMPER_SIGNING_KEY');
+    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (signingKey && (fields.wallets || fields.networkWallets)) {
+      fields.endUserIpHash = hashClientIp(forwarded || req.ip || '');
+      const url = signOnramperWidgetUrl(signingKey, fields);
+      return res.json({ url, addressLocked: true });
+    }
+    const url = new URL(String(apiKey).startsWith('pk_test_') ? 'https://buy.onramper.dev' : 'https://buy.onramper.com');
+    url.searchParams.set('apiKey', apiKey);
+    if (fields.enableCountrySelector) url.searchParams.set('enableCountrySelector', fields.enableCountrySelector);
+    return res.json({ url: url.toString(), addressLocked: false });
+  } catch (error) {
+    console.error('Onramper widget error:', error instanceof Error ? error.message : 'sign failed');
+    return res.status(500).json({ error: 'Onramper 签名失败，请检查 ONRAMPER_SIGNING_KEY' });
+  }
+});
+
 // 用户登录
-app.post('/api/login', (req, res) => {
+app.post('/api/login', async (req, res) => {
   console.log('Login endpoint hit');
   try {
     const { username, password } = req.body;
@@ -541,16 +626,19 @@ app.post('/api/login', (req, res) => {
 
     const users = readUsers();
     const user = users[username];
+    const secrets = await unlockStoredUser(user, password);
 
-    if (!user || user.password !== password) {
+    if (!secrets) {
       console.log('Login failed - Invalid credentials:', username);
       return res.status(401).json({ error: 'Invalid credentials' });
     }
+    if (!user.vault) await persistSecrets(users, username, password, secrets);
+    else rememberSession(username, password, secrets);
 
-    // 获取用户的首选钱包（第一个钱包）
-    const preferredWallet = user.wallets.length > 0 ? {
-      name: user.wallets[0].name,
-      address: user.wallets[0].address
+    const wallets = secrets.wallets || [];
+    const preferredWallet = wallets.length > 0 ? {
+      name: wallets[0].name,
+      address: wallets[0].address
     } : null;
 
     console.log('Login successful:', username);
@@ -565,21 +653,31 @@ app.post('/api/login', (req, res) => {
   }
 });
 
-app.post('/api/unlock', (req, res) => {
+app.post('/api/unlock', async (req, res) => {
   try {
     const { password } = req.body || {};
     if (!password) {
       return res.status(400).json({ error: 'Password is required' });
     }
     const users = readUsers();
-    const username = Object.keys(users || {}).find((name) => users[name]?.password === password);
-    if (!username) {
+    let username = '';
+    let secrets = null;
+    for (const name of Object.keys(users || {})) {
+      secrets = await unlockStoredUser(users[name], password);
+      if (secrets) {
+        username = name;
+        break;
+      }
+    }
+    if (!username || !secrets) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
-    const user = users[username];
-    const preferredWallet = user.wallets?.length ? {
-      name: user.wallets[0].name,
-      address: user.wallets[0].address
+    if (!users[username].vault) await persistSecrets(users, username, password, secrets);
+    else rememberSession(username, password, secrets);
+    const wallets = secrets.wallets || [];
+    const preferredWallet = wallets.length ? {
+      name: wallets[0].name,
+      address: wallets[0].address
     } : null;
     res.json({
       message: 'Login successful',
@@ -617,11 +715,13 @@ app.get('/api/wallets/:username', (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    console.log('Found wallets for user:', { username, count: user.wallets?.length || 0 });
+    const open = openSessions.get(username);
+    const wallets = open?.wallets || publicWallets(user.wallets);
+    console.log('Found wallets for user:', { username, count: wallets.length });
     
-    // 确保总是返回响应
     if (!res.headersSent) {
-      res.json(user.wallets || []);
+      if (!open) return res.status(401).json({ error: '钱包已锁定' });
+      res.json(wallets);
     }
   } catch (error) {
     console.error('Get wallets error:', error);
@@ -632,29 +732,28 @@ app.get('/api/wallets/:username', (req, res) => {
 });
 
 // 创建新钱包
-app.post('/api/wallets/:username', (req, res) => {
+app.post('/api/wallets/:username', async (req, res) => {
   console.log('Create wallet endpoint hit');
   try {
     const { username } = req.params;
     const { wallet } = req.body;
-    console.log('Creating wallet for user:', { username, walletName: wallet.name });
+    console.log('Creating wallet for user:', { username, walletName: wallet?.name });
 
     const users = readUsers();
-    const user = users[username];
+    const open = openSessions.get(username);
 
-    if (!user) {
+    if (!open || !users[username]) {
       console.log('User not found:', username);
-      return res.status(404).json({ error: 'User not found' });
+      return res.status(401).json({ error: '钱包已锁定' });
     }
 
-    // 检查钱包名称是否已存在
-    if (user.wallets.some(w => w.name === wallet.name)) {
+    if (open.wallets.some(w => w.name === wallet.name)) {
       console.log('Wallet name already exists:', wallet.name);
       return res.status(400).json({ error: 'Wallet name already exists' });
     }
 
-    user.wallets.push(wallet);
-    writeUsers(users);
+    open.wallets = [...open.wallets, wallet];
+    await persistSecrets(users, username, open.password, open);
 
     console.log('Wallet created successfully:', { username, walletName: wallet.name });
     res.status(201).json(wallet);
@@ -665,7 +764,7 @@ app.post('/api/wallets/:username', (req, res) => {
 });
 
 // 修改密码
-app.post('/api/auth/change-password', (req, res) => {
+app.post('/api/auth/change-password', async (req, res) => {
   console.log('Change password endpoint hit');
   try {
     const { username, currentPassword, newPassword } = req.body;
@@ -679,15 +778,13 @@ app.post('/api/auth/change-password', (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // 验证当前密码
-    if (user.password !== currentPassword) {
+    const secrets = await unlockStoredUser(user, currentPassword);
+    if (!secrets) {
       console.log('Invalid current password for user:', username);
       return res.status(401).json({ error: 'Invalid current password' });
     }
 
-    // 更新密码
-    user.password = newPassword;
-    writeUsers(users);
+    await persistSecrets(users, username, newPassword, secrets);
 
     console.log('Password changed successfully for user:', username);
     res.json({ message: 'Password changed successfully' });
@@ -697,7 +794,7 @@ app.post('/api/auth/change-password', (req, res) => {
   }
 });
 
-app.post('/api/auth/delete-account', (req, res) => {
+app.post('/api/auth/delete-account', async (req, res) => {
   try {
     const { username, password } = req.body || {};
     const users = readUsers();
@@ -705,10 +802,12 @@ app.post('/api/auth/delete-account', (req, res) => {
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
-    if (user.password !== password) {
+    const secrets = await unlockStoredUser(user, password);
+    if (!secrets) {
       return res.status(401).json({ error: 'Invalid current password' });
     }
     delete users[username];
+    openSessions.delete(username);
     writeUsers(users);
     res.json({ success: true });
   } catch (error) {
@@ -717,21 +816,21 @@ app.post('/api/auth/delete-account', (req, res) => {
   }
 });
 
-app.post('/api/wallets/:username/delete', (req, res) => {
+app.post('/api/wallets/:username/delete', async (req, res) => {
   try {
     const { username } = req.params;
     const walletIndex = Number(req.body?.index);
     const users = readUsers();
-    const user = users[username];
-    if (!user || !Array.isArray(user.wallets)) {
-      return res.status(404).json({ error: 'User not found' });
+    const open = openSessions.get(username);
+    if (!open || !users[username]) {
+      return res.status(401).json({ error: '钱包已锁定' });
     }
-    if (!Number.isInteger(walletIndex) || walletIndex < 0 || walletIndex >= user.wallets.length) {
+    if (!Number.isInteger(walletIndex) || walletIndex < 0 || walletIndex >= open.wallets.length) {
       return res.status(404).json({ error: 'Wallet not found' });
     }
-    user.wallets.splice(walletIndex, 1);
-    writeUsers(users);
-    res.json({ success: true, wallets: user.wallets });
+    open.wallets.splice(walletIndex, 1);
+    await persistSecrets(users, username, open.password, open);
+    res.json({ success: true, wallets: open.wallets });
   } catch (error) {
     console.error('Delete wallet error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -739,35 +838,33 @@ app.post('/api/wallets/:username/delete', (req, res) => {
 });
 
 // 导入已有钱包
-app.post('/api/wallets/:username/import', (req, res) => {
+app.post('/api/wallets/:username/import', async (req, res) => {
   console.log('Import wallet endpoint hit');
   try {
     const { username } = req.params;
     const { wallet } = req.body;
-    console.log('Importing wallet for user:', { username, walletName: wallet.name });
+    console.log('Importing wallet for user:', { username, walletName: wallet?.name });
 
     const users = readUsers();
-    const user = users[username];
+    const open = openSessions.get(username);
 
-    if (!user) {
+    if (!open || !users[username]) {
       console.log('User not found:', username);
-      return res.status(404).json({ error: 'User not found' });
+      return res.status(401).json({ error: '钱包已锁定' });
     }
 
-    // 检查钱包名称是否已存在
-    if (user.wallets.some(w => w.name === wallet.name)) {
+    if (open.wallets.some(w => w.name === wallet.name)) {
       console.log('Wallet name already exists:', wallet.name);
       return res.status(400).json({ error: 'Wallet name already exists' });
     }
 
-    // 检查钱包地址是否已存在
-    if (user.wallets.some(w => w.address === wallet.address)) {
+    if (open.wallets.some(w => w.address === wallet.address)) {
       console.log('Wallet address already exists:', wallet.address);
       return res.status(400).json({ error: 'Wallet already imported' });
     }
 
-    user.wallets.push(wallet);
-    writeUsers(users);
+    open.wallets = [...open.wallets, wallet];
+    await persistSecrets(users, username, open.password, open);
 
     console.log('Wallet imported successfully:', { username, walletName: wallet.name });
     res.status(201).json(wallet);

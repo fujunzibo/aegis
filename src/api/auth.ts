@@ -6,7 +6,8 @@ import { setUser, setSelectedWallet } from '../store/slices/userSlice';
 import { SERVER_CONFIG } from '../config/server';
 import { Capacitor } from '@capacitor/core';
 import { isInExtension, extensionApiSend } from './extensionApiBridge';
-import { generateMnemonic, generateWalletsFromMnemonic } from '../utils/mnemonic';
+import { generateMnemonic, generateWalletsFromMnemonic, validateMnemonic } from '../utils/mnemonic';
+import { sameWalletAddress } from '../utils/walletAddress';
 
 const API_BASE_URL = SERVER_CONFIG.getApiBaseUrl();
 
@@ -131,6 +132,25 @@ export const register = async (username: string, password: string, mnemonic?: st
     });
     throw new Error((err.response?.data as { error: string })?.error || err.message || 'Registration failed');
   }
+};
+
+export const getMnemonic = async (username: string, password: string): Promise<string> => {
+  if (!username || !password) throw new Error('Invalid credentials');
+  if (isInExtension()) {
+    const result = await extensionApiSend<{ mnemonic?: string; error?: string }>('API_GET_MNEMONIC', { username, password });
+    if (result.error || !result.mnemonic) throw new Error(result.error || '没有保存助记词');
+    return result.mnemonic;
+  }
+  const response = await fetch(`${API_BASE_URL}/api/mnemonic`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.mnemonic) {
+    throw new Error(data.error || '没有保存助记词');
+  }
+  return data.mnemonic as string;
 };
 
 export const verifyPassword = async (username: string, password: string): Promise<void> => {
@@ -673,6 +693,38 @@ export const importWallet = async (username: string, walletName: string, private
     
     throw new Error((err.response?.data as { error: string })?.error || err.message || 'Failed to import wallet');
   }
+};
+
+export const importWalletsFromMnemonic = async (username: string, mnemonic: string, name?: string): Promise<WalletInfo[]> => {
+  const phrase = mnemonic.trim().replace(/\s+/g, ' ');
+  if (!validateMnemonic(phrase)) {
+    throw new Error('助记词无效');
+  }
+  const existing = await getWallets(username);
+  const baseName = name?.trim();
+  const generated = generateWalletsFromMnemonic(phrase, 4).map((wallet) => ({
+    name: baseName ? `${baseName} ${wallet.networkType || ''}`.trim() : `导入 ${wallet.networkType || wallet.name}`,
+    address: wallet.address,
+    privateKey: wallet.privateKey,
+    mnemonic: phrase,
+    networkType: wallet.networkType
+  }));
+  const fresh = generated.filter((wallet) => !existing.some((item) => sameWalletAddress(item.address, wallet.address)));
+  if (!fresh.length) {
+    throw new Error('这组助记词对应的钱包已经在账户里');
+  }
+  const usedNames = new Set(existing.map((item) => item.name));
+  for (const wallet of fresh) {
+    let walletName = wallet.name;
+    let suffix = 2;
+    while (usedNames.has(walletName)) {
+      walletName = `${wallet.name} ${suffix}`;
+      suffix += 1;
+    }
+    usedNames.add(walletName);
+    await createCustomWallet(username, { ...wallet, name: walletName });
+  }
+  return fresh.map(({ mnemonic: _phrase, networkType: _network, ...wallet }) => wallet);
 };
 
 export const recoverWallets = async (username: string, mnemonic: string): Promise<{ success: boolean; wallets?: WalletInfo[]; walletCount?: number }> => {

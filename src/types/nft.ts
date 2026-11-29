@@ -11,6 +11,7 @@ export interface NFT {
   network: string;
   standard?: 'ERC721' | 'ERC1155' | 'SPL' | 'SUI';
   owner?: string;
+  quantity?: string;
   metadata?: any;
 }
 

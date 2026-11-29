@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import store, { RootState } from '../../store';
 import { getWallets, deleteWallet, verifyPassword } from '../../api/auth';
 import { loadCurrentWallet, saveCurrentWallet } from '../../utils/storage';
-import { sameWalletAddress } from '../../utils/walletAddress';
+import { inferWalletNetwork, sameWalletAddress } from '../../utils/walletAddress';
 // import { BrowserProvider, parseEther } from 'ethers';
 import { setSelectedWallet, setWallets as setUserWallets } from '../../store/slices/userSlice';
 import SendAssetDialog from './SendAssetDialog';
@@ -28,7 +28,7 @@ const WalletList: React.FC = () => {
   const { user } = useSelector((state: RootState) => state);
   const selectedWallet = user.selectedWallet;
   const dispatch = useDispatch();
-  const [wallets, setWallets] = useState<Wallet[]>([]);
+  const [wallets, setWallets] = useState<Wallet[]>(() => user.wallets || []);
   // const [assets, setAssets] = useState<Asset[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -65,6 +65,9 @@ const WalletList: React.FC = () => {
       }
     } catch (error) {
       console.error('加载钱包失败:', error);
+      const message = error instanceof Error ? error.message : '';
+      if (/锁定|locked/i.test(message)) return;
+      if ((store.getState().user.wallets || []).length > 0) return;
       setError(t('errors.loadWalletsFailed') || 'Failed to load wallets');
     } finally {
       setIsLoading(false);
@@ -156,6 +159,10 @@ const WalletList: React.FC = () => {
   };
 
   useEffect(() => {
+    if (user.wallets?.length) setWallets(user.wallets);
+  }, [user.wallets]);
+
+  useEffect(() => {
     loadWallets();
   }, [loadWallets]);
 
@@ -205,8 +212,7 @@ const WalletList: React.FC = () => {
       {deleteError && <div className="text-sm text-red-600">{deleteError}</div>}
       {wallets.length === 0 ? (
         <div className="text-center py-8 text-gray-500">
-          <p>{t('common.noWallets')}</p>
-          <p className="text-sm mt-2">{t('common.walletsWillLoad')}</p>
+          <p>{t('common.noWalletsCreateImport')}</p>
         </div>
       ) : (
         <div className="wallet-list-items space-y-3">
@@ -229,6 +235,18 @@ const WalletList: React.FC = () => {
                   <h3 className="wallet-name truncate text-sm font-medium text-gray-800">
                     {wallet.name}
                   </h3>
+                  {(() => {
+                    const network = inferWalletNetwork(wallet.address);
+                    const label = network === 'BITCOIN' || network === 'SUI'
+                      ? '仅收发'
+                      : network === 'ETHEREUM' || network === 'SOLANA'
+                        ? '可连接网站'
+                        : '';
+                    if (!label) return null;
+                    return (
+                      <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600">{label}</span>
+                    );
+                  })()}
                   {isSelected && (
                     <span className="wallet-selected-badge shrink-0 rounded bg-blue-100 px-1.5 py-0.5 text-[11px] text-blue-800">
                       {t('common.selected')}

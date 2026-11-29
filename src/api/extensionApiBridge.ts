@@ -15,6 +15,15 @@ declare global {
           removeListener: (fn: (message: unknown) => void) => void;
         };
       };
+      tabs?: {
+        create: (options: { url: string }, callback?: () => void) => void;
+      };
+      windows?: {
+        create: (
+          options: { url: string; type?: string; width?: number; height?: number; focused?: boolean },
+          callback?: () => void
+        ) => void;
+      };
     };
   }
 }
@@ -62,4 +71,20 @@ export function pingExtensionActivity(): Promise<void> {
 
 export function lockExtensionWallet(): Promise<void> {
   return extensionApiSend('WALLET51_LOCK').then(() => undefined);
+}
+
+export function openBuyCryptoWindow(url: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const create = window.chrome?.windows?.create;
+    if (!create) {
+      window.open(url, 'aegis-buy-crypto', 'popup=yes,width=420,height=740');
+      resolve();
+      return;
+    }
+    create({ url, type: 'popup', width: 420, height: 740, focused: true }, () => {
+      const err = window.chrome?.runtime?.lastError;
+      if (err?.message) reject(new Error(err.message));
+      else resolve();
+    });
+  });
 }

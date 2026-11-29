@@ -5,12 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { RootState } from '../../store';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
-import { changePassword, deleteAccount, verifyPassword } from '../../api/auth';
+import { changePassword, deleteAccount, getMnemonic, verifyPassword } from '../../api/auth';
 import { lockWallet, logout } from '../../store/slices/userSlice';
 import { isInExtension, lockExtensionWallet } from '../../api/extensionApiBridge';
 import { clearWallets } from '../../store/slices/walletSlice';
 import { saveCurrentWallet } from '../../utils/storage';
 import { sameWalletAddress, inferWalletNetwork } from '../../utils/walletAddress';
+import { generateWalletsFromMnemonic } from '../../utils/mnemonic';
 import { formatSolanaPrivateKeyForDisplay } from '../../services/solanaWalletService';
 
 type Props = {
@@ -29,6 +30,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [mnemonic, setMnemonic] = useState('');
   const username = useSelector((state: RootState) => state.user.username);
   const selectedFromStore = useSelector((state: RootState) => state.user.selectedWallet);
   const wallets = useSelector((state: RootState) => state.user.wallets);
@@ -45,6 +47,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
     if (isOpen) return;
     setMode('menu');
     setCurrentPassword('');
+    setMnemonic('');
     setError('');
     setSuccess('');
   }, [isOpen]);
@@ -100,6 +103,18 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
           disabled={!selectedWallet}
         >
           {t('userOptions.showPrivateKey') || 'Show Current Wallet Private Key'}
+        </Button>
+        <Button
+          onClick={() => {
+            setError('');
+            setCurrentPassword('');
+            setMnemonic('');
+            setMode('mnemonic');
+          }}
+          className="w-full justify-start"
+          variant="outline"
+        >
+          {t('userOptions.showMnemonic') || '显示助记词'}
         </Button>
         <Button
           onClick={() => {
@@ -287,6 +302,109 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
     }
   };
 
+  const revealMnemonic = async () => {
+    if (!username || !currentPassword) return;
+    setError('');
+    setIsLoading(true);
+    try {
+      const saved = await getMnemonic(username, currentPassword);
+      const ownPhrase = (selectedWallet as { mnemonic?: string } | null)?.mnemonic?.trim();
+      const derived = saved ? generateWalletsFromMnemonic(saved, 4) : [];
+      const belongsToAccount = derived.some((wallet) => sameWalletAddress(wallet.address, selectedWallet?.address));
+      setMnemonic(ownPhrase || (belongsToAccount ? saved : ''));
+      setCurrentPassword('');
+      setMode('mnemonicDisplay');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      const wrongPassword = message === 'Invalid credentials' || message === 'Invalid current password';
+      setError(wrongPassword ? t('userOptions.wrongPassword') : (message || t('userOptions.mnemonicMissing')));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const renderMnemonic = () => (
+    <div>
+      <DialogHeader>
+        <DialogTitle>{t('common.mnemonic') || '助记词'}</DialogTitle>
+      </DialogHeader>
+      <div className="space-y-4 p-4">
+        {mode === 'mnemonic' ? (
+          <>
+            <div className="text-sm text-red-500">
+              {t('common.mnemonicSecurity') || '请将助记词抄写在纸上，不要截图或保存在联网设备上'}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t('common.passphrase')}
+              </label>
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void revealMnemonic();
+                }}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                placeholder={t('userOptions.enterPassphraseToRevealMnemonic') || '请输入口令以显示助记词'}
+                autoComplete="current-password"
+              />
+            </div>
+            {error && <div className="text-red-500 text-sm">{error}</div>}
+            <Button
+              onClick={() => void revealMnemonic()}
+              className="w-full"
+              disabled={isLoading || !currentPassword}
+            >
+              {isLoading ? t('userOptions.submitting') : (t('userOptions.showMnemonic') || '显示助记词')}
+            </Button>
+          </>
+        ) : (
+          <>
+            <div className="text-sm text-gray-700">
+              <div className="font-medium">{selectedWallet?.name || '-'}</div>
+              <div className="mt-1 break-all font-mono text-xs text-gray-500">{selectedWallet?.address}</div>
+            </div>
+            <div className={`p-4 rounded-md break-all text-sm leading-6 ${mnemonic ? 'bg-gray-50 font-mono' : 'bg-amber-50 text-amber-900'}`}>
+              {mnemonic || (t('userOptions.importedWalletNoMnemonic') || '这个钱包是通过私钥单独导入的，没有助记词。只有注册时生成的那四个钱包共用一组助记词。')}
+            </div>
+            {mnemonic && (
+            <div className="text-sm text-red-500">
+              {t('common.mnemonicDescription') || '助记词是恢复钱包的唯一方式，请务必妥善保管'}
+            </div>
+            )}
+            <Button
+              onClick={() => {
+                if (!mnemonic) return;
+                void navigator.clipboard.writeText(mnemonic);
+                setSuccess(t('common.mnemonicCopied') || '助记词已复制到剪贴板');
+              }}
+              variant="outline"
+              className="w-full"
+              disabled={!mnemonic}
+            >
+              {t('common.copy') || '复制'}
+            </Button>
+            {success && <div className="text-green-600 text-sm">{success}</div>}
+          </>
+        )}
+        <Button
+          onClick={() => {
+            setMode('menu');
+            setError('');
+            setSuccess('');
+            setCurrentPassword('');
+            setMnemonic('');
+          }}
+          variant="outline"
+          className="w-full"
+        >
+          {t('common.back')}
+        </Button>
+      </div>
+    </div>
+  );
+
   const renderPrivateKey = () => (
     <div>
       <DialogHeader>
@@ -361,6 +479,7 @@ function UserOptionsDialog({ isOpen, onClose }: Props) {
         {mode === 'password' && renderPasswordChange()}
         {mode === 'delete' && renderDeleteAccount()}
         {(mode === 'privateKey' || mode === 'privateKeyDisplay') && renderPrivateKey()}
+        {(mode === 'mnemonic' || mode === 'mnemonicDisplay') && renderMnemonic()}
       </DialogContent>
     </Dialog>
   );

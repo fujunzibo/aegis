@@ -290,6 +290,11 @@ export function extractWalletConnectUri(raw?: string | null): string {
   return '';
 }
 
+export async function openWalletConnectFromLink(raw: string) {
+  openWalletConnectPanel();
+  await pairWalletConnect(extractWalletConnectUri(raw) || raw);
+}
+
 export async function pairWalletConnect(uri: string) {
   const kit = await initWalletConnect();
   const normalized = extractWalletConnectUri(uri) || uri.trim();

@@ -1,5 +1,5 @@
 import { IDexService, QuoteParams, SwapQuote, SwapParams, DexPool } from './IDexService';
-import { DEX_CONFIGS } from '../../utils/constants';
+import { DEX_CONFIGS, UNISWAP_V3_CONSTANTS } from '../../utils/constants';
 import { Token } from '../../types/token';
 import { getBTCBalance } from '../../services/btcWalletService';
 
@@ -34,7 +34,7 @@ export class BTCDexService implements IDexService {
         amountOut: estimatedAmount,
         estimatedAmount,
         poolFee: '0.001', // 0.1%
-        serviceFee: '0.0005', // 0.05%
+        serviceFee: (parseFloat(amount) * UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT).toString(),
         gasFee: '0.0001', // BTC交易费用
         gasFeeToken: 'BTC',
         priceImpact: 0.005, // 0.5%
@@ -46,8 +46,8 @@ export class BTCDexService implements IDexService {
           name: 'Bitcoin DEX',
           router: '',
           type: 'bitcoin_dex',
-          serviceFeeAddress: '',
-          serviceFeePercent: 0.0005,
+          serviceFeeAddress: UNISWAP_V3_CONSTANTS.SERVICE_FEE_ADDRESS,
+          serviceFeePercent: UNISWAP_V3_CONSTANTS.SERVICE_FEE_PERCENT * 100,
           network: 'BITCOIN',
           chainId: this.chainId
         }

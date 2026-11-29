@@ -131,6 +131,20 @@ export const NETWORKS = {
     rpcUrl: 'https://fullnode.mainnet.sui.io:443',
     explorer: 'https://suiexplorer.com',
     symbol: 'SUI'
+  },
+  AEGIS: {
+    name: 'Aegis Testnet',
+    chainId: 2000251,
+    rpcUrl: 'http://127.0.0.1:8545',
+    explorer: 'http://127.0.0.1:8545',
+    symbol: 'AEG'
+  },
+  AEGIS_MAINNET: {
+    name: 'Aegis',
+    chainId: 200025,
+    rpcUrl: 'http://127.0.0.1:8547',
+    explorer: 'http://127.0.0.1:8547',
+    symbol: 'AEG'
   }
 };
 
@@ -160,6 +174,13 @@ export const TOKENS = {
     address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
     network: 'ETHEREUM',
     decimals: 6
+  },
+  WBTC_ETHEREUM: {
+    symbol: 'WBTC',
+    name: 'Wrapped BTC',
+    address: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599',
+    network: 'ETHEREUM',
+    decimals: 8
   },
   // Optimism tokens
   ETH_OPTIMISM: {
@@ -441,6 +462,20 @@ export const TOKENS = {
     address: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
     decimals: 6,
     network: 'SOLANA'
+  },
+  AEG_AEGIS: {
+    symbol: 'AEG',
+    name: 'Aegis',
+    address: 'native',
+    network: 'AEGIS',
+    decimals: 18
+  },
+  AEG_AEGIS_MAINNET: {
+    symbol: 'AEG',
+    name: 'Aegis',
+    address: 'native',
+    network: 'AEGIS_MAINNET',
+    decimals: 18
   }
 };
 
@@ -622,7 +657,7 @@ export const UNISWAP_V3_CONSTANTS = {
   ROUTER_ADDRESS: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
   QUOTER_ADDRESS: '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6',
   FEE_ADDRESS: '0x052717bBb3C3FD38dC25a9B71BFeaB8C3d6AEa39',
-  SERVICE_FEE_ADDRESS: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4',         //0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4
+  SERVICE_FEE_ADDRESS: '0xc8ed3888a96Edab51558c5fD862dabB12e2FBca8',
   SERVICE_FEE_PERCENT: 0.001, // 0.1%
   POOL_FEES: {
     LOW: 500,    // 0.05%
@@ -633,7 +668,8 @@ export const UNISWAP_V3_CONSTANTS = {
     WETH: TOKENS.WETH_ETHEREUM.address,
     USDT: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
     USDC: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
-    DAI: '0x6B175474E89094C44Da98b954EedeAC495271d0F'
+    DAI: '0x6B175474E89094C44Da98b954EedeAC495271d0F',
+    WBTC: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599'
   }
 };
 
@@ -654,5 +690,5 @@ export const TRADERJOE_V2_CONSTANTS = {
     MEDIUM: 2000, // 0.2%
     HIGH: 3000    // 0.3%
   },
-  SERVICE_FEE_ADDRESS: '0xa104fBbAB4A97Cf15Bd9BF4E2D0937Afa9E95BE4'
+  SERVICE_FEE_ADDRESS: '0xc8ed3888a96Edab51558c5fD862dabB12e2FBca8'
 };

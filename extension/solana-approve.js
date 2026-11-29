@@ -37,8 +37,8 @@ const approve = document.getElementById('approve');
 const deny = document.getElementById('deny');
 
 const KIND = {
-  transaction: ['签名交易', '站点要你签名一笔 Solana 交易。签名后由该站点自己广播。'],
-  send: ['签名并发送', '站点要你签名并把这笔交易发送到 Solana 网络。'],
+  transaction: ['签名交易', '站点要你签名一笔 Solana 交易。请先核对站点地址。签名后由该站点自己广播，可能转移资产。'],
+  send: ['签名并发送', '站点要你签名并把这笔交易发送到 Solana 网络。请先核对站点地址，确认后可能转移资产。'],
   message: ['签名消息', '站点要你为一段消息签名，这不会转移资产。']
 };
 
