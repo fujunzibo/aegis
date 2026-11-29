@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import store, { RootState } from '../../store';
@@ -367,14 +368,56 @@ const WalletOverview: React.FC = () => {
   const selectedNetworkInfo = selectedNetwork === ALL_NETWORKS_ID 
     ? null 
     : SUPPORTED_NETWORKS.find(n => n.id === selectedNetwork);
+  const [accountAnchor, setAccountAnchor] = useState<HTMLElement | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [exchangeOpen, setExchangeOpen] = useState(false);
+  const accountHideTimer = useRef<number | null>(null);
+  const showAccounts = () => {
+    if (accountHideTimer.current) {
+      window.clearTimeout(accountHideTimer.current);
+      accountHideTimer.current = null;
+    }
+    setAccountOpen(true);
+  };
+  const hideAccounts = () => {
+    if (accountHideTimer.current) window.clearTimeout(accountHideTimer.current);
+    accountHideTimer.current = window.setTimeout(() => setAccountOpen(false), 220);
+  };
+
+  useEffect(() => {
+    setAccountAnchor(document.getElementById('aegis-account-anchor'));
+    return () => {
+      if (accountHideTimer.current) window.clearTimeout(accountHideTimer.current);
+    };
+  }, []);
+
+  const accountLabel = selectedNetworkInfo?.name || t('common.allNetworks');
 
   return (
-    <div className="space-y-8">
-      <WalletList />
-      <NetworkSelector
-        selectedNetwork={selectedNetwork}
-        onNetworkChange={handleNetworkChange}
-      />
+    <div className="space-y-4">
+      {accountAnchor && createPortal(
+        <div className="aegis-account-switch" onMouseEnter={showAccounts} onMouseLeave={hideAccounts}>
+          <button
+            type="button"
+            className="aegis-account-trigger"
+            aria-expanded={accountOpen}
+            onMouseEnter={showAccounts}
+            onClick={() => setAccountOpen((open) => !open)}
+          >
+            <span className="aegis-account-trigger-name">{accountLabel}</span>
+          </button>
+          {accountOpen && (
+            <div className="aegis-account-panel" onMouseEnter={showAccounts} onMouseLeave={hideAccounts}>
+              <WalletList />
+              <NetworkSelector
+                selectedNetwork={selectedNetwork}
+                onNetworkChange={handleNetworkChange}
+              />
+            </div>
+          )}
+        </div>,
+        accountAnchor
+      )}
       
       {/* 标签页切换 */}
       <div className="bg-white rounded-lg shadow-sm">
@@ -406,37 +449,17 @@ const WalletOverview: React.FC = () => {
         <div className="p-6">
           {activeTab === 'assets' ? (
             <div className="space-y-6">
-              <div className="flex justify-between items-center">
-                <h2 className="text-lg font-semibold text-gray-900">
-                  {t('assets.totalValue')}: ${totalValue.toFixed(2)}
+              <div className="phantom-total">
+                <h2 className="phantom-total-value">
+                  ${totalValue.toFixed(2)}
                 </h2>
-                {selectedNetworkInfo ? (
-                  <div className="flex items-center text-sm text-gray-500">
-                    <img
-                      src={selectedNetworkInfo.icon}
-                      alt={selectedNetworkInfo.name}
-                      className="w-5 h-5 mr-2"
-                    />
-                    {selectedNetworkInfo.name}
-                  </div>
-                ) : (
-                  <div className="flex items-center text-sm text-gray-500">
-                    <svg 
-                      viewBox="0 0 24 24" 
-                      fill="none" 
-                      className="w-5 h-5 mr-2"
-                      stroke="currentColor" 
-                      strokeWidth="2"
-                    >
-                      <path 
-                        strokeLinecap="round" 
-                        strokeLinejoin="round" 
-                        d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                      />
-                    </svg>
-                    {t('common.allNetworks')}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  className="phantom-exchange-btn"
+                  onClick={() => setExchangeOpen(true)}
+                >
+                  {t('assets.exchange')}
+                </button>
               </div>
               {rpcUnavailable && assets.length === 0 && (
                 <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-center justify-between gap-4">
@@ -478,6 +501,8 @@ const WalletOverview: React.FC = () => {
                 showNetworkColumn={selectedNetwork === ALL_NETWORKS_ID}
                 isLoading={isLoading}
                 hideEmptyState={rpcUnavailable}
+                exchangeOpen={exchangeOpen}
+                onExchangeOpenChange={setExchangeOpen}
               />
             </div>
           ) : (

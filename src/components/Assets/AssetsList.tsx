@@ -29,32 +29,46 @@ interface AssetListProps {
   showNetworkColumn?: boolean;
   isLoading?: boolean;
   hideEmptyState?: boolean;
+  exchangeOpen?: boolean;
+  onExchangeOpenChange?: (open: boolean) => void;
 }
 
 interface AssetRowProps {
   asset: CryptoAsset;
   price?: string;
   showNetwork: boolean;
-  onExchange: (asset: CryptoAsset) => void;
 }
 
 // 提取格式化函数到组件外部
+const trimZeros = (value: string) => value.replace(/\.?0+$/, '');
+
 const formatBalance = (balance: string) => {
   const value = parseFloat(balance || '0');
-  return value < 0.00000001 ? '0' : value.toFixed(8);
-  // if (value > 0.0001 ) {
-  //   return value.toFixed(4);
-  // }
+  if (!Number.isFinite(value) || value === 0) return '0';
+  if (value >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (value >= 1) return trimZeros(value.toFixed(4));
+  if (value >= 0.0001) return trimZeros(value.toFixed(6));
+  return trimZeros(value.toFixed(8));
 };
 
-const formatPrice = (price: string) => {
-  const value = parseFloat(price || '0');
-  return value.toFixed(5);
-};
-
-const formatValue = (value: string) => {
+const formatUsd = (value: string) => {
   const numValue = parseFloat(value || '0');
-  return numValue < 0.0001 ? '0' : numValue.toFixed(2);
+  if (!Number.isFinite(numValue) || numValue === 0) return '$0.00';
+  if (Math.abs(numValue) < 0.01) return numValue < 0 ? '-<$0.01' : '<$0.01';
+  return `$${numValue.toFixed(2)}`;
+};
+
+const formatHoldingChange = (value: string, change24h?: string) => {
+  const holding = parseFloat(value || '0');
+  const percent = parseFloat(String(change24h || '0').replace('%', ''));
+  if (!Number.isFinite(holding) || !Number.isFinite(percent) || percent === 0 || holding === 0) {
+    return { text: '$0.00', tone: 'flat' as const };
+  }
+  const delta = holding * (percent / 100);
+  const tone = delta > 0 ? 'up' as const : 'down' as const;
+  const sign = delta > 0 ? '+' : '-';
+  const abs = Math.abs(delta);
+  return { text: abs < 0.01 ? `${sign}<$0.01` : `${sign}$${abs.toFixed(2)}`, tone };
 };
 
 // 添加严格的比较函数
@@ -67,17 +81,18 @@ const areAssetsEqual = (prevAssets: CryptoAsset[], nextAssets: CryptoAsset[]): b
            prevAsset.balance === nextAsset.balance &&
            prevAsset.price === nextAsset.price &&
            prevAsset.value === nextAsset.value &&
+           prevAsset.change24h === nextAsset.change24h &&
            prevAsset.network === nextAsset.network;
   });
 };
 
 // 提取资产信息组件以优化重渲染
 const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => (
-  <div className="flex items-center min-w-0">
+  <div className="phantom-asset-icon-wrap">
     <img
       src={asset.icon}
       alt={asset.symbol}
-      className="w-6 h-6 mr-2 shrink-0"
+      className="phantom-asset-icon"
       onError={(e) => {
         const img = e.currentTarget as HTMLImageElement;
         if (img.dataset.fallbackApplied === 'true') return;
@@ -99,55 +114,37 @@ const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => (
         img.src = networkFallback[network] || '/icons/eth.svg';
       }}
     />
-    <div className="min-w-0">
-      <div className="whitespace-nowrap text-sm font-medium text-gray-900">{asset.symbol}</div>
-      <div className="whitespace-nowrap text-xs text-gray-500">{asset.name}</div>
-    </div>
   </div>
 ));
 
 // 提取AssetRow为独立组件以优化重渲染
-const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
-  const { t } = useTranslation();
-  
-  // 使用useMemo缓存格式化后的值，并添加防抖动处理
+const AssetRow = memo(({ asset, showNetwork }: AssetRowProps) => {
   const formattedBalance = useMemo(() => formatBalance(asset.balance), [asset.balance]);
-  const formattedPrice = useMemo(() => formatPrice(asset.price), [asset.price]);
-  const formattedValue = useMemo(() => formatValue((parseFloat(asset.balance) * parseFloat(asset.price)).toString()), [asset.balance, asset.price]);
-  
-  // 使用useCallback缓存点击处理函数，并确保稳定的引用
-  const handleAssetExchangeClick = useCallback(() => {
-    onExchange(asset);
-  }, [asset, onExchange]);
-  
+  const holdingValue = useMemo(
+    () => (parseFloat(asset.balance || '0') * parseFloat(asset.price || '0')).toString(),
+    [asset.balance, asset.price]
+  );
+  const formattedValue = useMemo(() => formatUsd(holdingValue), [holdingValue]);
+  const change = useMemo(
+    () => formatHoldingChange(holdingValue, asset.change24h as string | undefined),
+    [holdingValue, asset.change24h]
+  );
+
   return (
-    <tr className="hover:bg-gray-50">
-      <td className="text-sm font-medium text-gray-900">
-        <AssetInfo asset={asset} />
-      </td>
-      {showNetwork && (
-        <td className="whitespace-nowrap text-sm text-gray-500">
-          {asset.network}
-        </td>
-      )}
-      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
-        {formattedBalance}
-      </td>
-      <td className="col-actions whitespace-nowrap text-center">
-        <button
-          onClick={handleAssetExchangeClick}
-          className="inline-flex items-center justify-center px-2 py-1 border border-transparent text-xs font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
-        >
-          {t('assets.exchange')}
-        </button>
-      </td>
-      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
-        ${formattedPrice}
-      </td>
-      <td className="whitespace-nowrap text-sm text-gray-500 text-right">
-        ${formattedValue}
-      </td>
-    </tr>
+    <div className="phantom-asset">
+      <AssetInfo asset={asset} />
+      <div className="phantom-asset-main">
+        <div className="phantom-asset-symbol">{asset.symbol}</div>
+        <div className="phantom-asset-balance">
+          {formattedBalance} {asset.symbol}
+          {showNetwork && asset.network ? ` · ${asset.network}` : ''}
+        </div>
+      </div>
+      <div className="phantom-asset-value">
+        <div className="phantom-asset-usd">{formattedValue}</div>
+        <div className={`phantom-asset-change ${change.tone}`}>{change.text}</div>
+      </div>
+    </div>
   );
 }, (prevProps, nextProps) => {
   // 深度比较props，只有在真正需要更新时才重新渲染
@@ -155,46 +152,13 @@ const AssetRow = memo(({ asset, showNetwork, onExchange }: AssetRowProps) => {
          prevProps.asset.balance === nextProps.asset.balance &&
          prevProps.asset.price === nextProps.asset.price &&
          prevProps.asset.value === nextProps.asset.value &&
-         prevProps.showNetwork === nextProps.showNetwork //&&
-        // prevProps.onExchange === nextProps.onExchange;
+         prevProps.asset.change24h === nextProps.asset.change24h &&
+         prevProps.showNetwork === nextProps.showNetwork;
 });
 
-// 提取表头组件以优化重渲染
-const TableHeader = memo(({ showNetworkColumn }: { showNetworkColumn: boolean }) => {
-  const { t } = useTranslation();
-  return (
-    <thead className="bg-gray-50">
-      <tr>
-        <th scope="col" className="text-left text-xs font-medium text-gray-500">
-          {t('assets.cryptocurrency')}
-        </th>
-        {showNetworkColumn && (
-          <th scope="col" className="text-left text-xs font-medium text-gray-500">
-            {t('assets.network')}
-          </th>
-        )}
-        <th scope="col" className="text-right text-xs font-medium text-gray-500">
-          {t('assets.amount')}
-        </th>
-        <th scope="col" className="col-actions text-center text-xs font-medium text-gray-500">
-          {t('assets.actions')}
-        </th>
-        <th scope="col" className="text-right text-xs font-medium text-gray-500">
-          {t('assets.price')} (USD)
-        </th>
-        <th scope="col" className="text-right text-xs font-medium text-gray-500">
-          {t('assets.marketValue')}
-        </th>
-      </tr>
-    </thead>
-  );
-});
-
-// 提取表格主体组件以优化重渲染
-const TableBody = memo(({ assets, showNetworkColumn, onExchange }: { 
+const TableBody = memo(({ assets, showNetworkColumn }: { 
   assets: CryptoAsset[]; 
   showNetworkColumn: boolean; 
-  onExchange: (asset: CryptoAsset) => void;
 }) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -319,7 +283,6 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
               key={`${safeAsset.contractAddress || safeAsset.symbol}-${safeAsset.network}`}
               asset={updatedAsset}
               showNetwork={showNetworkColumn}
-              onExchange={onExchange}
             />
           );
         } catch (rowError) {
@@ -331,24 +294,20 @@ const TableBody = memo(({ assets, showNetworkColumn, onExchange }: {
       console.error('Error rendering asset list:', error);
       return [];
     }
-  }, [assets, priceData, showNetworkColumn, onExchange, dispatch]);
+  }, [assets, priceData, showNetworkColumn, dispatch]);
 
   if (assets.length === 0) {
     return (
-      <tbody className="bg-white divide-y divide-gray-200">
-        <tr>
-          <td colSpan={showNetworkColumn ? 6 : 5} className="px-6 py-4 text-center text-sm text-gray-500">
-            {t('assets.noAssets')}
-          </td>
-        </tr>
-      </tbody>
+      <div className="px-2 py-6 text-center text-sm text-gray-500">
+        {t('assets.noAssets')}
+      </div>
     );
   }
 
   return (
-    <tbody className="bg-white divide-y divide-gray-200">
+    <div className="phantom-assets">
       {assetRows}
-    </tbody>
+    </div>
   );
 });
 
@@ -360,21 +319,14 @@ const LoadingSpinner = memo(() => (
 ));
 
 // 提取表格组件以优化重渲染
-const Table = memo(({ assets, showNetworkColumn, onExchange }: {
+const Table = memo(({ assets, showNetworkColumn }: {
   assets: CryptoAsset[];
   showNetworkColumn: boolean;
-  onExchange: (asset: CryptoAsset) => void;
 }) => (
-  <div className="table-scroll">
-    <table className="assets-table-layout divide-y divide-gray-200">
-      <TableHeader showNetworkColumn={showNetworkColumn} />
-      <TableBody 
-        assets={assets} 
-        showNetworkColumn={showNetworkColumn} 
-        onExchange={onExchange}
-      />
-    </table>
-  </div>
+  <TableBody 
+    assets={assets} 
+    showNetworkColumn={showNetworkColumn} 
+  />
 ));
 
 // 提取ExchangeDialog为独立组件
@@ -397,14 +349,12 @@ const ExchangeDialog = memo(({
       <DialogContent className="w-full sm:w-auto max-w-full sm:max-w-2xl lg:max-w-3xl overflow-hidden flex flex-col pointer-events-auto relative">
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-4 sm:pt-6">
           <div className="text-lg font-semibold mb-4">
-            {t('exchange.title')} - {selectedAsset?.symbol}
+            {selectedAsset?.symbol ? `${t('exchange.title')} - ${selectedAsset.symbol}` : t('exchange.title')}
           </div>
-          {selectedAsset && (
-            <ExchangeForm 
-              initialAsset={selectedAsset}
-              onComplete={handleComplete}
-            />
-          )}
+          <ExchangeForm 
+            initialAsset={selectedAsset || undefined}
+            onComplete={handleComplete}
+          />
         </div>
         <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-gray-200 mt-auto flex-shrink-0">
           <button
@@ -423,37 +373,23 @@ const AssetsList = memo(({
   assets, 
   showNetworkColumn = false, 
   isLoading = false,
-  hideEmptyState = false
+  hideEmptyState = false,
+  exchangeOpen = false,
+  onExchangeOpenChange
 }: AssetListProps) => {
   const [showExchangeDialog, setShowExchangeDialog] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
   
-  // Reset selected asset when assets change (e.g., on wallet/network switch)
   useEffect(() => {
     setSelectedAsset(null);
-    setShowExchangeDialog(false);
-  }, [assets]);
+    if (!exchangeOpen) setShowExchangeDialog(false);
+  }, [assets, exchangeOpen]);
 
-  // 使用useCallback缓存点击处理函数，并确保稳定的引用
-  const handleExchangeButtonClick = useCallback((asset: CryptoAsset) => {
-    try {
-      const assetForExchange: Asset = {
-        symbol: asset.symbol,
-        name: asset.name,
-        balance: asset.balance || '0',
-        network: asset.network || 'ETH',
-        contractAddress: asset.contractAddress || '',
-        decimals: asset.decimals || 18,
-        icon: asset.icon || ''
-      };
-      setSelectedAsset(assetForExchange);
-      setShowExchangeDialog(true);
-    } catch (error) {
-      console.error('Error converting asset for exchange:', error);
-    }
-  }, []);
+  useEffect(() => {
+    setShowExchangeDialog(exchangeOpen);
+    if (exchangeOpen) setSelectedAsset(null);
+  }, [exchangeOpen]);
 
-  // 使用useMemo缓存表格内容，确保稳定的依赖项
   const tableContent = useMemo(() => {
     if (isLoading) {
       return <LoadingSpinner />;
@@ -462,10 +398,9 @@ const AssetsList = memo(({
       <Table
         assets={assets}
         showNetworkColumn={showNetworkColumn}
-        onExchange={handleExchangeButtonClick}
       />
     );
-  }, [assets, showNetworkColumn, isLoading, handleExchangeButtonClick]);
+  }, [assets, showNetworkColumn, isLoading]);
 
   if (!isLoading && hideEmptyState && assets.length === 0) {
     return null;
@@ -476,7 +411,10 @@ const AssetsList = memo(({
       {tableContent}
       <ExchangeDialog
         open={showExchangeDialog}
-        onOpenChange={setShowExchangeDialog}
+        onOpenChange={(open) => {
+          setShowExchangeDialog(open);
+          onExchangeOpenChange?.(open);
+        }}
         selectedAsset={selectedAsset}
       />
     </>
@@ -489,6 +427,7 @@ const AssetsList = memo(({
   return prevProps.isLoading === nextProps.isLoading &&
          prevProps.showNetworkColumn === nextProps.showNetworkColumn &&
          prevProps.hideEmptyState === nextProps.hideEmptyState &&
+         prevProps.exchangeOpen === nextProps.exchangeOpen &&
          areAssetsEqual(prevProps.assets, nextProps.assets);
 });
 

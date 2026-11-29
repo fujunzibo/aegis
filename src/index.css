@@ -92,6 +92,162 @@ html.extension-popup .buy-crypto-panel {
 html.extension-popup:has(.buy-crypto-panel) #root {
   overflow: hidden;
 }
+.aegis-account-anchor {
+  position: relative;
+  min-width: 0;
+}
+.aegis-account-switch {
+  position: relative;
+}
+.aegis-account-trigger {
+  display: inline-flex;
+  align-items: center;
+  max-width: 9rem;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #111827;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.aegis-account-trigger:hover,
+.aegis-account-trigger[aria-expanded="true"] {
+  background: #f3f4f6;
+}
+.aegis-account-trigger-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aegis-account-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 60;
+  width: min(420px, calc(100vw - 16px));
+  max-height: min(480px, calc(100vh - 88px));
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(17, 24, 39, 0.18);
+}
+html.extension-popup .app-header h1 .font-bold {
+  display: none;
+}
+.phantom-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.phantom-total-value {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-weight: 700;
+  color: #111827;
+}
+.phantom-exchange-btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #111827;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.phantom-exchange-btn:hover {
+  background: #1f2937;
+}
+.phantom-assets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.phantom-asset {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #f3f4f6;
+}
+.phantom-asset-icon-wrap {
+  flex: 0 0 auto;
+}
+.phantom-asset-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  object-fit: cover;
+  background: #fff;
+}
+.phantom-asset-main {
+  min-width: 0;
+  flex: 1;
+}
+.phantom-asset-symbol {
+  font-size: 15px;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.2;
+}
+.phantom-asset-balance {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #6b7280;
+}
+.phantom-asset-value {
+  flex: 0 0 auto;
+  text-align: right;
+}
+.phantom-asset-usd {
+  font-size: 15px;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.2;
+}
+.phantom-asset-change {
+  margin-top: 2px;
+  font-size: 12px;
+}
+.phantom-asset-change.up { color: #16a34a; }
+.phantom-asset-change.down { color: #dc2626; }
+.phantom-asset-change.flat { color: #9ca3af; }
+html.extension-popup .phantom-total-value {
+  font-size: 1.45rem;
+}
+html.extension-popup .phantom-asset {
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+}
+html.extension-popup .phantom-asset-icon {
+  width: 36px;
+  height: 36px;
+}
+html.extension-popup .aegis-account-trigger {
+  max-width: 10rem;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+html.extension-popup .aegis-account-panel {
+  position: fixed;
+  top: 46px;
+  left: 8px;
+  width: calc(100% - 16px);
+  max-height: calc(100% - 56px);
+}
 html.extension-popup .min-h-screen {
   min-height: 100%;
 }

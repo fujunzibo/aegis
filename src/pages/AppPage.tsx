@@ -140,10 +140,11 @@ const AppPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex">
-              <div className="flex-shrink-0 flex items-center">
+              <div className="flex min-w-0 flex-shrink items-center gap-2">
                 <h1 className="text-xl font-bold text-gray-900">
                   <Logo markClassName="h-8 w-8" />
                 </h1>
+                <div id="aegis-account-anchor" className="aegis-account-anchor" />
               </div>
               {/* 桌面端导航菜单 */}
               <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
