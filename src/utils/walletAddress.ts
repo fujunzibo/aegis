@@ -1,3 +1,5 @@
+import { getCustomNetworks, getHiddenNetworkIds } from '../services/customNetworks';
+
 export function sameWalletAddress(a?: string | null, b?: string | null): boolean {
   if (!a || !b) return false;
   if (a.startsWith('0x') && b.startsWith('0x')) {
@@ -23,11 +25,13 @@ export function networksCompatibleWithWallet(address?: string | null): string[] 
   if (kind === 'BITCOIN') return ['BITCOIN'];
   if (kind === 'SUI') return ['SUI'];
   if (kind === 'ETHEREUM') {
-    return [
+    const hidden = new Set(getHiddenNetworkIds());
+    const builtin = [
       'ETHEREUM', 'OPTIMISM', 'ARBITRUM', 'POLYGON', 'BASE', 'BSC',
       'AVALANCHE', 'BLAST', 'MANTA', 'ALIENX', 'CELO', 'ZKSYNC',
       'WORLD_CHAIN', 'ZORA', 'AEGIS', 'AEGIS_MAINNET'
-    ];
+    ].filter((id) => !hidden.has(id));
+    return builtin.concat(getCustomNetworks().map((network) => network.id));
   }
   return null;
 }

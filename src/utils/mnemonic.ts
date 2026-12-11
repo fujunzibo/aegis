@@ -32,17 +32,18 @@ export const validateMnemonic = (mnemonic: string): boolean => {
 
 /**
  * 从助记词生成多个链的钱包
- * 支持 ETH, BTC, SOL, SUI 等多链钱包
+ * 支持 ETH, BTC, SOL, AEG（Aegis，以太坊兼容）等多链钱包
  */
 export const generateWalletsFromMnemonic = (mnemonic: string, walletCount: number = 4): WalletInfo[] => {
   const wallets: WalletInfo[] = [];
   
   // 链配置：币种代码 -> 派生路径模板
+  // AEG 与 ETH 同为 EVM，用下一个账户索引，避免两个钱包地址相同
   const chainConfigs = [
-    { name: 'ETH', coinType: 60, path: `44'/60'/0'/0/0` },    // Ethereum
-    { name: 'BTC', coinType: 0, path: `44'/0'/0'/0/0` },      // Bitcoin
-    { name: 'SOL', coinType: 501, path: `44'/501'/0'/0'` },  // Solana
-    { name: 'SUI', coinType: 784, path: `44'/784'/0'/0'` },  // Sui
+    { name: 'ETH', coinType: 60, path: `44'/60'/0'/0/0` },
+    { name: 'BTC', coinType: 0, path: `44'/0'/0'/0/0` },
+    { name: 'SOL', coinType: 501, path: `44'/501'/0'/0'` },
+    { name: 'AEG', coinType: 60, path: `44'/60'/0'/0/1` },
   ];
   
   // 创建主节点（从助记词）
@@ -54,20 +55,8 @@ export const generateWalletsFromMnemonic = (mnemonic: string, walletCount: numbe
     const config = chainConfigs[i];
     
     try {
-      // 使用相对路径（去掉 "m/" 前缀），因为 masterNode 已经是根节点
-      // 注意：对于 Solana 和 Sui，路径格式不同，需要特殊处理
-      let wallet: ethers.HDNodeWallet;
-      
-      if (config.coinType === 501 || config.coinType === 784) {
-        // Solana 和 Sui 使用不同的派生路径格式
-        // 对于这些链，我们需要使用完整的路径，但去掉 "m/" 前缀
-        const path = config.path.replace(/^m\//, '');
-        wallet = masterNode.derivePath(path);
-      } else {
-        // ETH 和 BTC 使用标准 BIP44 路径
-        const path = config.path.replace(/^m\//, '');
-        wallet = masterNode.derivePath(path);
-      }
+      const path = config.path.replace(/^m\//, '');
+      const wallet = masterNode.derivePath(path);
       
       wallets.push({
         name: `${config.name} Wallet`,

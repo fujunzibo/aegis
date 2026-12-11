@@ -16,7 +16,6 @@ dist-ssr
 extension/app
 
 # Editor directories and files
-.vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
@@ -32,3 +31,4 @@ certs/
 *.crt
 *.csr
 *.pem
+config.bat

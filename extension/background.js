@@ -7,6 +7,8 @@ import {
   signSolanaTransaction
 } from './solanaProvider.js';
 import { openSecrets, sealSecrets } from './vault.js';
+import { accountOrders, applyOrder, emptyBook, orderMessage, viewBook } from './aegisBook.js';
+import { verifyMessage } from './orderVerify.js';
 
 const openSessions = new Map();
 
@@ -74,6 +76,7 @@ const PENDING_CONNECT_KEY = 'wallet51_pending_connect';
 const DOCKED_APPROVAL_KEY = 'wallet51_docked_approval';
 const UNLOCK_KEY = 'wallet51_unlock';
 const OPEN_SESSION_KEY = 'wallet51_open_session';
+const ORDER_BOOK_KEY = 'aegisOrderBook';
 const AUTO_LOCK_MINUTES_KEY = 'wallet51_auto_lock_minutes';
 const AUTO_LOCK_ALARM = 'wallet51_auto_lock';
 const DEFAULT_AUTO_LOCK_MINUTES = 10;
@@ -1555,6 +1558,41 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       await persistSecrets(users, username, newPassword, secrets);
       sendResponse({ success: true });
+      return;
+    }
+    if (message?.type === 'AEGIS_BOOK') {
+      try {
+        const stored = await chrome.storage.local.get(ORDER_BOOK_KEY);
+        sendResponse(viewBook(stored[ORDER_BOOK_KEY] || emptyBook(), message.payload?.market));
+      } catch (error) {
+        sendResponse({ error: error?.message || '读不到订单簿' });
+      }
+      return;
+    }
+    if (message?.type === 'AEGIS_ORDERS') {
+      try {
+        const stored = await chrome.storage.local.get(ORDER_BOOK_KEY);
+        sendResponse(accountOrders(stored[ORDER_BOOK_KEY] || emptyBook(), message.payload?.market, message.payload?.account));
+      } catch (error) {
+        sendResponse({ error: error?.message || '读不到账户订单' });
+      }
+      return;
+    }
+    if (message?.type === 'AEGIS_ORDER') {
+      try {
+        const body = message.payload || {};
+        const signer = verifyMessage(orderMessage(body), String(body.signature || ''));
+        if (signer.toLowerCase() !== String(body.account || '').toLowerCase()) {
+          sendResponse({ error: '签名和账户不一致' });
+          return;
+        }
+        const stored = await chrome.storage.local.get(ORDER_BOOK_KEY);
+        const applied = applyOrder(stored[ORDER_BOOK_KEY] || emptyBook(), body);
+        await chrome.storage.local.set({ [ORDER_BOOK_KEY]: applied.state });
+        sendResponse({ ok: true, ...applied.result });
+      } catch (error) {
+        sendResponse({ error: error?.message || '订单通道拒绝了这条指令' });
+      }
       return;
     }
     if (message?.type === 'API_DELETE_ACCOUNT') {

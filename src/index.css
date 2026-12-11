@@ -92,6 +92,118 @@ html.extension-popup .buy-crypto-panel {
 html.extension-popup:has(.buy-crypto-panel) #root {
   overflow: hidden;
 }
+.network-manage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.network-manage-add,
+.network-manage-delete,
+.network-manage-restore,
+.network-manage-form button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.network-manage-add,
+.network-manage-form button {
+  background: #111827;
+  color: #fff;
+}
+.network-manage-delete {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.network-manage-restore {
+  background: #e5e7eb;
+  color: #111827;
+}
+.network-manage-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.network-manage-form input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.network-manage-error {
+  margin: 0;
+  font-size: 12px;
+  color: #b91c1c;
+}
+.network-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #f9fafb;
+}
+.network-picker-label {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4b5563;
+}
+.network-picker-value {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  margin-left: auto;
+  color: #111827;
+  font-size: 13px;
+  font-weight: 600;
+}
+.network-picker-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+}
+.network-picker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.network-picker-chevron {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: #9ca3af;
+}
+.network-picker-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+}
+html.extension-popup .network-picker-select {
+  padding: 0 !important;
+  border: 0 !important;
+  font-size: 13px !important;
+}
 .aegis-account-anchor {
   position: relative;
   min-width: 0;
@@ -151,6 +263,71 @@ html.extension-popup .app-header h1 .font-bold {
   font-weight: 700;
   color: #111827;
 }
+.phantom-total-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.import-token-open {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #e5e7eb;
+  color: #111827;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.import-token {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #f9fafb;
+}
+.import-token-title,
+.import-token-network {
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+}
+.import-token input,
+.import-token select {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+}
+.import-token-hint,
+.import-token-error {
+  margin: 0;
+  font-size: 12px;
+}
+.import-token-error { color: #b91c1c; }
+.import-token-hint { color: #6b7280; }
+.import-token-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.import-token-cancel,
+.import-token-save {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.import-token-cancel { background: #e5e7eb; color: #111827; }
+.import-token-save { background: #111827; color: #fff; }
+.import-token-save:disabled { opacity: 0.6; cursor: wait; }
 .phantom-exchange-btn {
   height: 32px;
   padding: 0 14px;
@@ -179,7 +356,10 @@ html.extension-popup .app-header h1 .font-bold {
   background: #f3f4f6;
 }
 .phantom-asset-icon-wrap {
+  position: relative;
   flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
 }
 .phantom-asset-icon {
   width: 40px;
@@ -187,6 +367,17 @@ html.extension-popup .app-header h1 .font-bold {
   border-radius: 999px;
   object-fit: cover;
   background: #fff;
+}
+.phantom-asset-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid #f3f4f6;
+  background: #fff;
+  object-fit: cover;
 }
 .phantom-asset-main {
   min-width: 0;
@@ -231,9 +422,14 @@ html.extension-popup .phantom-asset {
   padding: 10px 12px;
   border-radius: 14px;
 }
+html.extension-popup .phantom-asset-icon-wrap,
 html.extension-popup .phantom-asset-icon {
   width: 36px;
   height: 36px;
+}
+html.extension-popup .phantom-asset-badge {
+  width: 15px;
+  height: 15px;
 }
 html.extension-popup .aegis-account-trigger {
   max-width: 10rem;

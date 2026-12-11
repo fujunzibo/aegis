@@ -1,5 +1,6 @@
 import Web3 from 'web3';
 import { NETWORKS } from './constants';
+import { findNetwork } from '../services/customNetworks';
 
 /** 所有候选 RPC 都无法连接时抛出。余额查询不得改用编造数据。 */
 export class RpcConnectionError extends Error {
@@ -130,12 +131,12 @@ const NETWORK_RPC_CONFIGS = {
     ]
   },
   AEGIS: {
-    primary: 'http://127.0.0.1:8545',
-    fallbacks: ['http://127.0.0.1:8545']
+    primary: 'https://rpc-testnet.aegscan.com',
+    fallbacks: ['https://rpc-testnet.aegscan.com']
   },
   AEGIS_MAINNET: {
-    primary: 'http://127.0.0.1:8547',
-    fallbacks: ['http://127.0.0.1:8547']
+    primary: 'https://rpc.aegscan.com',
+    fallbacks: ['https://rpc.aegscan.com']
   }
 };
 
@@ -160,13 +161,14 @@ const NETWORK_METHOD_SUPPORT = {
 };
 
 // 创建Web3实例，支持多RPC备选
-export const createWeb3InstanceWithFallback = async (network: keyof typeof NETWORKS): Promise<Web3> => {
-  const config = NETWORK_RPC_CONFIGS[network];
-  if (!config) {
+export const createWeb3InstanceWithFallback = async (network: string): Promise<Web3> => {
+  const config = NETWORK_RPC_CONFIGS[network as keyof typeof NETWORK_RPC_CONFIGS];
+  const customRpc = config ? '' : findNetwork(network)?.rpcUrl;
+  if (!config && !customRpc) {
     throw new Error(`不支持的网络: ${network}`);
   }
 
-  const rpcUrls = [config.primary, ...config.fallbacks]
+  const rpcUrls = config ? [config.primary, ...config.fallbacks] : [customRpc]
     .filter((url, index, list) => Boolean(url) && !/publicnode\.com/i.test(url) && list.indexOf(url) === index)
     .slice(0, 4);
 
@@ -196,13 +198,18 @@ export const createWeb3InstanceWithFallback = async (network: keyof typeof NETWO
 };
 
 // 检查方法是否支持
-export const isMethodSupported = (network: keyof typeof NETWORKS, method: string): boolean => {
-  const supportedMethods = NETWORK_METHOD_SUPPORT[network];
-  return supportedMethods ? supportedMethods.includes(method) : false;
+export const isMethodSupported = (network: string, method: string): boolean => {
+  const supportedMethods = NETWORK_METHOD_SUPPORT[network as keyof typeof NETWORK_METHOD_SUPPORT];
+  if (supportedMethods) return supportedMethods.includes(method);
+  const custom = findNetwork(network);
+  if (custom?.id.startsWith('CUSTOM_')) {
+    return method === 'eth_getBalance' || method === 'eth_call' || method === 'eth_sendTransaction';
+  }
+  return false;
 };
 
 // 获取原生代币余额（带错误处理）
-export const getNativeBalance = async (web3: Web3, address: string, network: keyof typeof NETWORKS): Promise<string> => {
+export const getNativeBalance = async (web3: Web3, address: string, network: string): Promise<string> => {
   try {
     // 检查方法是否支持
     if (!isMethodSupported(network, 'eth_getBalance')) {

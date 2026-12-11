@@ -242,7 +242,7 @@
     "enterWalletNameOptional": "Wallet-Name eingeben (optional)",
     "mnemonic": "Mnemonic",
     "enterMnemonic": "12-Wort-Mnemonic eingeben, durch Leerzeichen getrennt",
-    "autoCreateWallets": "Erstellt automatisch ETH, BTC, Solana, Sui Wallets",
+    "autoCreateWallets": "Erstellt automatisch ETH-, BTC-, Solana- und AEG-Wallets (Aegis-Netzwerk)",
     "noWalletsCreateImport": "Keine Wallets, bitte erstellen oder importieren Sie ein Wallet",
     "createTime": "Erstellt",
     "allNetworks": "Alle Netzwerke"

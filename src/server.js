@@ -6,6 +6,7 @@ import path from 'path';
 import fs from 'fs';
 import { openSecrets, sealSecrets } from '../extension/vault.js';
 import { hashClientIp, signOnramperWidgetUrl } from './server/onramperSign.js';
+import { createAegisOrderRouter } from './server/aegisOrderBook.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,8 +27,8 @@ function readProjectEnv(name) {
 const generateWalletsFromMnemonic = async (mnemonic, walletCount = 4) => {
   const wallets = [];
   
-  // 定义4种网络类型
-  const networkTypes = ['ETHEREUM', 'BITCOIN', 'SOLANA', 'SUI'];
+  // ETH、BTC、SOL，以及 Aegis 网络上的 AEG
+  const networkTypes = ['ETHEREUM', 'BITCOIN', 'SOLANA', 'AEGIS'];
   
   for (let i = 0; i < walletCount && i < networkTypes.length; i++) {
     const wallet = await generateWalletFromMnemonic(mnemonic, i, networkTypes[i]);
@@ -58,7 +59,7 @@ const getDerivationPath = (networkType, index) => {
     'ETHEREUM': `m/44'/60'/0'/0/${index}`,
     'BITCOIN': `m/44'/0'/0'/0/${index}`,
     'SOLANA': `m/44'/501'/0'/0'/${index}`,
-    'SUI': `m/44'/784'/0'/0'/${index}`
+    'AEGIS': `m/44'/60'/0'/0/1`
   };
   return paths[networkType] || `m/44'/60'/0'/0/${index}`;
 };
@@ -106,8 +107,7 @@ const generateAddressFromPrivateKey = async (privateKey, networkType = 'ETHEREUM
     case 'SOLANA':
       // 简化的Solana地址生成（实际应用中需要使用Base58编码）
       return addressHash.slice(0, 44);
-    case 'SUI':
-      // 简化的Sui地址生成
+    case 'AEGIS':
       return '0x' + addressHash.slice(0, 40);
     default:
       return '0x' + addressHash.slice(0, 40);
@@ -873,6 +873,8 @@ app.post('/api/wallets/:username/import', async (req, res) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+app.use('/api/aegis', createAegisOrderRouter());
 
 // 全局错误处理中间件（必须在所有路由之后）
 app.use((err, req, res, next) => {

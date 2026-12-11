@@ -242,7 +242,7 @@
     "enterWalletNameOptional": "أدخل اسم المحفظة (اختياري)",
     "mnemonic": "عبارة الاسترداد",
     "enterMnemonic": "أدخل عبارة الاسترداد المكونة من 12 كلمة، مفصولة بمسافات",
-    "autoCreateWallets": "سيتم إنشاء محافظ ETH و BTC و Solana و Sui تلقائياً",
+    "autoCreateWallets": "سيتم إنشاء محافظ ETH و BTC و Solana و AEG (شبكة Aegis) تلقائياً",
     "noWalletsCreateImport": "لا توجد محافظ، يرجى إنشاء أو استيراد محفظة",
     "createTime": "تاريخ الإنشاء",
     "allNetworks": "جميع الشبكات"

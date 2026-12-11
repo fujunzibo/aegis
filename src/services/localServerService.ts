@@ -1,7 +1,9 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
+import { verifyMessage } from 'ethers';
 import { generateMnemonic, generateWalletsFromMnemonic } from '../utils/mnemonic';
 import { openSecrets, sealSecrets, type VaultSecrets } from '../utils/vault';
+import { accountOrders, applyOrder, emptyBook, orderMessage, viewBook } from '../server/aegisBookCore.js';
 
 /**
  * 本地服务器服务 - 用于 Android/iOS 应用
@@ -12,6 +14,7 @@ import { openSecrets, sealSecrets, type VaultSecrets } from '../utils/vault';
 const DATA_DIR = 'data';
 const USERS_FILE = 'users.json';
 const USERS_FILE_PATH = `${DATA_DIR}/${USERS_FILE}`;
+const ORDER_FILE_PATH = `${DATA_DIR}/aegis-orders.json`;
 
 const DEFAULT_USERS: Record<string, any> = {};
 
@@ -187,6 +190,7 @@ class LocalServer {
   private storage: FileStorage;
   private initialized: boolean = false;
   private sessions = new Map<string, OpenSession>();
+  private orderState: { markets: Record<string, unknown>; leverage: Record<string, number> } | null = null;
 
   constructor() {
     this.storage = storage;
@@ -299,6 +303,12 @@ class LocalServer {
         return await this.handleChangePassword(body);
       } else if (path === '/api/auth/delete-account' && method === 'POST') {
         return await this.handleDeleteAccount(body);
+      } else if (path === '/api/aegis/book' && method === 'GET') {
+        return viewBook(await this.loadOrderState(), urlObj.searchParams.get('market') || '');
+      } else if (path === '/api/aegis/orders' && method === 'GET') {
+        return accountOrders(await this.loadOrderState(), urlObj.searchParams.get('market') || '', urlObj.searchParams.get('account') || '');
+      } else if (path === '/api/aegis/order' && method === 'POST') {
+        return await this.handleAegisOrder(body);
       }
 
       throw new Error(`Unknown route: ${method} ${path}`);
@@ -306,6 +316,43 @@ class LocalServer {
       console.error('❌ API Error:', error);
       throw error;
     }
+  }
+
+  private async loadOrderState() {
+    if (this.orderState) return this.orderState;
+    try {
+      await this.storage.ensureDataDir();
+      const result = await Filesystem.readFile({ path: ORDER_FILE_PATH, directory: Directory.Data });
+      const raw = String(result.data || '');
+      try {
+        this.orderState = JSON.parse(raw);
+      } catch {
+        this.orderState = JSON.parse(decodeURIComponent(escape(atob(raw))));
+      }
+    } catch {
+      this.orderState = emptyBook();
+    }
+    return this.orderState;
+  }
+
+  private async saveOrderState(state: { markets: Record<string, unknown>; leverage: Record<string, number> }) {
+    this.orderState = state;
+    await this.storage.ensureDataDir();
+    await Filesystem.writeFile({
+      path: ORDER_FILE_PATH,
+      data: btoa(unescape(encodeURIComponent(JSON.stringify(state)))),
+      directory: Directory.Data
+    });
+  }
+
+  private async handleAegisOrder(body: any) {
+    const signer = verifyMessage(orderMessage(body || {}), String(body?.signature || ''));
+    if (signer.toLowerCase() !== String(body?.account || '').toLowerCase()) {
+      throw new Error('签名和账户不一致');
+    }
+    const applied = applyOrder(await this.loadOrderState(), body || {});
+    await this.saveOrderState(applied.state);
+    return { ok: true, ...applied.result };
   }
 
   private handleOnramperWidget(body: any): { url: string; addressLocked: boolean } {
@@ -367,7 +414,7 @@ class LocalServer {
       console.log('✅ [本地服务器] 生成新助记词，长度:', finalMnemonic.split(' ').length);
     }
 
-    // 从助记词生成多链钱包（4个：ETH, BTC, SOL, SUI）
+    // 从助记词生成多链钱包（4个：ETH, BTC, SOL, AEG）
     const wallets = generateWalletsFromMnemonic(finalMnemonic, 4);
     console.log('✅ [本地服务器] 生成钱包数量:', wallets.length);
 

@@ -135,15 +135,15 @@ export const NETWORKS = {
   AEGIS: {
     name: 'Aegis Testnet',
     chainId: 2000251,
-    rpcUrl: 'http://127.0.0.1:8545',
-    explorer: 'http://127.0.0.1:8545',
+    rpcUrl: 'https://rpc-testnet.aegscan.com',
+    explorer: 'https://testnet.aegscan.com',
     symbol: 'AEG'
   },
   AEGIS_MAINNET: {
     name: 'Aegis',
     chainId: 200025,
-    rpcUrl: 'http://127.0.0.1:8547',
-    explorer: 'http://127.0.0.1:8547',
+    rpcUrl: 'https://rpc.aegscan.com',
+    explorer: 'https://aegscan.com',
     symbol: 'AEG'
   }
 };

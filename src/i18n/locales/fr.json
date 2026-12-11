@@ -65,7 +65,7 @@
     "enterWalletNameOptional": "Entrer le nom du portefeuille (optionnel)",
     "mnemonic": "Phrase de récupération",
     "enterMnemonic": "Entrez la phrase de 12 mots, séparés par des espaces",
-    "autoCreateWallets": "Créera automatiquement les portefeuilles ETH, BTC, Solana, Sui",
+    "autoCreateWallets": "Créera automatiquement les portefeuilles ETH, BTC, Solana et AEG (réseau Aegis)",
     "noWalletsCreateImport": "Aucun portefeuille, veuillez en créer ou importer un",
     "createTime": "Créé le",
     "allNetworks": "Tous les réseaux",

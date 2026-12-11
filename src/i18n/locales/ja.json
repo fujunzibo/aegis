@@ -67,7 +67,7 @@
     "enterWalletNameOptional": "ウォレット名を入力（オプション）",
     "mnemonic": "助記詞",
     "enterMnemonic": "12語の助記詞を入力し、スペースで区切ってください",
-    "autoCreateWallets": "ETH、BTC、Solana、Suiウォレットを自動的に作成します",
+    "autoCreateWallets": "ETH、BTC、Solana、AEG（Aegis）ウォレットを自動的に作成します",
     "noWalletsCreateImport": "ウォレットがありません。ウォレットを作成またはインポートしてください",
     "createTime": "作成日時",
     "allNetworks": "すべてのネットワーク"

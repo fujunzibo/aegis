@@ -18,6 +18,7 @@ import { TransactionDebugger } from '../../utils/transactionDebugger';
 import { TransactionErrorDiagnostics } from '../../utils/transactionErrorDiagnostics';
 import { TransactionFixer } from '../../utils/transactionFixer';
 import { NETWORKS } from '../../utils/constants';
+import OrderTicket from './OrderTicket';
 
 interface TokenData {
   symbol: string;
@@ -69,6 +70,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
   const [unifiedRate, setUnifiedRate] = useState<string>('');
   
   // 授权弹窗相关状态
+  const [tradeMode, setTradeMode] = useState<'pool' | 'book'>('pool');
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [approvalTokenInfo, setApprovalTokenInfo] = useState<{
     address: string;
@@ -1074,6 +1076,26 @@ ${error instanceof Error ? error.message : '未知错误'}
         {/* <h2 className="text-xl font-bold text-gray-900 mb-6">
           {t('exchange.title')}
         </h2> */}
+        <div className="mb-4 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setTradeMode('pool')}
+            className={`rounded-md py-2 text-sm font-medium ${tradeMode === 'pool' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+          >
+            资金池
+          </button>
+          <button
+            type="button"
+            onClick={() => setTradeMode('book')}
+            className={`rounded-md py-2 text-sm font-medium ${tradeMode === 'book' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+          >
+            挂单
+          </button>
+        </div>
+        {tradeMode === 'book' ? (
+          <OrderTicket />
+        ) : (
+        <>
         {transactionStatus.status !== 'idle' && (
           <div className={`mb-3 sm:mb-4 p-3 sm:p-4 rounded-md ${
             transactionStatus.status === 'pending' ? 'bg-blue-50 text-blue-700' :
@@ -1282,6 +1304,8 @@ ${error instanceof Error ? error.message : '未知错误'}
              t('exchange.submit')}
           </button>
         </form>
+        </>
+        )}
       </div>
       
       {/* 代币授权弹窗 */}

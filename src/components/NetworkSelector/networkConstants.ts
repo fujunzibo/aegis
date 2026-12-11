@@ -124,18 +124,18 @@ export const SUPPORTED_NETWORKS: Network[] = [
     name: 'Aegis Testnet',
     icon: '/icons/aegis.svg',
     chainId: 2000251,
-    rpcUrl: 'http://127.0.0.1:8545',
+    rpcUrl: 'https://rpc-testnet.aegscan.com',
     symbol: 'AEG',
-    explorerUrl: 'http://127.0.0.1:8545'
+    explorerUrl: 'https://testnet.aegscan.com'
   },
   {
     id: 'AEGIS_MAINNET',
     name: 'Aegis',
     icon: '/icons/aegis.svg',
     chainId: 200025,
-    rpcUrl: 'http://127.0.0.1:8547',
+    rpcUrl: 'https://rpc.aegscan.com',
     symbol: 'AEG',
-    explorerUrl: 'http://127.0.0.1:8547'
+    explorerUrl: 'https://aegscan.com'
   }
 ];
 

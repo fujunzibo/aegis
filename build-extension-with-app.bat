@@ -22,6 +22,13 @@ echo.
 echo [2/4] 复制 dist 到 extension\app ...
 if not exist "extension\app" mkdir "extension\app"
 xcopy /E /Y /Q "dist\*" "extension\app\"
+copy /Y "src\server\aegisBookCore.js" "extension\aegisBook.js" >nul
+call npx esbuild scripts/order-verify-entry.js --bundle --format=esm --platform=browser --outfile=extension/orderVerify.js
+if errorlevel 1 (
+  echo ❌ 订单签名模块打包失败
+  pause
+  exit /b 1
+)
 if errorlevel 1 (
   echo ❌ 复制失败
   pause

@@ -243,7 +243,7 @@
     "enterWalletNameOptional": "지갑 이름 입력 (선택사항)",
     "mnemonic": "니모닉",
     "enterMnemonic": "12단어 니모닉을 입력하고 공백으로 구분하세요",
-    "autoCreateWallets": "ETH, BTC, Solana, Sui 지갑을 자동으로 생성합니다",
+    "autoCreateWallets": "ETH, BTC, Solana, AEG(Aegis 네트워크) 지갑을 자동으로 생성합니다",
     "noWalletsCreateImport": "지갑이 없습니다. 지갑을 만들거나 가져오세요",
     "createTime": "생성 시간",
     "allNetworks": "모든 네트워크"

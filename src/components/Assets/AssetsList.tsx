@@ -7,6 +7,8 @@ import { Asset } from '../../types/auth';
 // import { setupWebSocket, WebSocketTickerData } from '../../api/market';
 // import { updateAsset } from '../../store/slices/userSlice';
 import {  useDispatch } from 'react-redux';
+import { findNetwork } from '../../services/customNetworks';
+import { assetUrl } from '../../utils/assetUrl';
 //import { RootState } from '../../store';
 
 //import WalletOverview from '../Wallet/WalletOverview';
@@ -86,11 +88,12 @@ const areAssetsEqual = (prevAssets: CryptoAsset[], nextAssets: CryptoAsset[]): b
   });
 };
 
-// 提取资产信息组件以优化重渲染
-const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => (
+const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => {
+  const networkIcon = findNetwork(asset.network || '')?.icon;
+  return (
   <div className="phantom-asset-icon-wrap">
     <img
-      src={asset.icon}
+      src={assetUrl(asset.icon)}
       alt={asset.symbol}
       className="phantom-asset-icon"
       onError={(e) => {
@@ -111,11 +114,22 @@ const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => (
           SUI: '/icons/sui.svg',
           BLAST: '/icons/blast.svg'
         };
-        img.src = networkFallback[network] || '/icons/eth.svg';
+        img.src = assetUrl(networkFallback[network] || '/icons/eth.svg');
       }}
     />
+    {networkIcon && (
+      <img
+        src={assetUrl(networkIcon)}
+        alt=""
+        className="phantom-asset-badge"
+        onError={(e) => {
+          e.currentTarget.style.display = 'none';
+        }}
+      />
+    )}
   </div>
-));
+  );
+});
 
 // 提取AssetRow为独立组件以优化重渲染
 const AssetRow = memo(({ asset, showNetwork }: AssetRowProps) => {

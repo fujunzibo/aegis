@@ -9,6 +9,8 @@ import { fetchSuiWalletBalances } from './suiWalletService';
 import { createWeb3InstanceWithFallback, getNativeBalance, getTokenBalance as getTokenBalanceRobust, RpcConnectionError, isRpcConnectionError } from '../utils/rpcUtils';
 import { inferWalletNetwork, networksCompatibleWithWallet } from '../utils/walletAddress';
 import { discoverWalletTokens } from './tokenDiscovery';
+import { listActiveNetworkIds, resolveNetworkConfig } from './customNetworks';
+import { getImportedTokens } from './importedTokens';
 // duplicate Web3 import removed
 
 type SupportedNetworks = keyof typeof NETWORKS;
@@ -101,8 +103,8 @@ export const fetchWalletBalances = async (networkId: string = 'ETHEREUM'): Promi
       return OK_BALANCE_RESULT;
     }
 
-    const upperNetworkId = networkId.toUpperCase() as NetworkKeys;
-    const networkConfig = NETWORKS[upperNetworkId] as NetworkConfig;
+    const upperNetworkId = networkId.toUpperCase();
+    const networkConfig = (NETWORKS[upperNetworkId as NetworkKeys] as NetworkConfig | undefined) || resolveNetworkConfig(upperNetworkId);
     if (!networkConfig) {
       console.error(`不支持的网络: ${networkId}`);
       return OK_BALANCE_RESULT;
@@ -199,6 +201,25 @@ const fetchEVMWalletBalances = async (upperNetworkId: string, networkConfig: Net
         decimals: token.decimals
       });
     }
+  }
+
+  const importedTokens = getImportedTokens(selectedWallet.address, upperNetworkId);
+  const seenContracts = new Set(assetsWithBalance.map((asset) => asset.contractAddress.toLowerCase()));
+  for (const token of importedTokens) {
+    if (seenContracts.has(token.address.toLowerCase())) continue;
+    let balance = '0';
+    try {
+      balance = await getTokenBalanceRobust(web3, token.address, selectedWallet.address, token.decimals, upperNetworkId as SupportedNetworks);
+    } catch (error) {
+      console.warn(`读取导入代币 ${token.symbol} 余额失败`, error);
+    }
+    assetsWithBalance.push({
+      symbol: token.symbol,
+      name: token.name || token.symbol,
+      balance,
+      contractAddress: token.address,
+      decimals: token.decimals
+    });
   }
 
   if (assetsWithBalance.length > 0) {
@@ -376,9 +397,10 @@ export const fetchAllNetworkAssets = async (): Promise<BalanceFetchResult> => {
     console.log('并行获取所有网络的资产余额');
 
     const compatible = networksCompatibleWithWallet(selectedWallet.address);
+    const knownIds = [...new Set([...Object.keys(NETWORKS), ...listActiveNetworkIds()])];
     const networkIds = compatible
-      ? Object.keys(NETWORKS).filter((id) => compatible.includes(id))
-      : Object.keys(NETWORKS);
+      ? knownIds.filter((id) => compatible.includes(id))
+      : knownIds;
     const failedNetworks: string[] = [];
     
     // 所有网络并行获取（使用 Promise.allSettled 避免单网络失败影响其他）
@@ -393,8 +415,9 @@ export const fetchAllNetworkAssets = async (): Promise<BalanceFetchResult> => {
         }
 
         try {
-          const upperNetworkId = networkId.toUpperCase() as NetworkKeys;
-          const networkConfig = NETWORKS[upperNetworkId] as NetworkConfig;
+          const upperNetworkId = networkId.toUpperCase();
+          const networkConfig = (NETWORKS[upperNetworkId as NetworkKeys] as NetworkConfig | undefined) || resolveNetworkConfig(upperNetworkId);
+          if (!networkConfig) return;
 
           switch (upperNetworkId) {
             case 'SOLANA':
@@ -444,8 +467,8 @@ export const fetchAssetsForNetwork = async (networkId: string) => {
       return;
     }
 
-    const upperNetworkId = (networkId || '').toUpperCase() as SupportedNetworks;
-    const networkConfig = (NETWORKS as any)[upperNetworkId];
+    const upperNetworkId = (networkId || '').toUpperCase();
+    const networkConfig = (NETWORKS as any)[upperNetworkId] || resolveNetworkConfig(upperNetworkId);
     if (!networkConfig) {
       console.warn(`不支持的网络: ${upperNetworkId}`);
       return;

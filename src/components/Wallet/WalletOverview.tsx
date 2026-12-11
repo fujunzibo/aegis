@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
@@ -9,10 +9,13 @@ import NFTList from '../NFT/NFTList';
 import { getCryptoList, getCryptoListFast } from '../../api/market';
 import { startBalanceUpdates, fetchWalletBalances, fetchAllNetworkAssets, resetWeb3Connections, BalanceFetchResult } from '../../services/walletService';
 import NetworkSelector from '../NetworkSelector/NetworkSelector';
-import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
+import { ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
+import { getNetworkSnapshot, subscribeNetworks } from '../../services/customNetworks';
 import { setSelectedWallet } from '../../store/slices/userSlice';
 import { loadCurrentWallet } from '../../utils/storage';
 import { sameWalletAddress } from '../../utils/walletAddress';
+import { isImportedToken } from '../../services/importedTokens';
+import ImportToken from '../Assets/ImportToken';
 
 interface CryptoAsset {
   symbol: string;
@@ -48,7 +51,7 @@ const buildAssetsFromData = (
   marketData: any[],
   networkId: string,
   allNetworksId: string,
-  supportedNetworks: typeof SUPPORTED_NETWORKS,
+  supportedNetworks: { id: string; icon: string }[],
   walletAddress?: string
 ): CryptoAsset[] => {
   const networkIconMap: Record<string, string> = supportedNetworks.reduce((acc, net) => {
@@ -61,7 +64,10 @@ const buildAssetsFromData = (
   const filteredAssets = rawUserAssets
     .filter(userAsset => {
       const balance = parseFloat(userAsset.balance || '0');
-      if (balance <= 0 || isNaN(balance)) return false;
+      const imported = walletAddress
+        ? isImportedToken(walletAddress, String(userAsset.network || ''), userAsset.contractAddress)
+        : false;
+      if ((balance <= 0 || isNaN(balance)) && !imported) return false;
       if (!userAsset.symbol || !userAsset.network) return false;
       // 关键：按钱包地址过滤，防止跨钱包资产污染
       if (walletAddress && userAsset.walletAddress) {
@@ -118,6 +124,7 @@ const buildAssetsFromData = (
 
 const WalletOverview: React.FC = () => {
   const { t } = useTranslation();
+  const networks = useSyncExternalStore(subscribeNetworks, getNetworkSnapshot, getNetworkSnapshot);
   const [assets, setAssets] = useState<CryptoAsset[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedNetwork, setSelectedNetwork] = useState<string>(ALL_NETWORKS_ID);
@@ -210,7 +217,7 @@ const WalletOverview: React.FC = () => {
     if (typeof window === 'undefined') return;
     const net = selectedNetwork === ALL_NETWORKS_ID
       ? null
-      : SUPPORTED_NETWORKS.find((n) => n.id === selectedNetwork);
+      : networks.visible.find((n) => n.id === selectedNetwork);
     if (!net?.chainId || ['SOLANA', 'SUI', 'BITCOIN'].includes(net.id)) return;
     const chainId = '0x' + Number(net.chainId).toString(16);
     const payload = { type: 'WALLET51_SET_CHAIN_ID', chainId };
@@ -223,7 +230,7 @@ const WalletOverview: React.FC = () => {
     if (window.parent !== window) {
       window.parent.postMessage(payload, '*');
     }
-  }, [selectedNetwork]);
+  }, [selectedNetwork, networks]);
 
   // 处理网络切换（由 useEffect 负责实际的余额加载）
   const handleNetworkChange = useCallback((networkId: string) => {
@@ -263,7 +270,7 @@ const WalletOverview: React.FC = () => {
         marketData,
         selectedNetwork,
         ALL_NETWORKS_ID,
-        SUPPORTED_NETWORKS,
+        networks.visible,
         selectedWallet?.address
       );
       setAssets(uniqueAssets);
@@ -280,7 +287,7 @@ const WalletOverview: React.FC = () => {
       if (myRequestId !== requestIdRef.current) return;
       paint(marketData);
     });
-  }, [userAssets, selectedNetwork, selectedWallet, loadMarketData]);
+  }, [userAssets, selectedNetwork, selectedWallet, loadMarketData, networks]);
 
   // 初始化钱包余额加载（fire-and-forget，各网络独立 dispatch）
   useEffect(() => {
@@ -299,7 +306,7 @@ const WalletOverview: React.FC = () => {
       marketDataCacheRef.current?.data || [],
       selectedNetwork,
       ALL_NETWORKS_ID,
-      SUPPORTED_NETWORKS,
+      networks.visible,
       selectedWallet.address
     );
     setAssets(cachedForWallet);
@@ -349,7 +356,7 @@ const WalletOverview: React.FC = () => {
         clearInterval(intervalId);
       }
     };
-  }, [selectedWallet?.address, selectedNetwork]);
+  }, [selectedWallet?.address, selectedNetwork, networks]);
 
   // WebSocket订阅价格更新
   // useEffect(() => {
@@ -367,10 +374,11 @@ const WalletOverview: React.FC = () => {
 
   const selectedNetworkInfo = selectedNetwork === ALL_NETWORKS_ID 
     ? null 
-    : SUPPORTED_NETWORKS.find(n => n.id === selectedNetwork);
+    : networks.visible.find(n => n.id === selectedNetwork);
   const [accountAnchor, setAccountAnchor] = useState<HTMLElement | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const accountHideTimer = useRef<number | null>(null);
   const showAccounts = () => {
     if (accountHideTimer.current) {
@@ -412,6 +420,7 @@ const WalletOverview: React.FC = () => {
               <NetworkSelector
                 selectedNetwork={selectedNetwork}
                 onNetworkChange={handleNetworkChange}
+                manageable
               />
             </div>
           )}
@@ -453,14 +462,30 @@ const WalletOverview: React.FC = () => {
                 <h2 className="phantom-total-value">
                   ${totalValue.toFixed(2)}
                 </h2>
-                <button
-                  type="button"
-                  className="phantom-exchange-btn"
-                  onClick={() => setExchangeOpen(true)}
-                >
-                  {t('assets.exchange')}
-                </button>
+                <div className="phantom-total-actions">
+                  <button
+                    type="button"
+                    className="import-token-open"
+                    onClick={() => setImportOpen((open) => !open)}
+                  >
+                    {t('assets.importToken')}
+                  </button>
+                  <button
+                    type="button"
+                    className="phantom-exchange-btn"
+                    onClick={() => setExchangeOpen(true)}
+                  >
+                    {t('assets.exchange')}
+                  </button>
+                </div>
               </div>
+              {importOpen && (
+                <ImportToken
+                  selectedNetwork={selectedNetwork}
+                  onClose={() => setImportOpen(false)}
+                  onImported={() => setImportOpen(false)}
+                />
+              )}
               {rpcUnavailable && assets.length === 0 && (
                 <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-center justify-between gap-4">
                   <span>{t('assets.rpcUnavailable')}</span>
