@@ -3,6 +3,17 @@ import { PublicKey } from '@solana/web3.js';
 import { getWeb3Instance } from './walletService';
 import { createWorkingSolanaConnection } from './solanaRpc';
 import type { NFT, NFTCollection } from '../types/nft';
+import {
+  discoverBitcoinNfts,
+  discoverEvmNfts,
+  fetchNftMetadata,
+  ipfsUrl,
+  resolveNftAddress,
+  solanaConnectionFor,
+  type NftWallet
+} from './nftDiscovery';
+import { importSolanaWalletFromPrivateKey } from './solanaWalletService';
+import bs58 from 'bs58';
 
 // ERC721 ABI
 const ERC721_ABI = [
@@ -159,29 +170,7 @@ const fetchBlockscoutType = async (host: string, address: string, type: string):
 export const getEVMNFTs = async (
   address: string,
   networkId: string
-): Promise<NFT[]> => {
-  const networkKey = networkId.toUpperCase();
-  const host = BLOCKSCOUT_HOSTS[networkKey];
-  if (!host || !address?.startsWith('0x')) return [];
-  try {
-    const [erc721, erc1155] = await Promise.all([
-      fetchBlockscoutType(host, address, 'ERC-721'),
-      fetchBlockscoutType(host, address, 'ERC-1155')
-    ]);
-    const seen = new Set<string>();
-    return [...erc721, ...erc1155].flatMap((item) => {
-      const nft = mapBlockscoutNft(item, networkKey, address);
-      if (!nft) return [];
-      const key = `${nft.contractAddress.toLowerCase()}:${nft.tokenId}`;
-      if (seen.has(key)) return [];
-      seen.add(key);
-      return [nft];
-    });
-  } catch (error) {
-    console.error(`获取${networkId}网络NFT失败:`, error);
-    return [];
-  }
-};
+): Promise<NFT[]> => discoverEvmNfts(networkId.toUpperCase(), address);
 
 // 获取单个ERC721 NFT详情
 export const getERC721NFT = async (
@@ -290,7 +279,7 @@ const readSolanaChainMetadata = async (connection: Awaited<ReturnType<typeof cre
   return { name: name.text, symbol: symbol.text, uri: uri.text };
 };
 
-export const getSolanaNFTs = async (address: string): Promise<NFT[]> => {
+export const getSolanaNFTs = async (address: string, networkId = 'SOLANA'): Promise<NFT[]> => {
   let owner: PublicKey;
   try {
     owner = new PublicKey(address);
@@ -298,7 +287,7 @@ export const getSolanaNFTs = async (address: string): Promise<NFT[]> => {
     return [];
   }
   try {
-    const connection = await createWorkingSolanaConnection('confirmed');
+    const connection = await solanaConnectionFor(networkId);
     const accounts = (await Promise.all(SOLANA_TOKEN_PROGRAMS.map((programId) => (
       connection.getParsedTokenAccountsByOwner(owner, { programId }).catch(() => ({ value: [] }))
     )))).flatMap((result) => result.value);
@@ -307,7 +296,7 @@ export const getSolanaNFTs = async (address: string): Promise<NFT[]> => {
       const amount = info?.tokenAmount;
       if (!info?.mint || amount?.decimals !== 0 || Number(amount?.uiAmount) !== 1) return [];
       return [new PublicKey(info.mint)];
-    }).slice(0, 24);
+    }).slice(0, 80);
 
     const nfts: NFT[] = [];
     for (const mint of mints) {
@@ -329,7 +318,7 @@ export const getSolanaNFTs = async (address: string): Promise<NFT[]> => {
             symbol: chain?.symbol,
             contractAddress: mint.toBase58()
           },
-          network: 'SOLANA',
+          network: networkId,
           standard: 'SPL',
           owner: address,
           quantity: '1',
@@ -405,32 +394,47 @@ export const getSuiNFTs = async (address: string): Promise<NFT[]> => {
 
 // 获取所有网络的NFT
 export const getAllNFTs = async (
-  address: string,
+  wallet: NftWallet | string,
   networkIds: string[]
 ): Promise<NFT[]> => {
+  const owner = typeof wallet === 'string' ? { address: wallet, privateKey: '' } : wallet;
   const allNFTs: NFT[] = [];
-  
+
   for (const networkId of networkIds) {
     try {
-      let nfts: NFT[] = [];
-      
       const networkKey = networkId.toUpperCase();
-      if (networkKey === 'SOLANA') {
-        nfts = await getSolanaNFTs(address);
-      } else if (networkKey === 'SUI') {
-        nfts = await getSuiNFTs(address);
-      } else {
-        nfts = await getNFTsFromAlchemy(address, networkId);
-      }
-      
+      const address = await resolveNftAddress(owner, networkKey);
+      if (!address) continue;
+      let nfts: NFT[] = [];
+      const load = (async () => {
+        if (networkKey.startsWith('SOLANA')) return getSolanaNFTs(address, networkKey);
+        if (networkKey.startsWith('SUI')) return getSuiNFTs(address);
+        if (networkKey.startsWith('BITCOIN')) return discoverBitcoinNfts(address, networkKey);
+        return getEVMNFTs(address, networkKey);
+      })();
+      nfts = await withTimeout(load, 20000, []);
       allNFTs.push(...nfts);
     } catch (error) {
       console.error(`获取${networkId}网络NFT失败:`, error);
     }
   }
-  
+
   return allNFTs;
-};
+}
+
+async function withTimeout<T>(task: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), ms);
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 const TRANSFER_ABI = [
   {
@@ -459,12 +463,111 @@ const TRANSFER_ABI = [
   }
 ];
 
+async function transferSolanaNft(nft: NFT, toAddress: string, privateKey: string): Promise<string> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(toAddress)) throw new Error('请填写有效的 Solana 收款地址');
+  const { PublicKey, Transaction, sendAndConfirmTransaction } = await import('@solana/web3.js');
+  const { createTransferInstruction, getAssociatedTokenAddress, createAssociatedTokenAccountInstruction, TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } = await import('@solana/spl-token');
+  const imported = importSolanaWalletFromPrivateKey(privateKey);
+  const secret = bs58.decode(imported.privateKey);
+  const { Keypair } = await import('@solana/web3.js');
+  const keypair = Keypair.fromSecretKey(secret);
+  const connection = await solanaConnectionFor(nft.network);
+  const mint = new PublicKey(nft.contractAddress);
+  const recipient = new PublicKey(toAddress);
+  const mintInfo = await connection.getAccountInfo(mint);
+  const programId = mintInfo?.owner.equals(TOKEN_2022_PROGRAM_ID) ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID;
+  const fromAta = await getAssociatedTokenAddress(mint, keypair.publicKey, false, programId);
+  const toAta = await getAssociatedTokenAddress(mint, recipient, false, programId);
+  const tx = new Transaction();
+  if (!(await connection.getAccountInfo(toAta))) {
+    tx.add(createAssociatedTokenAccountInstruction(keypair.publicKey, toAta, recipient, mint, programId));
+  }
+  tx.add(createTransferInstruction(fromAta, toAta, keypair.publicKey, 1, [], programId));
+  return sendAndConfirmTransaction(connection, tx, [keypair]);
+}
+
+async function transferSuiNft(nft: NFT, toAddress: string, privateKey: string): Promise<string> {
+  if (!/^0x[a-fA-F0-9]{64}$/.test(toAddress)) throw new Error('请填写有效的 Sui 收款地址');
+  const { SuiClient, getFullnodeUrl } = await import('@mysten/sui.js/client');
+  const { Ed25519Keypair } = await import('@mysten/sui.js/keypairs/ed25519');
+  const { TransactionBlock } = await import('@mysten/sui.js/transactions');
+  const hex = privateKey.replace(/^0x/, '');
+  const bytes = Uint8Array.from(hex.match(/.{1,2}/g)?.map((part) => parseInt(part, 16)) || []);
+  const keypair = Ed25519Keypair.fromSecretKey(bytes.length === 32 ? bytes : bytes.slice(0, 32));
+  const client = new SuiClient({ url: nft.network === 'SUI_TESTNET' ? getFullnodeUrl('testnet') : getFullnodeUrl('mainnet') });
+  const tx = new TransactionBlock();
+  tx.transferObjects([tx.object(nft.tokenId)], toAddress);
+  const result = await client.signAndExecuteTransactionBlock({ transactionBlock: tx, signer: keypair });
+  return result.digest;
+}
+
+async function transferOrdinal(nft: NFT, toAddress: string, privateKey: string): Promise<string> {
+  if (!/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,62}$/.test(toAddress)) throw new Error('请填写有效的 Bitcoin 收款地址');
+  const raw = nft.metadata?.outpoint?.outpoint as string | undefined;
+  if (!raw || raw.length < 72) throw new Error('找不到这枚 Ordinal 所在的输出');
+  const txid = raw.slice(0, 64);
+  const vout = Buffer.from(raw.slice(64, 72), 'hex').readUInt32LE(0);
+  const keyHex = privateKey.startsWith('0x') ? privateKey : `0x${privateKey}`;
+  const bitcoin = await import('bitcoinjs-lib');
+  const ecc = await import('tiny-secp256k1');
+  const { ECPairFactory } = await import('ecpair');
+  const pair = ECPairFactory(ecc).fromPrivateKey(Buffer.from(keyHex.slice(2), 'hex'));
+  const pubkey = Buffer.from(pair.publicKey);
+  const payment = bitcoin.payments.p2wpkh({ pubkey, network: bitcoin.networks.bitcoin });
+  if (!payment.address || !payment.output) throw new Error('无法从私钥得到 Bitcoin 地址');
+  const txResponse = await fetch(`https://blockstream.info/api/tx/${txid}`);
+  if (!txResponse.ok) throw new Error('读不到 Ordinal 所在交易');
+  const prev = await txResponse.json();
+  const output = prev.vout?.[vout];
+  if (!output) throw new Error('Ordinal 输出已经不在这个地址上');
+  const utxoResponse = await fetch(`https://blockstream.info/api/address/${payment.address}/utxo`);
+  const utxos = utxoResponse.ok ? await utxoResponse.json() : [];
+  const feeRateResponse = await fetch('https://blockstream.info/api/fee-estimates');
+  const fees = feeRateResponse.ok ? await feeRateResponse.json() : {};
+  const feeRate = Math.max(2, Math.ceil(Number(fees['3'] || fees['6'] || 8)));
+  const inscriptionValue = Number(output.value);
+  const psbt = new bitcoin.Psbt({ network: bitcoin.networks.bitcoin });
+  psbt.addInput({
+    hash: txid,
+    index: vout,
+    witnessUtxo: { script: Buffer.from(output.scriptpubkey, 'hex'), value: inscriptionValue }
+  });
+  let feeInput = 0;
+  const feeUtxo = (utxos as any[]).find((item) => !(item.txid === txid && item.vout === vout) && item.value > 2000);
+  if (feeUtxo) {
+    const feeTx = await fetch(`https://blockstream.info/api/tx/${feeUtxo.txid}`).then((res) => res.json());
+    const feeOut = feeTx.vout[feeUtxo.vout];
+    psbt.addInput({
+      hash: feeUtxo.txid,
+      index: feeUtxo.vout,
+      witnessUtxo: { script: Buffer.from(feeOut.scriptpubkey, 'hex'), value: feeUtxo.value }
+    });
+    feeInput = feeUtxo.value;
+  }
+  const estimatedVbytes = feeUtxo ? 140 : 110;
+  const fee = estimatedVbytes * feeRate;
+  const change = inscriptionValue + feeInput - inscriptionValue - fee;
+  if (change < 0) throw new Error('BTC 不够支付这次转出的网络费');
+  psbt.addOutput({ address: toAddress, value: inscriptionValue });
+  if (change >= 546) psbt.addOutput({ address: payment.address, value: change });
+  psbt.signAllInputs(pair as any);
+  psbt.finalizeAllInputs();
+  const hex = psbt.extractTransaction().toHex();
+  const pushed = await fetch('https://blockstream.info/api/tx', { method: 'POST', body: hex });
+  const text = await pushed.text();
+  if (!pushed.ok) throw new Error(text || 'Ordinal 转出失败');
+  return text;
+}
+
 export const transferNFT = async (nft: NFT, toAddress: string, privateKey: string): Promise<string> => {
+  if (nft.standard === 'SPL') return transferSolanaNft(nft, toAddress, privateKey);
+  if (nft.standard === 'SUI') return transferSuiNft(nft, toAddress, privateKey);
+  if (nft.standard === 'ORDINAL') return transferOrdinal(nft, toAddress, privateKey);
   if (!toAddress || !/^0x[a-fA-F0-9]{40}$/.test(toAddress)) {
     throw new Error('请填写有效的收款地址');
   }
-  if (nft.standard === 'SPL' || nft.standard === 'SUI' || !nft.contractAddress.startsWith('0x')) {
-    throw new Error('当前只支持转出以太坊及兼容网络上的 NFT');
+  if (!nft.contractAddress.startsWith('0x')) {
+    throw new Error('这个 NFT 的合约地址无效');
   }
   const formattedKey = privateKey.startsWith('0x') ? privateKey : `0x${privateKey}`;
   const web3 = await getWeb3Instance(nft.network);
@@ -482,6 +585,122 @@ export const transferNFT = async (nft: NFT, toAddress: string, privateKey: strin
   });
   return receipt.transactionHash;
 };
+
+export async function getOwnedNft(
+  contractAddress: string,
+  tokenId: string,
+  networkId: string,
+  ownerAddress: string
+): Promise<NFT | null> {
+  const erc721 = await getERC721NFT(contractAddress, tokenId, networkId, ownerAddress);
+  if (erc721) return erc721;
+  try {
+    const web3 = await getWeb3Instance(networkId);
+    const contract = new web3.eth.Contract([
+      { constant: true, inputs: [{ name: 'owner', type: 'address' }, { name: 'id', type: 'uint256' }], name: 'balanceOf', outputs: [{ name: '', type: 'uint256' }], type: 'function' },
+      { constant: true, inputs: [{ name: 'id', type: 'uint256' }], name: 'uri', outputs: [{ name: '', type: 'string' }], type: 'function' }
+    ] as any, contractAddress);
+    const balance = await contract.methods.balanceOf(ownerAddress, tokenId).call() as string;
+    if (!balance || BigInt(balance) === 0n) return null;
+    let uri = '';
+    try { uri = await contract.methods.uri(tokenId).call(); } catch { uri = ''; }
+    const metadata = uri ? await fetchNftMetadata(uri.replace('{id}', BigInt(tokenId).toString(16).padStart(64, '0'))) : null;
+    const image = metadata?.image ? ipfsUrl(metadata.image) : undefined;
+    return {
+      tokenId,
+      contractAddress,
+      name: metadata?.name || `ERC1155 #${tokenId}`,
+      description: metadata?.description,
+      image,
+      imageUrl: image,
+      attributes: metadata?.attributes || [],
+      collection: { name: metadata?.name || 'ERC1155', contractAddress },
+      network: networkId.toUpperCase(),
+      standard: 'ERC1155',
+      owner: ownerAddress,
+      quantity: String(balance),
+      metadata
+    };
+  } catch (error) {
+    console.error('导入 ERC1155 失败:', error);
+    return null;
+  }
+}
+
+async function evmWallet(networkId: string, privateKey: string) {
+  const web3 = await getWeb3Instance(networkId);
+  const formattedKey = privateKey.startsWith('0x') ? privateKey : `0x${privateKey}`;
+  const account = web3.eth.accounts.privateKeyToAccount(formattedKey);
+  web3.eth.accounts.wallet.add(account);
+  return { web3, account };
+}
+
+export async function readNftApproval(nft: NFT, owner: string, operator = ''): Promise<{ approved: string; operatorApproved: boolean }> {
+  if (!nft.contractAddress.startsWith('0x') || nft.standard === 'SPL' || nft.standard === 'SUI' || nft.standard === 'ORDINAL') {
+    return { approved: '', operatorApproved: false };
+  }
+  const web3 = await getWeb3Instance(nft.network);
+  let operatorApproved = false;
+  if (/^0x[a-fA-F0-9]{40}$/.test(operator)) {
+    const all = new web3.eth.Contract([{ name: 'isApprovedForAll', type: 'function', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }, { name: 'operator', type: 'address' }], outputs: [{ name: '', type: 'bool' }] }] as any, nft.contractAddress);
+    operatorApproved = Boolean(await all.methods.isApprovedForAll(owner, operator).call());
+  }
+  if (nft.standard === 'ERC1155') {
+    return { approved: '', operatorApproved };
+  }
+  const contract = new web3.eth.Contract([
+    { name: 'getApproved', type: 'function', stateMutability: 'view', inputs: [{ name: 'tokenId', type: 'uint256' }], outputs: [{ name: '', type: 'address' }] }
+  ] as any, nft.contractAddress);
+  const approved = await contract.methods.getApproved(nft.tokenId).call() as string;
+  return { approved: approved === '0x0000000000000000000000000000000000000000' ? '' : approved, operatorApproved };
+}
+
+export async function setNftApproval(nft: NFT, privateKey: string, spender: string, approved: boolean): Promise<string> {
+  if (!/^0x[a-fA-F0-9]{40}$/.test(spender)) throw new Error('请填写有效的授权地址');
+  const { web3, account } = await evmWallet(nft.network, privateKey);
+  const contract = new web3.eth.Contract([
+    { name: 'approve', type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }, { name: 'tokenId', type: 'uint256' }], outputs: [] },
+    { name: 'setApprovalForAll', type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'operator', type: 'address' }, { name: 'approved', type: 'bool' }], outputs: [] }
+  ] as any, nft.contractAddress);
+  const method = nft.standard === 'ERC1155' || !approved
+    ? contract.methods.setApprovalForAll(spender, approved)
+    : contract.methods.approve(spender, nft.tokenId);
+  if (nft.standard !== 'ERC1155' && !approved) {
+    const clear = contract.methods.approve('0x0000000000000000000000000000000000000000', nft.tokenId);
+    const gasClear = await clear.estimateGas({ from: account.address });
+    await clear.send({ from: account.address, gas: Math.ceil(Number(gasClear) * 1.2).toString() });
+  }
+  const gas = await method.estimateGas({ from: account.address });
+  const receipt = await method.send({ from: account.address, gas: Math.ceil(Number(gas) * 1.2).toString() });
+  return receipt.transactionHash;
+}
+
+export async function mintNft(networkId: string, contractAddress: string, privateKey: string): Promise<string> {
+  if (!/^0x[a-fA-F0-9]{40}$/.test(contractAddress)) throw new Error('请填写有效的合约地址');
+  const { web3, account } = await evmWallet(networkId, privateKey);
+  const contract = new web3.eth.Contract([
+    { name: 'mint', type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }], outputs: [] },
+    { name: 'safeMint', type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }], outputs: [] },
+    { name: 'mint', type: 'function', stateMutability: 'nonpayable', inputs: [], outputs: [] }
+  ] as any, contractAddress);
+  const attempts = [
+    () => contract.methods.mint(account.address),
+    () => contract.methods.safeMint(account.address),
+    () => contract.methods.mint()
+  ];
+  let lastError: unknown;
+  for (const attempt of attempts) {
+    try {
+      const method = attempt();
+      const gas = await method.estimateGas({ from: account.address });
+      const receipt = await method.send({ from: account.address, gas: Math.ceil(Number(gas) * 1.2).toString() });
+      return receipt.transactionHash;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw new Error(lastError instanceof Error ? lastError.message : '这个合约没有可用的公开铸造方法');
+}
 
 // 获取NFT集合信息
 export const getNFTCollection = async (

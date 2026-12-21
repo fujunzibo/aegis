@@ -2,7 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
-import { getAllNFTs, getERC721NFT } from '../../services/nftService';
+import { getAllNFTs, getOwnedNft, mintNft } from '../../services/nftService';
+import { resolveNftAddress } from '../../services/nftDiscovery';
+import { buyListing, cancelListing, listMarket, type MarketListing } from '../../services/nftMarketService';
+import { inferWalletNetwork } from '../../utils/walletAddress';
 import type { NFT } from '../../types/nft';
 import NFTDetailModal from './NFTDetailModal';
 import { SUPPORTED_NETWORKS, ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
@@ -13,6 +16,16 @@ interface NFTListProps {
 
 const nftKey = (nft: NFT) => `${nft.network}:${nft.contractAddress.toLowerCase()}:${nft.tokenId}`;
 const hiddenStorageKey = (address: string) => `aegis.hiddenNfts.${address.toLowerCase()}`;
+const importedStorageKey = (address: string) => `aegis.importedNfts.${address.toLowerCase()}`;
+
+const readImported = (address: string): NFT[] => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(importedStorageKey(address)) || '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+};
 
 const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) => {
   const { t } = useTranslation();
@@ -29,14 +42,29 @@ const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) 
   const [importContract, setImportContract] = useState('');
   const [importTokenId, setImportTokenId] = useState('');
   const [importError, setImportError] = useState('');
+  const [showMint, setShowMint] = useState(false);
+  const [mintContract, setMintContract] = useState('');
+  const [mintNetwork, setMintNetwork] = useState('AEGIS_MAINNET');
+  const [actionMessage, setActionMessage] = useState('');
+  const [showMarket, setShowMarket] = useState(false);
+  const [listings, setListings] = useState<MarketListing[]>([]);
+  const [marketNetwork, setMarketNetwork] = useState('AEGIS_MAINNET');
 
   // 获取要查询的网络列表
   const networksToQuery = useMemo(() => {
+    const kind = inferWalletNetwork(selectedWallet?.address);
+    const allowed = SUPPORTED_NETWORKS.filter((network) => {
+      if (kind === 'SOLANA') return network.id.startsWith('SOLANA');
+      if (kind === 'BITCOIN') return network.id.startsWith('BITCOIN');
+      if (kind === 'SUI') return network.id.startsWith('SUI');
+      if (kind === 'ETHEREUM') return !network.id.startsWith('SOLANA') && !network.id.startsWith('BITCOIN') && !network.id.startsWith('SUI');
+      return true;
+    });
     if (selectedNetwork === ALL_NETWORKS_ID) {
-      return SUPPORTED_NETWORKS.filter(n => n.id !== 'BITCOIN' && n.environment !== 'testnet').map(n => n.id);
+      return allowed.filter((network) => network.environment !== 'testnet').map((network) => network.id);
     }
     return [selectedNetwork];
-  }, [selectedNetwork]);
+  }, [selectedNetwork, selectedWallet?.address]);
 
   // 获取NFT列表
   useEffect(() => {
@@ -46,14 +74,30 @@ const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) 
         return;
       }
 
-      setIsLoading(true);
+      if (reloadKey === 0) setIsLoading(true);
       setError(null);
 
       try {
         // 使用公开的NFT API获取数据
         // 这里使用一个示例实现，实际应该使用专业的NFT API
-        const fetchedNFTs = await getAllNFTs(selectedWallet.address, networksToQuery);
-        setNfts(fetchedNFTs);
+        const fetchedNFTs = await getAllNFTs(selectedWallet, networksToQuery);
+        const imported = readImported(selectedWallet.address).filter((nft) => networksToQuery.includes(nft.network));
+        const merged = [...fetchedNFTs];
+        for (const nft of imported) {
+          if (!merged.some((item) => nftKey(item) === nftKey(nft))) merged.unshift(nft);
+        }
+        setNfts(merged);
+        const pendingFlags = await Promise.all(networksToQuery.map(async (networkId) => {
+          const address = await resolveNftAddress(selectedWallet, networkId);
+          if (!address) return false;
+          try {
+            const saved = JSON.parse(localStorage.getItem(`aegis.nftScan.${networkId}.${address.toLowerCase()}`) || 'null');
+            return saved && Number(saved.earliest) > 0;
+          } catch {
+            return false;
+          }
+        }));
+        if (pendingFlags.some(Boolean)) window.setTimeout(() => setReloadKey((value) => value + 1), 800);
         
       } catch (err) {
         console.error('获取NFT失败:', err);
@@ -98,10 +142,15 @@ const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) 
     setImportError('');
     setIsLoading(true);
     try {
-      const nft = await getERC721NFT(importContract.trim(), importTokenId.trim(), importNetwork, selectedWallet.address);
+      const owner = await resolveNftAddress(selectedWallet, importNetwork) || selectedWallet.address;
+      const nft = await getOwnedNft(importContract.trim(), importTokenId.trim(), importNetwork, owner);
       if (!nft) {
         setImportError(t('nft.importNotOwner') || '这个地址不是该 NFT 的持有人，或合约里没有这个 Token ID');
         return;
+      }
+      const saved = readImported(selectedWallet.address);
+      if (!saved.some((item) => nftKey(item) === nftKey(nft))) {
+        localStorage.setItem(importedStorageKey(selectedWallet.address), JSON.stringify([nft, ...saved]));
       }
       setNfts((current) => current.some((item) => nftKey(item) === nftKey(nft)) ? current : [nft, ...current]);
       setShowImport(false);
@@ -109,6 +158,59 @@ const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) 
       setImportTokenId('');
     } catch (err) {
       setImportError(err instanceof Error ? err.message : (t('nft.importFailed') || '导入失败'));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const mint = async () => {
+    if (!selectedWallet?.privateKey) return;
+    setActionMessage('');
+    setIsLoading(true);
+    try {
+      const hash = await mintNft(mintNetwork, mintContract.trim(), selectedWallet.privateKey);
+      setActionMessage(`${t('nft.minted') || '已铸造'} ${hash}`);
+      setReloadKey((value) => value + 1);
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : (t('nft.mintFailed') || '铸造失败'));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const refreshMarket = async () => {
+    setActionMessage('');
+    try {
+      setListings(await listMarket(marketNetwork));
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : (t('nft.marketFailed') || '读不到市场挂单'));
+    }
+  };
+
+  const buy = async (listing: MarketListing) => {
+    if (!selectedWallet?.privateKey) return;
+    setIsLoading(true);
+    try {
+      const hash = await buyListing(marketNetwork, listing, selectedWallet.privateKey);
+      setActionMessage(`${t('nft.bought') || '已买入'} ${hash}`);
+      await refreshMarket();
+      setReloadKey((value) => value + 1);
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : (t('nft.buyFailed') || '买入失败'));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const cancel = async (listing: MarketListing) => {
+    if (!selectedWallet?.privateKey) return;
+    setIsLoading(true);
+    try {
+      const hash = await cancelListing(marketNetwork, listing.id, selectedWallet.privateKey);
+      setActionMessage(`${t('nft.cancelled') || '已撤单'} ${hash}`);
+      await refreshMarket();
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : (t('nft.cancelFailed') || '撤单失败'));
     } finally {
       setIsLoading(false);
     }
@@ -149,7 +251,7 @@ const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) 
     );
   }
 
-  if (visibleNfts.length === 0 && !showImport) {
+  if (visibleNfts.length === 0 && !showImport && !showMarket && !showMint) {
     return (
       <div className="text-center py-12">
         <svg
@@ -178,6 +280,12 @@ const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) 
           <button onClick={() => setReloadKey((value) => value + 1)} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200">
             {t('nft.refresh') || '刷新'}
           </button>
+          <button onClick={() => { setShowMarket(true); void refreshMarket(); }} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg">
+            {t('nft.market') || '市场'}
+          </button>
+          <button onClick={() => setShowMint(true)} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg">
+            {t('nft.mint') || '铸造'}
+          </button>
         </div>
       </div>
     );
@@ -203,6 +311,12 @@ const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) 
             <button onClick={() => setReloadKey((value) => value + 1)} className="px-3 py-1.5 text-sm bg-gray-100 rounded-lg">
               {t('nft.refresh') || '刷新'}
             </button>
+            <button onClick={() => setShowMint((value) => !value)} className="px-3 py-1.5 text-sm bg-gray-100 rounded-lg">
+              {t('nft.mint') || '铸造'}
+            </button>
+            <button onClick={() => { setShowMarket((value) => !value); void refreshMarket(); }} className="px-3 py-1.5 text-sm bg-gray-100 rounded-lg">
+              {t('nft.market') || '市场'}
+            </button>
             {hidden.length > 0 && (
               <button onClick={() => setShowHidden((value) => !value)} className="px-3 py-1.5 text-sm bg-gray-100 rounded-lg">
                 {showHidden ? (t('nft.hideHidden') || '收起已隐藏') : `${t('nft.showHidden') || '显示已隐藏'} (${hidden.length})`}
@@ -211,6 +325,53 @@ const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) 
           </div>
         </div>
       </div>
+
+      {actionMessage && <p className="text-sm text-gray-700 break-all">{actionMessage}</p>}
+
+      {showMint && (
+        <div className="bg-white rounded-lg shadow-sm p-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <select value={mintNetwork} onChange={(event) => setMintNetwork(event.target.value)} className="border rounded-lg px-3 py-2">
+              {networksToQuery.filter((id) => !id.startsWith('SOLANA') && !id.startsWith('BITCOIN') && !id.startsWith('SUI')).map((id) => (
+                <option key={id} value={id}>{id}</option>
+              ))}
+            </select>
+            <input value={mintContract} onChange={(event) => setMintContract(event.target.value)} placeholder={t('nft.contractAddress') || '合约地址'} className="border rounded-lg px-3 py-2" />
+          </div>
+          <p className="text-xs text-gray-500">{t('nft.mintHint') || '合约需要提供 mint(address)、safeMint(address) 或 mint()。'}</p>
+          <button onClick={() => void mint()} disabled={isLoading || !mintContract} className="px-4 py-2 bg-blue-500 text-white rounded-lg disabled:opacity-50">
+            {t('nft.mint') || '铸造'}
+          </button>
+        </div>
+      )}
+
+      {showMarket && (
+        <div className="bg-white rounded-lg shadow-sm p-4 space-y-3">
+          <div className="flex gap-2">
+            <select value={marketNetwork} onChange={(event) => setMarketNetwork(event.target.value)} className="border rounded-lg px-3 py-2">
+              {SUPPORTED_NETWORKS.filter((network) => network.environment !== 'testnet' && !network.id.startsWith('SOLANA') && !network.id.startsWith('BITCOIN') && !network.id.startsWith('SUI')).map((network) => (
+                <option key={network.id} value={network.id}>{network.name}</option>
+              ))}
+            </select>
+            <button onClick={() => void refreshMarket()} className="px-3 py-2 bg-gray-100 rounded-lg">{t('nft.refresh') || '刷新'}</button>
+          </div>
+          {listings.length === 0 && <p className="text-sm text-gray-500">{t('nft.noListings') || '还没有挂单。打开一枚 NFT，填写价格后可以挂出。'}</p>}
+          {listings.map((listing) => (
+            <div key={listing.id} className="flex items-center justify-between gap-3 border rounded-lg px-3 py-2 text-sm">
+              <div>
+                <div>{listing.nft.slice(0, 8)}… #{listing.tokenId}</div>
+                <div className="text-gray-500">{listing.price} · {listing.seller.slice(0, 6)}…</div>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => void buy(listing)} className="px-3 py-1 bg-blue-500 text-white rounded-lg">{t('nft.buy') || '买入'}</button>
+                {selectedWallet?.address?.toLowerCase() === listing.seller.toLowerCase() && (
+                  <button onClick={() => void cancel(listing)} className="px-3 py-1 bg-gray-100 rounded-lg">{t('nft.cancel') || '撤单'}</button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {showImport && (
         <div className="bg-white rounded-lg shadow-sm p-4 space-y-3">

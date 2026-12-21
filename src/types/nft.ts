@@ -9,7 +9,7 @@ export interface NFT {
   attributes?: NFTAttribute[];
   collection?: NFTCollection;
   network: string;
-  standard?: 'ERC721' | 'ERC1155' | 'SPL' | 'SUI';
+  standard?: 'ERC721' | 'ERC1155' | 'SPL' | 'SUI' | 'ORDINAL';
   owner?: string;
   quantity?: string;
   metadata?: any;
