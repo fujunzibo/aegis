@@ -202,6 +202,10 @@
     "volume": "Volume 24h",
     "marketCap": "Capitalisation",
     "watchlist": "Favoris",
+    "priceTab": "Prix",
+    "detailTab": "Détails",
+    "capShort": "Cap",
+    "volumeShort": "Vol",
     "priceChart": "Graphique des prix",
     "timeframes": {
       "1s": "1 s",

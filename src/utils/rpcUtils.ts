@@ -84,52 +84,6 @@ const NETWORK_RPC_CONFIGS = {
       'https://avalanche.drpc.org'
     ]
   },
-  CELO: {
-    primary: 'https://forno.celo.org',
-    fallbacks: [
-      'https://1rpc.io/celo',
-      'https://rpc.ankr.com/celo'
-    ]
-  },
-  ZKSYNC: {
-    primary: 'https://mainnet.era.zksync.io',
-    fallbacks: [
-      'https://rpc.ankr.com/zksync_era',
-      'https://1rpc.io/zksync2-era'
-    ]
-  },
-  WORLD_CHAIN: {
-    primary: 'http://localhost:3001/api/rpc/world-chain',
-    fallbacks: []
-  },
-  ZORA: {
-    primary: 'https://rpc.zora.energy',
-    fallbacks: [
-      'https://rpc.zora.energy'
-    ]
-  },
-  BLAST: {
-    primary: 'https://rpc.blast.io',
-    fallbacks: [
-      'https://rpc.blast.io'
-    ]
-  },
-  MANTA: {
-    // 通过代理访问，避免 CORS 错误
-    primary: 'https://localhost:3001/api/rpc/manta',
-    fallbacks: [
-      'https://localhost:3001/api/rpc/manta', // 使用代理作为主要和备用
-      'https://manta-pacific.drpc.org' // 如果代理失败，尝试直接访问（可能仍有 CORS）
-    ]
-  },
-  ALIENX: {
-    // 通过代理访问，避免 CORS 错误
-    primary: 'https://localhost:3001/api/rpc/alienx',
-    fallbacks: [
-      'https://localhost:3001/api/rpc/alienx', // 使用代理作为主要和备用
-      import.meta.env.VITE_ALIENX_NETWORK || 'https://rpc.alienxchain.io' // 如果代理失败，尝试直接访问
-    ]
-  },
   AEGIS: {
     primary: 'https://rpc-testnet.aegscan.com',
     fallbacks: ['https://rpc-testnet.aegscan.com']
@@ -137,6 +91,12 @@ const NETWORK_RPC_CONFIGS = {
   AEGIS_MAINNET: {
     primary: 'https://rpc.aegscan.com',
     fallbacks: ['https://rpc.aegscan.com']
+  },
+  ETHEREUM_SEPOLIA: {
+    primary: 'https://sepolia.drpc.org',
+    fallbacks: [
+      'https://ethereum-sepolia.gateway.tenderly.co'
+    ]
   }
 };
 
@@ -149,15 +109,9 @@ const NETWORK_METHOD_SUPPORT = {
   BASE: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   BSC: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   AVALANCHE: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  CELO: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  ZKSYNC: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  WORLD_CHAIN: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  ZORA: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  BLAST: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  MANTA: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  ALIENX: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
   AEGIS: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
-  AEGIS_MAINNET: ['eth_getBalance', 'eth_call', 'eth_sendTransaction']
+  AEGIS_MAINNET: ['eth_getBalance', 'eth_call', 'eth_sendTransaction'],
+  ETHEREUM_SEPOLIA: ['eth_getBalance', 'eth_call', 'eth_sendTransaction']
 };
 
 // 创建Web3实例，支持多RPC备选

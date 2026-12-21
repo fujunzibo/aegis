@@ -166,6 +166,10 @@
     "volume": "取引高",
     "marketCap": "時価総額",
     "watchlist": "ウォッチリスト",
+    "priceTab": "価格",
+    "detailTab": "詳細",
+    "capShort": "時価",
+    "volumeShort": "出来高",
     "priceChart": "価格チャート",
     "addToWatchlist": "ウォッチリストに追加",
     "timeframes": {

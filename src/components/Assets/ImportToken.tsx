@@ -19,6 +19,12 @@ const TOKEN_ABI = [
 
 const NON_EVM = new Set(['SOLANA', 'BITCOIN', 'SUI']);
 
+function isNonEvm(networkId: string) {
+  const id = networkId.toUpperCase();
+  if (NON_EVM.has(id)) return true;
+  return id.startsWith('SOLANA_') || id.startsWith('BITCOIN_') || id.startsWith('SUI_');
+}
+
 function readText(web3: Web3, value: unknown) {
   const text = String(value ?? '').trim();
   if (/^0x[0-9a-fA-F]{64}$/.test(text)) {
@@ -37,8 +43,8 @@ export default function ImportToken({ selectedNetwork, onClose, onImported }: Im
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const wallet = useSelector((state: RootState) => state.user.selectedWallet);
-  const evmNetworks = getNetworkSnapshot().visible.filter((network) => !NON_EVM.has(network.id));
-  const lockedNetwork = selectedNetwork !== ALL_NETWORKS_ID && !NON_EVM.has(selectedNetwork.toUpperCase())
+  const evmNetworks = getNetworkSnapshot().visible.filter((network) => !isNonEvm(network.id));
+  const lockedNetwork = selectedNetwork !== ALL_NETWORKS_ID && !isNonEvm(selectedNetwork)
     ? selectedNetwork.toUpperCase()
     : '';
   const [networkId, setNetworkId] = useState(lockedNetwork || evmNetworks[0]?.id || '');
@@ -51,6 +57,11 @@ export default function ImportToken({ selectedNetwork, onClose, onImported }: Im
   const [error, setError] = useState('');
 
   const activeNetwork = lockedNetwork || networkId;
+  const networkLabel = (network: { name: string; environment?: 'mainnet' | 'testnet' }) => {
+    if (network.environment === 'testnet') return `${network.name} · ${t('common.testnet')}`;
+    if (network.environment === 'mainnet') return `${network.name} · ${t('common.mainnet')}`;
+    return network.name;
+  };
 
   const lookup = async (address: string) => {
     if (!wallet || inferWalletNetwork(wallet.address) !== 'ETHEREUM') return;
@@ -144,11 +155,11 @@ export default function ImportToken({ selectedNetwork, onClose, onImported }: Im
     >
       <div className="import-token-title">{t('assets.importToken')}</div>
       {lockedNetwork ? (
-        <div className="import-token-network">{evmNetworks.find((network) => network.id === lockedNetwork)?.name || lockedNetwork}</div>
+        <div className="import-token-network">{networkLabel(evmNetworks.find((network) => network.id === lockedNetwork) || { name: lockedNetwork })}</div>
       ) : (
         <select value={networkId} onChange={(event) => setNetworkId(event.target.value)}>
           {evmNetworks.map((network) => (
-            <option key={network.id} value={network.id}>{network.name}</option>
+            <option key={network.id} value={network.id}>{networkLabel(network)}</option>
           ))}
         </select>
       )}

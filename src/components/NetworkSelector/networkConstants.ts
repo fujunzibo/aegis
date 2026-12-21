@@ -6,11 +6,35 @@ export interface Network {
   rpcUrl: string;
   symbol: string;
   explorerUrl: string;
+  family?: string;
+  environment?: 'mainnet' | 'testnet';
 }
 
 
 
 export const SUPPORTED_NETWORKS: Network[] = [
+  {
+    id: 'AEGIS_MAINNET',
+    name: 'Aegis',
+    icon: '/icons/aegis.svg',
+    chainId: 200025,
+    rpcUrl: 'https://rpc.aegscan.com',
+    symbol: 'AEG',
+    explorerUrl: 'https://aegscan.com',
+    family: 'AEGIS',
+    environment: 'mainnet'
+  },
+  {
+    id: 'AEGIS',
+    name: 'Aegis',
+    icon: '/icons/aegis.svg',
+    chainId: 2000251,
+    rpcUrl: 'https://rpc-testnet.aegscan.com',
+    symbol: 'AEG',
+    explorerUrl: 'https://testnet.aegscan.com',
+    family: 'AEGIS',
+    environment: 'testnet'
+  },
   {
     id: 'ETHEREUM',
     name: 'Ethereum',
@@ -18,7 +42,20 @@ export const SUPPORTED_NETWORKS: Network[] = [
     chainId: Number(import.meta.env.VITE_ETH_CHAIN_ID),
     rpcUrl: import.meta.env.VITE_ETH_NETWORK,
     symbol: 'ETH',
-    explorerUrl: 'https://etherscan.io'
+    explorerUrl: 'https://etherscan.io',
+    family: 'ETHEREUM',
+    environment: 'mainnet'
+  },
+  {
+    id: 'ETHEREUM_SEPOLIA',
+    name: 'Ethereum',
+    icon: '/icons/eth.svg',
+    chainId: 11155111,
+    rpcUrl: 'https://sepolia.drpc.org',
+    symbol: 'ETH',
+    explorerUrl: 'https://sepolia.etherscan.io',
+    family: 'ETHEREUM',
+    environment: 'testnet'
   },
   {
     id: 'OPTIMISM',
@@ -27,7 +64,20 @@ export const SUPPORTED_NETWORKS: Network[] = [
     chainId: Number(import.meta.env.VITE_OPTIMISM_CHAIN_ID),
     rpcUrl: import.meta.env.VITE_OPTIMISM_NETWORK,
     symbol: 'OP',
-    explorerUrl: 'https://optimistic.etherscan.io'
+    explorerUrl: 'https://optimistic.etherscan.io',
+    family: 'OPTIMISM',
+    environment: 'mainnet'
+  },
+  {
+    id: 'OPTIMISM_SEPOLIA',
+    name: 'Optimism',
+    icon: '/icons/optimism.svg',
+    chainId: 11155420,
+    rpcUrl: 'https://sepolia.optimism.io',
+    symbol: 'OP',
+    explorerUrl: 'https://sepolia-optimism.etherscan.io',
+    family: 'OPTIMISM',
+    environment: 'testnet'
   },
   {
     id: 'POLYGON',
@@ -36,7 +86,20 @@ export const SUPPORTED_NETWORKS: Network[] = [
     chainId: Number(import.meta.env.VITE_POLYGON_CHAIN_ID),
     rpcUrl: import.meta.env.VITE_POLYGON_NETWORK,
     symbol: 'MATIC',
-    explorerUrl: 'https://polygonscan.com'
+    explorerUrl: 'https://polygonscan.com',
+    family: 'POLYGON',
+    environment: 'mainnet'
+  },
+  {
+    id: 'POLYGON_AMOY',
+    name: 'Polygon',
+    icon: '/icons/polygon.svg',
+    chainId: 80002,
+    rpcUrl: 'https://rpc-amoy.polygon.technology',
+    symbol: 'MATIC',
+    explorerUrl: 'https://amoy.polygonscan.com',
+    family: 'POLYGON',
+    environment: 'testnet'
   },
   {
     id: 'ARBITRUM',
@@ -45,7 +108,20 @@ export const SUPPORTED_NETWORKS: Network[] = [
     chainId: Number(import.meta.env.VITE_ARBITRUM_CHAIN_ID),
     rpcUrl: import.meta.env.VITE_ARBITRUM_NETWORK,
     symbol: 'ARB',
-    explorerUrl: 'https://arbiscan.io'
+    explorerUrl: 'https://arbiscan.io',
+    family: 'ARBITRUM',
+    environment: 'mainnet'
+  },
+  {
+    id: 'ARBITRUM_SEPOLIA',
+    name: 'Arbitrum',
+    icon: '/icons/arbitrum.svg',
+    chainId: 421614,
+    rpcUrl: 'https://sepolia-rollup.arbitrum.io/rpc',
+    symbol: 'ARB',
+    explorerUrl: 'https://sepolia.arbiscan.io',
+    family: 'ARBITRUM',
+    environment: 'testnet'
   },
   {
     id: 'BSC',
@@ -54,7 +130,20 @@ export const SUPPORTED_NETWORKS: Network[] = [
     chainId: 56,
     rpcUrl: 'https://bsc-dataseed.binance.org',
     symbol: 'BNB',
-    explorerUrl: 'https://bscscan.com'
+    explorerUrl: 'https://bscscan.com',
+    family: 'BSC',
+    environment: 'mainnet'
+  },
+  {
+    id: 'BSC_TESTNET',
+    name: 'BNB Smart Chain',
+    icon: '/icons/bsc.svg',
+    chainId: 97,
+    rpcUrl: 'https://data-seed-prebsc-1-s1.binance.org:8545',
+    symbol: 'BNB',
+    explorerUrl: 'https://testnet.bscscan.com',
+    family: 'BSC',
+    environment: 'testnet'
   },
   {
     id: 'AVALANCHE',
@@ -63,34 +152,20 @@ export const SUPPORTED_NETWORKS: Network[] = [
     chainId: Number(import.meta.env.VITE_AVALANCHE_CHAIN_ID),
     rpcUrl: import.meta.env.VITE_AVALANCHE_NETWORK,
     symbol: 'AVAX',
-    explorerUrl: 'https://snowtrace.io'
+    explorerUrl: 'https://snowtrace.io',
+    family: 'AVALANCHE',
+    environment: 'mainnet'
   },
   {
-    id: 'BLAST',
-    name: 'Blast',
-    icon: '/icons/blast.svg',
-    chainId: Number(import.meta.env.VITE_BLAST_CHAIN_ID),
-    rpcUrl: import.meta.env.VITE_BLAST_NETWORK,
-    symbol: 'BLAST',
-    explorerUrl: import.meta.env.VITE_BLAST_EXPLORER
-  },
-  {
-    id: 'MANTA',
-    name: 'Manta',
-    icon: '/icons/manta.svg',
-    chainId: Number(import.meta.env.VITE_MANTA_CHAIN_ID),
-    rpcUrl: import.meta.env.VITE_MANTA_NETWORK,
-    symbol: 'MANTA',
-    explorerUrl: import.meta.env.VITE_MANTA_EXPLORER
-  },
-  {
-    id: 'ALIENX',
-    name: 'AlienX',
-    icon: '/icons/alienx.svg',
-    chainId: Number(import.meta.env.VITE_ALIENX_CHAIN_ID),
-    rpcUrl: import.meta.env.VITE_ALIENX_NETWORK,
-    symbol: 'AIX',
-    explorerUrl: import.meta.env.VITE_ALIENX_EXPLORER
+    id: 'AVALANCHE_FUJI',
+    name: 'Avalanche',
+    icon: '/icons/avalanche.svg',
+    chainId: 43113,
+    rpcUrl: 'https://api.avax-test.network/ext/bc/C/rpc',
+    symbol: 'AVAX',
+    explorerUrl: 'https://testnet.snowtrace.io',
+    family: 'AVALANCHE',
+    environment: 'testnet'
   },
   {
     id: 'SOLANA',
@@ -99,16 +174,20 @@ export const SUPPORTED_NETWORKS: Network[] = [
     chainId: Number(import.meta.env.VITE_SOLANA_CHAIN_ID),
     rpcUrl: import.meta.env.VITE_SOLANA_NETWORK,
     symbol: 'SOL',
-    explorerUrl: import.meta.env.VITE_SOLANA_EXPLORER
+    explorerUrl: import.meta.env.VITE_SOLANA_EXPLORER,
+    family: 'SOLANA',
+    environment: 'mainnet'
   },
   {
-    id: 'SUI',
-    name: 'Sui',
-    icon: '/icons/sui.svg',
-    chainId: 101,
-    rpcUrl: 'https://fullnode.mainnet.sui.io:443',
-    symbol: 'SUI',
-    explorerUrl: 'https://suiexplorer.com'
+    id: 'SOLANA_DEVNET',
+    name: 'Solana',
+    icon: '/icons/solana.svg',
+    chainId: 103,
+    rpcUrl: 'https://api.devnet.solana.com',
+    symbol: 'SOL',
+    explorerUrl: 'https://explorer.solana.com/?cluster=devnet',
+    family: 'SOLANA',
+    environment: 'testnet'
   },
   {
     id: 'BITCOIN',
@@ -117,25 +196,20 @@ export const SUPPORTED_NETWORKS: Network[] = [
     chainId: 0, // Bitcoin 不使用 chainId
     rpcUrl: 'https://btc.publicnode.com',
     symbol: 'BTC',
-    explorerUrl: 'https://blockstream.info'
+    explorerUrl: 'https://blockstream.info',
+    family: 'BITCOIN',
+    environment: 'mainnet'
   },
   {
-    id: 'AEGIS',
-    name: 'Aegis Testnet',
-    icon: '/icons/aegis.svg',
-    chainId: 2000251,
-    rpcUrl: 'https://rpc-testnet.aegscan.com',
-    symbol: 'AEG',
-    explorerUrl: 'https://testnet.aegscan.com'
-  },
-  {
-    id: 'AEGIS_MAINNET',
-    name: 'Aegis',
-    icon: '/icons/aegis.svg',
-    chainId: 200025,
-    rpcUrl: 'https://rpc.aegscan.com',
-    symbol: 'AEG',
-    explorerUrl: 'https://aegscan.com'
+    id: 'BITCOIN_TESTNET',
+    name: 'Bitcoin',
+    icon: '/icons/btc.svg',
+    chainId: 0,
+    rpcUrl: 'https://blockstream.info/testnet/api',
+    symbol: 'BTC',
+    explorerUrl: 'https://blockstream.info/testnet',
+    family: 'BITCOIN',
+    environment: 'testnet'
   }
 ];
 

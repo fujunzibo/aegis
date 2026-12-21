@@ -13,6 +13,7 @@ import {
 } from '../store/slices/marketSlice';
 import { getCryptoList } from '../api/market';
 import WalletOverview from '../components/Wallet/WalletOverview';
+import ShieldPanel from '../components/Wallet/ShieldPanel';
 import MarketList from '../components/Market/MarketList';
 import WalletAuthModal from '../components/Wallet/WalletAuthModal';
 import UserOptionsDialog from '../components/Auth/UserOptionsDialog';
@@ -28,6 +29,7 @@ const AppPage: React.FC = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('assets');
+  const [shieldOpened, setShieldOpened] = useState(false);
   const [buyUrl, setBuyUrl] = useState('');
   const [buyError, setBuyError] = useState('');
   const [buyLoading, setBuyLoading] = useState(false);
@@ -107,6 +109,8 @@ const AppPage: React.FC = () => {
     switch (activeTab) {
       case 'assets':
         return <WalletOverview />;
+      case 'shield':
+        return null;
       case 'market':
         return <MarketList />;
       case 'fiat':
@@ -148,7 +152,7 @@ const AppPage: React.FC = () => {
               </div>
               {/* 桌面端导航菜单 */}
               <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
-                {['assets', 'market', 'fiat'].map((tab) => (
+                {['assets', 'shield', 'market', 'fiat'].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => {
@@ -156,6 +160,7 @@ const AppPage: React.FC = () => {
                         openBuyCrypto();
                         return;
                       }
+                      if (tab === 'shield') setShieldOpened(true);
                       setActiveTab(tab);
                     }}
                     className={`${
@@ -222,7 +227,7 @@ const AppPage: React.FC = () => {
             <div className="sm:hidden border-t border-gray-200">
               <div className="pt-2 pb-3 space-y-1">
                 {/* 导航标签 */}
-                {['assets', 'market', 'fiat'].map((tab) => (
+                {['assets', 'shield', 'market', 'fiat'].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => {
@@ -230,6 +235,7 @@ const AppPage: React.FC = () => {
                         openBuyCrypto();
                         return;
                       }
+                      if (tab === 'shield') setShieldOpened(true);
                       setActiveTab(tab);
                       setShowMobileMenu(false);
                     }}
@@ -285,7 +291,12 @@ const AppPage: React.FC = () => {
       {/* 主要内容区域 */}
       <main className={activeTab === 'fiat' ? 'buy-crypto-main' : 'max-w-7xl mx-auto py-6 sm:px-6 lg:px-8'}>
         <div className={activeTab === 'fiat' ? 'buy-crypto-stage' : 'px-4 py-6 sm:px-0'}>
-          {renderContent()}
+          {shieldOpened && (
+            <div className={activeTab === 'shield' ? '' : 'hidden'}>
+              <ShieldPanel />
+            </div>
+          )}
+          {activeTab !== 'shield' && renderContent()}
         </div>
       </main>
 

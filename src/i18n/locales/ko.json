@@ -80,6 +80,10 @@
     "volume": "24시간 거래량",
     "marketCap": "시가총액",
     "watchlist": "관심목록",
+    "priceTab": "가격",
+    "detailTab": "상세",
+    "capShort": "시총",
+    "volumeShort": "거래량",
     "priceChart": "가격 추이",
     "timeframes": {
       "1s": "1초",

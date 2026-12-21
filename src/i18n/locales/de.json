@@ -79,6 +79,10 @@
     "volume": "24h Volumen",
     "marketCap": "Marktkapitalisierung",
     "watchlist": "Watchlist",
+    "priceTab": "Preis",
+    "detailTab": "Details",
+    "capShort": "Cap",
+    "volumeShort": "Vol",
     "priceChart": "Preisverlauf",
     "timeframes": {
       "1s": "1 Sekunde",

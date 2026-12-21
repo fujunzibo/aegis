@@ -7,6 +7,7 @@ import { PancakeSwapDexService } from './PancakeSwapDexService';
 import { SolanaDexService } from './SolanaDexService';
 import { BitcoinDexService } from './BitcoinDexService';
 import { SuiDexService } from './SuiDexService';
+import { AegisDexService } from './AegisDexService';
 import { DEX_CONFIGS, NETWORKS } from '../../utils/constants';
 import { ethers } from 'ethers';
 
@@ -99,6 +100,9 @@ export class DexFactory {
       case 'sui_dex':
         console.log(`🔍 DexFactory: 创建SuiDexService`);
         dexService = SuiDexService.getInstance();
+        break;
+      case 'aegis':
+        dexService = new AegisDexService(chainId);
         break;
       default:
         console.log(`🔍 DexFactory: 使用默认DirectDexService`);

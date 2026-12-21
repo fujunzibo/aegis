@@ -236,9 +236,14 @@ const MultiChainPage: React.FC = () => {
       'alienx': 'AlienX',
       'bitcoin': 'Bitcoin',
       'solana': 'Solana',
-      'sui': 'Sui'
+      'sui': 'Sui',
+      'aegis': 'Aegis',
+      'aegis_mainnet': 'Aegis'
     };
-    return defaultNames[networkKey.toLowerCase()] || networkId;
+    const base = defaultNames[networkKey.toLowerCase()] || networkId;
+    if (resolvedId === 'AEGIS_MAINNET') return `${base} · ${t('common.mainnet')}`;
+    if (resolvedId === 'AEGIS') return `${base} · ${t('common.testnet')}`;
+    return base;
   };
 
   return (

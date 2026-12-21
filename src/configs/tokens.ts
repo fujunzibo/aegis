@@ -309,164 +309,26 @@ export const TOKENS: TokenConfigs = {
     network: 'BASE'
   },
 
-  // Blast Tokens
-  ETH_BLAST: {
+  ETH_ETHEREUM_SEPOLIA: {
     symbol: 'ETH',
     name: 'Ethereum',
     address: 'native',
     decimals: 18,
-    network: 'BLAST'
+    network: 'ETHEREUM_SEPOLIA'
   },
-  WETH_BLAST: {
-    symbol: 'WETH',
-    name: 'Wrapped Ether (Blast)',
-    address: '0x4200000000000000000000000000000000000023',
-    decimals: 18,
-    network: 'BLAST'
-  },
-  USDB_BLAST: {
-    symbol: 'USDB',
-    name: 'USDB Token',
-    address: '0x4200000000000000000000000000000000000022',
-    decimals: 18,
-    network: 'BLAST'
-  },
-  BLAST_BLAST: {
-    symbol: 'BLAST',
-    name: 'Blast Token',
-    address: '0x4300000000000000000000000000000000000002',
-    decimals: 18,
-    network: 'BLAST'
-  },
-
-  // Manta Network Tokens
-  MANTA_MANTA: {
-    symbol: 'MANTA',
-    name: 'Manta',
-    address: 'native',
-    decimals: 18,
-    network: 'MANTA'
-  },
-  WMANTA_MANTA: {
-    symbol: 'WMANTA',
-    name: 'Wrapped Manta',
-    address: '0x4200000000000000000000000000000000000006',  // 与 DirectDexService 中的 WETH 地址保持一致
-    decimals: 18,
-    network: 'MANTA'
-  },
-  USDT_MANTA: {
-    symbol: 'USDT',
-    name: 'Tether USD (Manta)',
-    address: '0xf417F5A458eC102B90352F697D6e2Ac3A3d2851f',
-    decimals: 18,
-    network: 'MANTA'
-  },
-  USDC_MANTA: {
+  USDC_ETHEREUM_SEPOLIA: {
     symbol: 'USDC',
-    name: 'USD Coin (Manta)',
-    address: '0xb73603C5d87fA094B7314C74ACE2e64D165016fb',
+    name: 'USD Coin',
+    address: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
+    decimals: 6,
+    network: 'ETHEREUM_SEPOLIA'
+  },
+  WAEG_ETHEREUM_SEPOLIA: {
+    symbol: 'WAEG',
+    name: 'Wrapped AEG',
+    address: '0x40aB1E8527C32B55c2482e4c5ED193b3F6A6e89e',
     decimals: 18,
-    network: 'MANTA'
-  },
-
-  // Celo Tokens
-  CELO_CELO: {
-    symbol: 'CELO',
-    name: 'Celo',
-    address: 'native',
-    decimals: 18,
-    network: 'CELO'
-  },
-  ETH_CELO: {
-    symbol: 'ETH',
-    name: 'Ethereum (Celo)',
-    address: '0x122013fd7dF1C6F636a5bb8f03108E876548b455',
-    decimals: 18,
-    network: 'CELO'
-  },
-  USDC_CELO: {
-    symbol: 'USDC',
-    name: 'USD Coin (Celo)',
-    address: '0xceba9300f2b948710d2653dd7b07f33a8b32118c',
-    decimals: 6,
-    network: 'CELO'
-  },
-  USDT_CELO: {
-    symbol: 'USDT',
-    name: 'Tether USD (Celo)',
-    address: '0x88eeC49252c8cbc6DCc1a3A8DD2b7A2EE5F4D4B5',
-    decimals: 6,
-    network: 'CELO'
-  },
-
-  // zkSync Era Tokens
-  ETH_ZKSYNC: {
-    symbol: 'ETH',
-    name: 'Ethereum (zkSync)',
-    address: 'native',
-    decimals: 18,
-    network: 'ZKSYNC'
-  },
-  USDC_ZKSYNC: {
-    symbol: 'USDC',
-    name: 'USD Coin (zkSync)',
-    address: '0x3355df6D4c9C3035724Fd0e3914dE96A5a83aaf4',
-    decimals: 6,
-    network: 'ZKSYNC'
-  },
-  USDT_ZKSYNC: {
-    symbol: 'USDT',
-    name: 'Tether USD (zkSync)',
-    address: '0x493257fD37EDB34451f62EDf8D2a0C418852bA4C',
-    decimals: 6,
-    network: 'ZKSYNC'
-  },
-
-
-  // Zora Network Tokens
-  ETH_ZORA: {
-    symbol: 'ETH',
-    name: 'Ethereum (Zora)',
-    address: 'native',
-    decimals: 18,
-    network: 'ZORA'
-  },
-  USDC_ZORA: {
-    symbol: 'USDC',
-    name: 'USD Coin (Zora)',
-    address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
-    decimals: 6,
-    network: 'ZORA'
-  },
-
-  // Sui Tokens
-  SUI_SUI: {
-    symbol: 'SUI',
-    name: 'Sui',
-    address: 'native',
-    decimals: 9,
-    network: 'SUI'
-  },
-  USDC_SUI: {
-    symbol: 'USDC',
-    name: 'USD Coin (Sui)',
-    address: '0x5d4b302506645c37ff133b98c4b50a5ae1484120',
-    decimals: 6,
-    network: 'SUI'
-  },
-  USDT_SUI: {
-    symbol: 'USDT',
-    name: 'Tether USD (Sui)',
-    address: '0xc060006111016b8a020ad5c338d5fa5dc2a773c9',
-    decimals: 6,
-    network: 'SUI'
-  },
-  WETH_SUI: {
-    symbol: 'WETH',
-    name: 'Wrapped Ether (Sui)',
-    address: '0xaf8cd4e70b0c43945e0b06c34e9766c112d1b3f9',
-    decimals: 18,
-    network: 'SUI'
+    network: 'ETHEREUM_SEPOLIA'
   },
   AEG_AEGIS: {
     symbol: 'AEG',
@@ -475,10 +337,52 @@ export const TOKENS: TokenConfigs = {
     decimals: 18,
     network: 'AEGIS'
   },
+  WETH_AEGIS: {
+    symbol: 'WETH',
+    name: 'Wrapped Ether',
+    address: '0xC1f0Ec0E3a5C787B26667f6226321d155ab6d5D3',
+    decimals: 18,
+    network: 'AEGIS'
+  },
+  USDC_AEGIS: {
+    symbol: 'USDC',
+    name: 'Bridged USDC',
+    address: '0x437B016fbD8297FB29d7cf6Ebc07E6CF6354936D',
+    decimals: 6,
+    network: 'AEGIS'
+  },
   AEG_AEGIS_MAINNET: {
     symbol: 'AEG',
     name: 'Aegis',
     address: 'native',
+    decimals: 18,
+    network: 'AEGIS_MAINNET'
+  },
+  WAEG_AEGIS: {
+    symbol: 'WAEG',
+    name: 'Wrapped AEG',
+    address: '0x675a5aEc23154820a4209304871Bb83134CEDA40',
+    decimals: 18,
+    network: 'AEGIS'
+  },
+  USDAE_AEGIS: {
+    symbol: 'USDAE',
+    name: 'USDae',
+    address: '0x6581d1271509AcA5Ff340c3Cf486C0C2f2993ec9',
+    decimals: 18,
+    network: 'AEGIS'
+  },
+  WAEG_AEGIS_MAINNET: {
+    symbol: 'WAEG',
+    name: 'Wrapped AEG',
+    address: '0xE5ebC5bA8245A3a560a4Ad2448Ee1dc4A93d0f4a',
+    decimals: 18,
+    network: 'AEGIS_MAINNET'
+  },
+  USDAE_AEGIS_MAINNET: {
+    symbol: 'USDAE',
+    name: 'USDae',
+    address: '0x8DccAcBdCb784D72AEC6914DA0cdCa4AEBbDfc47',
     decimals: 18,
     network: 'AEGIS_MAINNET'
   }

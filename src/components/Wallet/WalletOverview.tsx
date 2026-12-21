@@ -51,15 +51,22 @@ const buildAssetsFromData = (
   marketData: any[],
   networkId: string,
   allNetworksId: string,
-  supportedNetworks: { id: string; icon: string }[],
+  supportedNetworks: { id: string; icon: string; environment?: 'mainnet' | 'testnet' }[],
   walletAddress?: string
 ): CryptoAsset[] => {
   const networkIconMap: Record<string, string> = supportedNetworks.reduce((acc, net) => {
     acc[net.id] = net.icon;
     return acc;
   }, {} as Record<string, string>);
+  const testnetIds = new Set(
+    supportedNetworks.filter((net) => net.environment === 'testnet').map((net) => net.id.toUpperCase())
+  );
 
   const STABLECOINS = new Set(['USDT', 'USDC', 'DAI', 'FDUSD', 'USDD']);
+  const TOKEN_ICONS: Record<string, string> = {
+    WAEG: '/icons/waeg.svg',
+    USDAE: '/icons/usdae.svg'
+  };
 
   const filteredAssets = rawUserAssets
     .filter(userAsset => {
@@ -73,15 +80,21 @@ const buildAssetsFromData = (
       if (walletAddress && userAsset.walletAddress) {
         if (!sameWalletAddress(userAsset.walletAddress, walletAddress)) return false;
       }
-      return networkId === allNetworksId || userAsset.network === networkId;
+      const assetNetwork = String(userAsset.network || '').toUpperCase();
+      if (networkId === allNetworksId) return !testnetIds.has(assetNetwork);
+      return assetNetwork === networkId;
     })
     .map(userAsset => {
       const normalizedSymbol = userAsset.symbol.toUpperCase();
+      const network = userAsset.network?.toUpperCase() || '';
+      const aegisPrice = network === 'AEGIS' || network === 'AEGIS_MAINNET';
       const marketInfo = marketData.find(market => market.symbol.toUpperCase() === normalizedSymbol);
-      const fallbackPrice = STABLECOINS.has(normalizedSymbol) ? '1' : (userAsset.price || '0');
-      const marketPrice = marketInfo?.price && parseFloat(marketInfo.price) > 0
-        ? marketInfo.price
-        : fallbackPrice;
+      const fallbackPrice = normalizedSymbol === 'USDAE' || STABLECOINS.has(normalizedSymbol)
+        ? '1'
+        : (userAsset.price || '0');
+      const marketPrice = aegisPrice && (normalizedSymbol === 'USDAE' || normalizedSymbol === 'AEG' || normalizedSymbol === 'WAEG')
+        ? fallbackPrice
+        : (marketInfo?.price && parseFloat(marketInfo.price) > 0 ? marketInfo.price : fallbackPrice);
       const change24h = marketInfo?.change24h || (userAsset as any).change24h || '0';
       const value = (parseFloat(userAsset.balance || '0') * parseFloat(marketPrice || '0')).toFixed(2);
 
@@ -92,7 +105,7 @@ const buildAssetsFromData = (
         price: marketPrice,
         value,
         change24h,
-        icon: userAsset.icon || marketInfo?.icon || networkIconMap[userAsset.network?.toUpperCase() || ''] || '',
+        icon: TOKEN_ICONS[normalizedSymbol] || userAsset.icon || marketInfo?.icon || networkIconMap[userAsset.network?.toUpperCase() || ''] || '',
         network: userAsset.network?.toUpperCase(),
         contractAddress: userAsset.contractAddress,
         decimals: userAsset.decimals
@@ -399,7 +412,11 @@ const WalletOverview: React.FC = () => {
     };
   }, []);
 
-  const accountLabel = selectedNetworkInfo?.name || t('common.allNetworks');
+  const accountLabel = selectedNetworkInfo
+    ? (selectedNetworkInfo.environment === 'testnet'
+      ? `${selectedNetworkInfo.name} · ${t('common.testnet')}`
+      : selectedNetworkInfo.name)
+    : t('common.allNetworks');
 
   return (
     <div className="space-y-4">
@@ -416,12 +433,16 @@ const WalletOverview: React.FC = () => {
           </button>
           {accountOpen && (
             <div className="aegis-account-panel" onMouseEnter={showAccounts} onMouseLeave={hideAccounts}>
-              <WalletList />
-              <NetworkSelector
-                selectedNetwork={selectedNetwork}
-                onNetworkChange={handleNetworkChange}
-                manageable
-              />
+              <div className="aegis-account-accounts">
+                <WalletList />
+              </div>
+              <div className="aegis-account-networks">
+                <NetworkSelector
+                  selectedNetwork={selectedNetwork}
+                  onNetworkChange={handleNetworkChange}
+                  manageable
+                />
+              </div>
             </div>
           )}
         </div>,

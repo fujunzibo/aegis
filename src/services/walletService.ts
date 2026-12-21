@@ -110,16 +110,17 @@ export const fetchWalletBalances = async (networkId: string = 'ETHEREUM'): Promi
       return OK_BALANCE_RESULT;
     }
     const walletKind = inferWalletNetwork(selectedWallet.address);
-    if (walletKind === 'SOLANA' && upperNetworkId !== 'SOLANA') {
+    const nonEvm = upperNetworkId.startsWith('SOLANA') || upperNetworkId.startsWith('BITCOIN') || upperNetworkId === 'SUI' || upperNetworkId === 'SUI_TESTNET';
+    if (walletKind === 'SOLANA' && !upperNetworkId.startsWith('SOLANA')) {
       return OK_BALANCE_RESULT;
     }
-    if (walletKind === 'BITCOIN' && upperNetworkId !== 'BITCOIN') {
+    if (walletKind === 'BITCOIN' && !upperNetworkId.startsWith('BITCOIN')) {
       return OK_BALANCE_RESULT;
     }
-    if (walletKind === 'SUI' && upperNetworkId !== 'SUI') {
+    if (walletKind === 'SUI' && upperNetworkId !== 'SUI' && upperNetworkId !== 'SUI_TESTNET') {
       return OK_BALANCE_RESULT;
     }
-    if (walletKind === 'ETHEREUM' && ['SOLANA', 'BITCOIN', 'SUI'].includes(upperNetworkId)) {
+    if (walletKind === 'ETHEREUM' && nonEvm) {
       return OK_BALANCE_RESULT;
     }
 
@@ -128,13 +129,16 @@ export const fetchWalletBalances = async (networkId: string = 'ETHEREUM'): Promi
     // 根据网络类型选择不同的处理方式
     switch (upperNetworkId) {
       case 'SOLANA':
-        await fetchSolanaWalletBalances();
+      case 'SOLANA_DEVNET':
+        await fetchSolanaWalletBalances(upperNetworkId);
         break;
       case 'BITCOIN':
+      case 'BITCOIN_TESTNET':
         await fetchBTCWalletBalances();
         break;
       case 'SUI':
-        await fetchSuiWalletBalances();
+      case 'SUI_TESTNET':
+        await fetchSuiWalletBalances(upperNetworkId);
         break;
       default:
         // EVM兼容网络（Ethereum, Polygon, Arbitrum等）
@@ -421,13 +425,16 @@ export const fetchAllNetworkAssets = async (): Promise<BalanceFetchResult> => {
 
           switch (upperNetworkId) {
             case 'SOLANA':
-              await fetchSolanaWalletBalances();
+            case 'SOLANA_DEVNET':
+              await fetchSolanaWalletBalances(upperNetworkId);
               break;
             case 'BITCOIN':
+            case 'BITCOIN_TESTNET':
               await fetchBTCWalletBalances();
               break;
             case 'SUI':
-              await fetchSuiWalletBalances();
+            case 'SUI_TESTNET':
+              await fetchSuiWalletBalances(upperNetworkId);
               break;
             default:
               await fetchEVMWalletBalances(upperNetworkId, networkConfig);
@@ -476,13 +483,16 @@ export const fetchAssetsForNetwork = async (networkId: string) => {
 
     switch (upperNetworkId) {
       case 'SOLANA':
-        await fetchSolanaWalletBalances();
+      case 'SOLANA_DEVNET':
+        await fetchSolanaWalletBalances(upperNetworkId);
         break;
       case 'BITCOIN':
+      case 'BITCOIN_TESTNET':
         await fetchBTCWalletBalances();
         break;
       case 'SUI':
-        await fetchSuiWalletBalances();
+      case 'SUI_TESTNET':
+        await fetchSuiWalletBalances(upperNetworkId);
         break;
       default:
         await fetchEVMWalletBalances(upperNetworkId as any, networkConfig);

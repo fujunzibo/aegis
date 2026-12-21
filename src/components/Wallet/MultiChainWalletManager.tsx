@@ -167,18 +167,10 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
       'BASE': 'Base',
       'BNB': 'BNB Chain',
       'AVALANCHE': 'Avalanche',
-      'CELO': 'Celo',
-      'ZKSYNC_ERA': 'zkSync Era',
-      'WORLD_CHAIN': 'World Chain',
-      'ZORA': 'Zora',
-      'BLAST': 'Blast',
-      'MANTA': 'Manta',
-      'ALIENX': 'AlienX',
       'BITCOIN': '比特币',
       'SOLANA': 'Solana',
-      'SUI': 'Sui',
-      'AEGIS': 'Aegis Testnet',
-      'AEGIS_MAINNET': 'Aegis'
+      'AEGIS': `Aegis · ${t('common.testnet')}`,
+      'AEGIS_MAINNET': `Aegis · ${t('common.mainnet')}`
     };
     return networkNames[networkId] || networkId;
   };

@@ -188,21 +188,107 @@ html.extension-popup:has(.buy-crypto-panel) #root {
   height: 16px;
   flex: 0 0 auto;
   color: #9ca3af;
+  transition: transform 0.15s ease;
 }
-.network-picker-select {
-  position: absolute;
-  inset: 0;
+.network-picker-chevron.is-open {
+  transform: rotate(180deg);
+}
+button.network-picker {
   width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
+  border: 1px solid #e5e7eb;
+  font: inherit;
   cursor: pointer;
-  appearance: none;
+  text-align: left;
 }
-html.extension-popup .network-picker-select {
-  padding: 0 !important;
-  border: 0 !important;
-  font-size: 13px !important;
+.network-env-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+}
+.network-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  margin-top: 6px;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(17, 24, 39, 0.12);
+}
+.network-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 6px 4px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #111827;
+  text-align: left;
+}
+.network-menu-row.is-selected {
+  background: #f3f4f6;
+}
+.network-menu-row:hover {
+  background: #f9fafb;
+}
+.network-menu-all,
+.network-menu-chain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.network-menu-icon {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+}
+.network-menu-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.network-env-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 2px;
+  border-radius: 999px;
+  background: #eef0f3;
+}
+.network-env-switch button {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b7280;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.network-env-switch button.is-active {
+  background: #fff;
+  color: #111827;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.12);
 }
 .aegis-account-anchor {
   position: relative;
@@ -239,25 +325,132 @@ html.extension-popup .network-picker-select {
   top: calc(100% + 10px);
   left: 0;
   z-index: 60;
+  display: flex;
+  flex-direction: column;
   width: min(420px, calc(100vw - 16px));
-  max-height: min(480px, calc(100vh - 88px));
-  overflow: auto;
+  max-height: min(520px, calc(100vh - 88px));
+  overflow: hidden;
   padding: 8px;
   border: 1px solid #e5e7eb;
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 16px 40px rgba(17, 24, 39, 0.18);
 }
+.aegis-account-accounts {
+  min-height: 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.aegis-account-networks {
+  flex: 0 0 auto;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e5e7eb;
+}
+.wallet-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 6px;
+  border-radius: 10px;
+}
+.wallet-row:has(.wallet-card-actions-confirm) {
+  flex-wrap: wrap;
+}
+.wallet-row-actions.wallet-card-actions-confirm button {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.wallet-row.is-selected {
+  background: #eff6ff;
+}
+.wallet-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.wallet-row .wallet-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+}
+.wallet-address {
+  flex: 0 0 auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: #6b7280;
+}
+.wallet-row-check {
+  flex: 0 0 auto;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 700;
+}
+.wallet-row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+.wallet-row-actions.wallet-card-actions-confirm {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+.wallet-icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #4b5563;
+  font-size: 14px;
+  line-height: 26px;
+  cursor: pointer;
+}
+.wallet-icon-btn:hover {
+  background: #f3f4f6;
+  color: #111827;
+}
+.wallet-icon-btn.is-danger {
+  color: #dc2626;
+}
+.wallet-icon-btn.is-danger:hover {
+  background: #fef2f2;
+}
 html.extension-popup .app-header h1 .font-bold {
   display: none;
 }
 .phantom-total {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 .phantom-total-value {
+  flex: 1 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 1.75rem;
   line-height: 1.1;
   font-weight: 700;
@@ -266,7 +459,11 @@ html.extension-popup .app-header h1 .font-bold {
 .phantom-total-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
   gap: 8px;
+  max-width: 100%;
+  margin-left: auto;
 }
 .import-token-open {
   height: 32px;
@@ -615,13 +812,34 @@ html.extension-popup textarea {
   padding-bottom: 0.4rem !important;
 }
 
-/* 手机上左右滑动查看完整表格，页面本身仍可上下滑动 */
+/* 窄表横向滚动：电脑显示滚动条，手机用手指滑动。页面本身仍可上下滑动 */
 .table-scroll {
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
   overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #f1f5f9;
+}
+.table-scroll::-webkit-scrollbar {
+  height: 10px;
+}
+.table-scroll::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+.table-scroll::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 5px;
+}
+@media (pointer: coarse) {
+  .table-scroll {
+    scrollbar-width: none;
+  }
+  .table-scroll::-webkit-scrollbar {
+    display: none;
+    height: 0;
+  }
 }
 .table-scroll table {
   width: max-content;
@@ -632,6 +850,40 @@ html.extension-popup textarea {
   top: 0;
   z-index: 1;
   background: #f9fafb;
+}
+
+.table-scroll table.market-table.is-compact {
+  width: max-content;
+  min-width: max-content;
+}
+.market-table.is-compact .market-col-resizer,
+.market-table.is-compact .market-row-resizer {
+  display: none;
+}
+.market-table.is-compact th {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.market-table.is-compact th:first-child,
+.market-table.is-compact td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #fff;
+}
+.market-table.is-compact thead th:first-child {
+  top: 0;
+  z-index: 3;
+  background: #f9fafb;
+}
+.market-table.is-compact tbody tr:hover td:first-child {
+  background: #f9fafb;
+}
+.market-table.is-compact td:not(:first-child) {
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .table-scroll table.market-table {

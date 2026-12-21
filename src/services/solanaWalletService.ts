@@ -149,7 +149,7 @@ export const getSplTokenBalance = async (
 };
 
 // 获取Solana钱包所有资产余额
-export const fetchSolanaWalletBalances = async () => {
+export const fetchSolanaWalletBalances = async (networkId = 'SOLANA') => {
   let published = false;
   try {
     const selectedWallet = store.getState().user.selectedWallet;
@@ -164,7 +164,9 @@ export const fetchSolanaWalletBalances = async () => {
       return;
     }
 
-    const connection = await createWorkingSolanaConnection('processed');
+    const { findNetwork } = await import('./customNetworks');
+    const rpcUrl = networkId === 'SOLANA' ? undefined : findNetwork(networkId)?.rpcUrl;
+    const connection = await createWorkingSolanaConnection('processed', rpcUrl);
     const owner = new PublicKey(selectedWallet.address);
     const { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } = await import('@solana/spl-token');
 

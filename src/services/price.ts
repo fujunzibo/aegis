@@ -1,4 +1,6 @@
+import { Contract, JsonRpcProvider, formatUnits } from 'ethers';
 import { NETWORKS } from '../utils/constants';
+import { AEGIS_POOLS } from './liquidity/aegisPools';
 import { websocketPriceService } from './websocketPriceService';
 import { dynamicTokenService } from './dynamicTokenService';
 
@@ -16,6 +18,7 @@ interface TokenPriceRequest {
 type SupportedNetworks = keyof typeof NETWORKS;
 
 const PRICE_CACHE = new Map<string, PriceCacheEntry>();
+const AEGIS_POOL_PRICE_CACHE = new Map<string, { price: number; at: number }>();
 const PRICE_HISTORY_LENGTH = 5; // 保留最近5个价格点
 const PRICE_CHANGE_THRESHOLD = 0.02; // 2%价格变化阈值
 
@@ -169,10 +172,48 @@ const getEnhancedDefaultPrice = (symbol: string): number => {
   return 0;
 };
 
+async function aegisWrappedPrice(network: 'AEGIS' | 'AEGIS_MAINNET'): Promise<number> {
+  const cached = AEGIS_POOL_PRICE_CACHE.get(network);
+  if (cached && Date.now() - cached.at < 30000) return cached.price;
+  const deployment = AEGIS_POOLS[network];
+  const chain = NETWORKS[network];
+  const provider = new JsonRpcProvider(chain.rpcUrl, chain.chainId, { staticNetwork: true });
+  const pool = new Contract(deployment.pool, [
+    'function pairId(address,address) view returns (bytes32)',
+    'function pairs(bytes32) view returns (address token0, address token1, uint256 reserve0, uint256 reserve1)'
+  ], provider);
+  const id: string = await pool.pairId(deployment.waeg, deployment.usdae);
+  const pair = await pool.pairs(id);
+  const reserve0 = BigInt(pair.reserve0);
+  const reserve1 = BigInt(pair.reserve1);
+  if (reserve0 === 0n || reserve1 === 0n) {
+    AEGIS_POOL_PRICE_CACHE.set(network, { price: 0, at: Date.now() });
+    return 0;
+  }
+  const waegIs0 = String(pair.token0).toLowerCase() === deployment.waeg.toLowerCase();
+  const reserveWaeg = waegIs0 ? reserve0 : reserve1;
+  const reserveUsd = waegIs0 ? reserve1 : reserve0;
+  const price = Number(formatUnits(reserveUsd * 10n ** 18n / reserveWaeg, 18));
+  AEGIS_POOL_PRICE_CACHE.set(network, { price, at: Date.now() });
+  return price;
+}
+
 /**
  * 获取代币价格（使用WebSocket实时数据）
  */
 export const getTokenPrice = async (symbol: string, network: SupportedNetworks = 'ETHEREUM'): Promise<number> => {
+  if (network === 'AEGIS' || network === 'AEGIS_MAINNET') {
+    const upper = symbol.toUpperCase();
+    if (upper === 'USDAE') return 1;
+    if (upper === 'AEG' || upper === 'WAEG') {
+      try {
+        return await aegisWrappedPrice(network);
+      } catch (error) {
+        console.warn('读取 Aegis 资金池价格失败', error);
+        return 0;
+      }
+    }
+  }
   try {
     console.log(`🔍 Getting price for ${symbol} on ${network}`);
     
@@ -300,6 +341,12 @@ export const getBatchTokenPrices = async (tokens: TokenPriceRequest[]): Promise<
     try {
       const cacheKey = `${symbol}_${network}`;
       const upperSymbol = symbol.toUpperCase();
+      const aegisLocked = (network === 'AEGIS' || network === 'AEGIS_MAINNET')
+        && (upperSymbol === 'USDAE' || upperSymbol === 'AEG' || upperSymbol === 'WAEG');
+      if (aegisLocked) {
+        tokensNeedingFallback.push({ symbol, network });
+        continue;
+      }
       
       const wsPriceData = allWebSocketPrices.get(upperSymbol);
       if (wsPriceData && wsPriceData.price > 0) {

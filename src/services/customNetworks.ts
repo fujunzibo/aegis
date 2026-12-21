@@ -100,7 +100,9 @@ export function resolveNetworkConfig(networkId: string) {
 }
 
 export function listActiveNetworkIds(): string[] {
-  return getNetworkSnapshot().visible.map((network) => network.id);
+  return getNetworkSnapshot().visible
+    .filter((network) => network.environment !== 'testnet')
+    .map((network) => network.id);
 }
 
 export function addCustomNetwork(input: {

@@ -79,6 +79,10 @@
     "volume": "حجم التداول 24 ساعة",
     "marketCap": "القيمة السوقية",
     "watchlist": "قائمة المراقبة",
+    "priceTab": "السعر",
+    "detailTab": "التفاصيل",
+    "capShort": "القيمة",
+    "volumeShort": "الحجم",
     "priceChart": "اتجاه السعر",
     "timeframes": {
       "1s": "1 ثانية",

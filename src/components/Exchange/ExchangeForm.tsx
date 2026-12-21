@@ -14,11 +14,24 @@ import { solanaSwapService } from '../../services/solanaSwapService';
 import { TokenConfigChecker } from '../../utils/tokenConfigChecker';
 import { ApprovalChecker } from '../../utils/approvalChecker';
 import TokenApprovalModal from '../ui/TokenApprovalModal';
-import { TransactionDebugger } from '../../utils/transactionDebugger';
-import { TransactionErrorDiagnostics } from '../../utils/transactionErrorDiagnostics';
-import { TransactionFixer } from '../../utils/transactionFixer';
+import { formatUnits, parseUnits } from 'ethers';
 import { NETWORKS } from '../../utils/constants';
 import OrderTicket from './OrderTicket';
+import LiquidityPanel from './LiquidityPanel';
+import {
+  BRIDGE_ENVS,
+  bridgeCrossNetworkHint,
+  bridgeDecimals,
+  bridgeDestinations,
+  bridgeGateway,
+  bridgeReceiveAmount,
+  bridgeSourceChainId,
+  bridgeSourceNetwork,
+  readBridgeBalances,
+  resolveBridgeRoute,
+  signingAddressFromKey,
+  submitBridge
+} from '../../services/bridgeService';
 
 interface TokenData {
   symbol: string;
@@ -50,12 +63,18 @@ const getChainIdFromNetwork = (networkId: string): number => {
   return network?.chainId || 1; // 默认返回以太坊主网
 };
 
+const notifySwap = (ok: boolean, detail: string) => {
+  const text = detail.replace(/\s+/g, ' ').trim();
+  const brief = text.length > 240 ? `${text.slice(0, 240)}…` : text;
+  window.alert(ok ? `兑换成功。${brief}` : `兑换失败。${brief || '请稍后重试'}`);
+};
+
 const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete }) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const ENABLE_PREAPPROVAL_CHECK = false;
   const [selectedNetwork, setSelectedNetwork] = useState(ALL_NETWORKS_ID);
-  const [fromTokenKey, setFromTokenKey] = useState(initialAsset ? `${initialAsset.symbol}-${initialAsset.network}` : '');
+  const [fromTokenKey, setFromTokenKey] = useState(initialAsset ? `${initialAsset.symbol.toUpperCase()}-${initialAsset.network}` : '');
   const [toTokenKey, setToTokenKey] = useState('');
   const [amount, setAmount] = useState('');
   const [tokens, setTokens] = useState<TokenData[]>([]);
@@ -68,9 +87,18 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
   });
   // 统一价格源的兑换比率（系统一致）
   const [unifiedRate, setUnifiedRate] = useState<string>('');
+  const [bridgeBalances, setBridgeBalances] = useState<Array<{
+    symbol: string;
+    name: string;
+    balance: string;
+    address: string;
+    decimals: number;
+    network: string;
+  }> | null>(null);
+  const [bridgePayers, setBridgePayers] = useState<Record<string, string>>({});
   
   // 授权弹窗相关状态
-  const [tradeMode, setTradeMode] = useState<'pool' | 'book'>('pool');
+  const [tradeMode, setTradeMode] = useState<'pool' | 'liquidity' | 'book'>('pool');
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [approvalTokenInfo, setApprovalTokenInfo] = useState<{
     address: string;
@@ -91,24 +119,11 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     return `${token.symbol} - ${token.name} (${balance.toFixed(6)}) [${token.network}]`;
   };
 
-  const getTokenKey = (token: TokenData) => `${token.symbol}-${token.network}`;
+  const getTokenKey = (token: TokenData) => `${token.symbol.toUpperCase()}-${token.network}`;
 
   const convertToToken = useCallback((tokenData: TokenData): Token => {
     // 根据网络获取正确的 chainId
-    const getChainId = (network: string): number => {
-      const chainIds: { [key: string]: number } = {
-        'ETHEREUM': 1,
-        'OPTIMISM': 10,
-        'ARBITRUM': 42161,
-        'POLYGON': 137,
-        'BSC': 56,
-        'AVALANCHE': 43114,
-        'BLAST': 81457,
-        'MANTA': 169,
-        'ALIENX': Number(import.meta.env.VITE_ALIENX_CHAIN_ID) || 1
-      };
-      return chainIds[network] || 1;
-    };
+    const getChainId = (network: string): number => getChainIdFromNetwork(network);
 
     // 添加代币配置检查（仅在开发模式下）
     if (process.env.NODE_ENV === 'development' && tokenData.symbol === 'ETH' && tokenData.network === 'ETHEREUM') {
@@ -156,9 +171,10 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         console.log('  - 从getCryptoList获取的USDC价格:', priceMap.get('USDC')?.price);
         
         const tokenList = Object.values(TOKENS).map(token => {
-          const cryptoInfo = priceMap.get(token.symbol) || { price: '0', icon: `/icons/${token.symbol.toLowerCase()}.svg` };
+          const symbol = token.symbol.toUpperCase();
+          const cryptoInfo = priceMap.get(symbol) || priceMap.get(token.symbol) || { price: '0', icon: `/icons/${symbol.toLowerCase()}.svg` };
           return {
-            symbol: token.symbol,
+            symbol,
             name: token.name,
             balance: '0',
             icon: cryptoInfo.icon,
@@ -170,7 +186,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         });
 
         // 若 initialAsset 不在 TOKENS 配置中，补充到列表最前，确保可选中
-        if (initialAsset && !tokenList.find(t => t.symbol === initialAsset.symbol && t.network === initialAsset.network)) {
+        if (initialAsset && !tokenList.find(t => t.symbol.toUpperCase() === initialAsset.symbol.toUpperCase() && t.network === initialAsset.network)) {
           const priceIcon = priceMap.get(initialAsset.symbol) || { price: initialAsset.price || '0', icon: initialAsset.icon || `/icons/${initialAsset.symbol.toLowerCase()}.svg` };
           tokenList.unshift({
             symbol: initialAsset.symbol,
@@ -254,6 +270,70 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     return () => clearInterval(intervalId);
   }, []);
 
+  useEffect(() => {
+    const payers = wallets.filter((wallet) => signingAddressFromKey(wallet.privateKey));
+    if (payers.length === 0) {
+      setBridgeBalances(null);
+      setBridgePayers({});
+      return;
+    }
+    let cancelled = false;
+    Promise.all(payers.map(async (wallet) => {
+      const address = signingAddressFromKey(wallet.privateKey);
+      const balances = await readBridgeBalances(address);
+      return { privateKey: wallet.privateKey || '', balances };
+    })).then((rows) => {
+      if (cancelled) return;
+      const units = (value: string, decimals: number) => {
+        try { return parseUnits(value || '0', decimals); } catch { return 0n; }
+      };
+      const specs = (['testnet', 'mainnet'] as const).flatMap((env) => {
+        const config = BRIDGE_ENVS[env];
+        return [
+          { env, field: 'aeg' as const, symbol: 'AEG', name: 'Aegis', address: 'native', network: config.aegisNetwork, decimals: 18 },
+          { env, field: 'weth' as const, symbol: 'WETH', name: 'Wrapped Ether', address: config.aegis.wrapped, network: config.aegisNetwork, decimals: 18 },
+          { env, field: 'eth' as const, symbol: 'ETH', name: 'Ethereum', address: 'native', network: config.ethNetwork, decimals: 18 },
+          { env, field: 'waeg' as const, symbol: 'WAEG', name: 'Wrapped AEG', address: config.ethereum.wrapped, network: config.ethNetwork, decimals: 18 },
+          { env, field: 'usdcEth' as const, symbol: 'USDC', name: 'USD Coin', address: config.stables.usdc.official, network: config.ethNetwork, decimals: 6 },
+          { env, field: 'usdcAegis' as const, symbol: 'USDC', name: 'Bridged USDC', address: config.stables.usdc.wrapped, network: config.aegisNetwork, decimals: 6 },
+          { env, field: 'usdtEth' as const, symbol: 'USDT', name: 'Tether USD', address: config.stables.usdt.official, network: config.ethNetwork, decimals: 6 },
+          { env, field: 'usdtAegis' as const, symbol: 'USDT', name: 'Bridged USDT', address: config.stables.usdt.wrapped, network: config.aegisNetwork, decimals: 6 }
+        ];
+      });
+      const owners: Record<string, string> = {};
+      const next = specs.map((spec) => {
+        let total = 0n;
+        let best = 0n;
+        for (const row of rows) {
+          const amount = units(row.balances[spec.env][spec.field], spec.decimals);
+          total += amount;
+          if (amount > best) {
+            best = amount;
+            owners[`${spec.symbol}-${spec.network}`] = row.privateKey;
+          }
+        }
+        return {
+          symbol: spec.symbol,
+          name: spec.name,
+          balance: formatUnits(total, spec.decimals),
+          address: spec.address,
+          decimals: spec.decimals,
+          network: spec.network
+        };
+      });
+      setBridgeBalances(next);
+      setBridgePayers(owners);
+    }).catch(() => {
+      if (!cancelled) {
+        setBridgeBalances(null);
+        setBridgePayers({});
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [wallets]);
+
   // 可用代币列表
   const availableTokens = useMemo(() => {
     const ensureInitialPresent = (list: TokenData[]) => {
@@ -292,7 +372,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       .map(asset => {
         // 查找对应的代币配置以获取图标和价格
         const tokenConfig = tokens.find(
-          token => token.symbol === asset.symbol && token.network === asset.network
+          token => token.symbol.toUpperCase() === asset.symbol.toUpperCase() && token.network === asset.network
         );
 
         return {
@@ -311,28 +391,77 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         parseFloat(a.balance) * parseFloat(a.price)
       );
 
+    for (const bridgeToken of bridgeBalances || []) {
+      if (!(parseFloat(bridgeToken.balance) > 0)) continue;
+      if (bridgeToken.symbol !== 'AEG' && bridgeToken.symbol !== 'ETH' && !bridgeToken.address) continue;
+      if ((bridgeToken.symbol === 'USDC' || bridgeToken.symbol === 'USDT') && !/^0x[0-9a-fA-F]{40}$/.test(bridgeToken.address || '')) continue;
+      const index = list.findIndex(token => token.symbol.toUpperCase() === bridgeToken.symbol && token.network === bridgeToken.network);
+      if (index >= 0) {
+        list[index] = {
+          ...list[index],
+          balance: bridgeToken.balance,
+          address: bridgeToken.address || list[index].address
+        };
+      } else {
+        list.push({
+          symbol: bridgeToken.symbol,
+          name: bridgeToken.name,
+          balance: bridgeToken.balance,
+          icon: bridgeToken.symbol === 'AEG' || bridgeToken.symbol === 'WAEG'
+            ? '/icons/aegis.svg'
+            : bridgeToken.symbol === 'USDC' || bridgeToken.symbol === 'USDT'
+              ? '/icons/usdc.png'
+              : `/icons/${bridgeToken.symbol.toLowerCase()}.svg`,
+          price: '0',
+          address: bridgeToken.address || 'native',
+          decimals: bridgeToken.decimals || 18,
+          network: bridgeToken.network
+        });
+      }
+    }
+
     console.log('🔍 最终可用代币列表:');
     list.forEach(token => {
       console.log(`  - ${token.symbol} (${token.network}): ${token.balance}`);
     });
 
     return ensureInitialPresent(list);
-  }, [selectedWallet, assets, tokens, initialAsset]);
+  }, [selectedWallet, assets, tokens, initialAsset, bridgeBalances]);
 
-  // 可接收代币列表（恢复为仅同网络代币）
   const availableToTokens = useMemo(() => {
     if (!fromTokenKey || tokens.length === 0) return [];
 
-    const fromToken = tokens.find(t => getTokenKey(t) === fromTokenKey);
+    const fromToken = tokens.find(t => getTokenKey(t) === fromTokenKey)
+      || availableTokens.find(t => getTokenKey(t) === fromTokenKey);
     if (!fromToken) return [];
 
-    return tokens
+    const merged = [...tokens];
+    for (const dest of bridgeDestinations(fromToken)) {
+      const key = `${dest.symbol.toUpperCase()}-${dest.network}`;
+      if (!merged.some(token => getTokenKey(token) === key)) {
+        merged.push({
+          symbol: dest.symbol,
+          name: dest.name,
+          balance: '0',
+          icon: `/icons/${dest.symbol.toLowerCase()}.svg`,
+          price: '0',
+          address: dest.address,
+          decimals: dest.decimals,
+          network: dest.network
+        });
+      }
+    }
+
+    return merged
       .filter(token => {
         if (getTokenKey(token) === fromTokenKey) return false;
-        if (selectedNetwork !== ALL_NETWORKS_ID) {
-          return token.network === selectedNetwork;
+        const sameNetwork = token.network === fromToken.network;
+        if (sameNetwork) {
+          if (selectedNetwork !== ALL_NETWORKS_ID && selectedNetwork !== fromToken.network) return false;
+          return selectedNetwork === ALL_NETWORKS_ID || token.network === selectedNetwork;
         }
-        return true;
+        if (!resolveBridgeRoute(fromToken, token)) return false;
+        return selectedNetwork === ALL_NETWORKS_ID || token.network === selectedNetwork;
       })
       .sort((a, b) => {
         if (a.network !== b.network) {
@@ -340,7 +469,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         }
         return a.symbol.localeCompare(b.symbol);
       });
-  }, [tokens, fromTokenKey, selectedNetwork]);
+  }, [tokens, availableTokens, fromTokenKey, selectedNetwork]);
 
 // 计算兑换信息
   useEffect(() => {
@@ -360,11 +489,46 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
           setError('');
         }
 
-        const fromTokenData = tokens.find(t => getTokenKey(t) === fromTokenKey);
-        const toTokenData = tokens.find(t => getTokenKey(t) === toTokenKey);
+        const fromTokenData = tokens.find(t => getTokenKey(t) === fromTokenKey)
+          || availableTokens.find(t => getTokenKey(t) === fromTokenKey);
+        const toTokenData = tokens.find(t => getTokenKey(t) === toTokenKey)
+          || availableToTokens.find(t => getTokenKey(t) === toTokenKey);
 
         if (!fromTokenData || !toTokenData) {
           throw new Error('无效的代币选择');
+        }
+
+        if (fromTokenData.network !== toTokenData.network) {
+          const direction = resolveBridgeRoute(fromTokenData, toTokenData);
+          if (!direction) {
+            throw new Error(bridgeCrossNetworkHint(fromTokenData.network, toTokenData.network));
+          }
+          const bridged = bridgeReceiveAmount(amount, bridgeDecimals(direction));
+          if (isMounted) {
+            setExchangeInfo({
+              amountOut: bridged.estimatedAmount,
+              estimatedAmount: bridged.estimatedAmount,
+              priceImpact: 0,
+              gasEstimate: '0',
+              gasFee: '0',
+              gasFeeToken: fromTokenData.network === 'AEGIS' || fromTokenData.network === 'AEGIS_MAINNET' ? 'AEG' : 'ETH',
+              poolFee: bridged.fee,
+              serviceFee: '0',
+              exchangeRate: (Number(bridged.estimatedAmount) / Number(amount)).toFixed(6),
+              route: [fromTokenData.symbol, toTokenData.symbol],
+              fee: 1,
+              dexInfo: {
+                name: 'Aegis 跨链桥',
+                router: bridgeGateway(direction),
+                type: 'bridge',
+                serviceFeeAddress: bridgeGateway(direction),
+                serviceFeePercent: 0.01,
+                network: bridgeSourceNetwork(direction),
+                chainId: bridgeSourceChainId(direction)
+              }
+            });
+          }
+          return;
         }
 
         console.log('🔍 代币数据来源检查:');
@@ -442,7 +606,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       isMounted = false;
       clearTimeout(debounceTimeout);
     };
-  }, [fromTokenKey, toTokenKey, amount]);
+  }, [fromTokenKey, toTokenKey, amount, tokens, availableTokens, availableToTokens]);
 
   // 使用统一价格服务计算兑换比率，确保与系统其它位置一致
   useEffect(() => {
@@ -503,7 +667,7 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
   useEffect(() => {
     if (initialAsset) {
-      const token = tokens.find(t => t.symbol === initialAsset.symbol && t.network === initialAsset.network);
+      const token = tokens.find(t => t.symbol.toUpperCase() === initialAsset.symbol.toUpperCase() && t.network === initialAsset.network);
       if (token) {
         setFromTokenKey(`${token.symbol}-${token.network}`);
         setAmount(initialAsset.balance);
@@ -561,11 +725,51 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       setError('');
       setTransactionStatus({ status: 'pending' });
 
-      const fromTokenData = tokens.find(t => getTokenKey(t) === fromTokenKey);
-      const toTokenData = tokens.find(t => getTokenKey(t) === toTokenKey);
+      const fromTokenData = tokens.find(t => getTokenKey(t) === fromTokenKey)
+        || availableTokens.find(t => getTokenKey(t) === fromTokenKey);
+      const toTokenData = tokens.find(t => getTokenKey(t) === toTokenKey)
+        || availableToTokens.find(t => getTokenKey(t) === toTokenKey);
 
       if (!fromTokenData || !toTokenData) {
         throw new Error('无效的代币选择');
+      }
+
+      if (fromTokenData.network !== toTokenData.network) {
+        const direction = resolveBridgeRoute(fromTokenData, toTokenData);
+        if (!direction) {
+          throw new Error(bridgeCrossNetworkHint(fromTokenData.network, toTokenData.network));
+        }
+        const bridgeKey = bridgePayers[fromTokenKey] || selectedWallet.privateKey;
+        if (!bridgeKey) throw new Error('当前钱包无法签名');
+        const recipient = signingAddressFromKey(bridgeKey);
+        if (!recipient) throw new Error('签名地址无效');
+        const sourceBalance = availableTokens.find(t => getTokenKey(t) === fromTokenKey)?.balance || fromTokenData.balance || '0';
+        if (parseFloat(sourceBalance) < parseFloat(amount)) {
+          throw new Error('余额不足，请检查账户余额。');
+        }
+        const txHash = await submitBridge(direction, bridgeKey, recipient, amount);
+        try {
+          const { clearBalanceCache } = await import('../../services/balance');
+          const { fetchAssetsForNetwork } = await import('../../services/walletService');
+          clearBalanceCache();
+          await fetchAssetsForNetwork(fromTokenData.network);
+          await fetchAssetsForNetwork(toTokenData.network);
+        } catch (refreshErr) {
+          console.warn('刷新跨链资产失败:', refreshErr);
+        }
+        const waitNote = '源链交易已确认，对端到账要等中继处理。';
+        setTransactionStatus({
+          status: 'success',
+          hash: txHash,
+          message: waitNote
+        });
+        notifySwap(true, `${waitNote} 交易哈希 ${txHash}`);
+        setAmount('');
+        setFromTokenKey('');
+        setToTokenKey('');
+        setTransactionStatus({ status: 'idle' });
+        onComplete?.();
+        return;
       }
 
       const fromToken = convertToToken(fromTokenData);
@@ -746,240 +950,28 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
 
       // 原生代币余额也由统一刷新
 
+      const successDetail = txHash ? `交易哈希 ${txHash}` : '';
       setTransactionStatus({
         status: 'success',
         hash: txHash,
-        message: '交易成功！'
+        message: '兑换成功'
       });
-
-      setTimeout(() => {
-        setAmount('');
-        setFromTokenKey('');
-        setToTokenKey('');
-        setTransactionStatus({ status: 'idle' });
-        onComplete?.();
-      }, 2000);
+      notifySwap(true, successDetail);
+      setAmount('');
+      setFromTokenKey('');
+      setToTokenKey('');
+      setTransactionStatus({ status: 'idle' });
+      onComplete?.();
 
     } catch (error) {
+      const message = error instanceof Error ? error.message : '兑换失败';
       console.error('交易失败:', error);
-      
-      // 运行交易调试和错误诊断
-      try {
-        const fromTokenData = tokens.find(t => getTokenKey(t) === fromTokenKey);
-        const toTokenData = tokens.find(t => getTokenKey(t) === toTokenKey);
-        
-        if (fromTokenData && toTokenData && selectedWallet) {
-          console.log('运行交易调试...');
-          const networkName = (fromTokenData.network || '').toUpperCase();
-          const isSolanaSwap = networkName === 'SOLANA';
-          
-          // 首先尝试从错误信息中提取交易哈希进行诊断（仅 EVM）
-          let diagnosis = null;
-          const errorString = error instanceof Error ? error.message : String(error);
-          const txHashMatch = errorString.match(/0x[a-fA-F0-9]{64}/);
-          
-          if (!isSolanaSwap && txHashMatch) {
-            console.log('🔍 发现交易哈希，开始错误诊断...');
-            try {
-              diagnosis = await TransactionErrorDiagnostics.diagnoseTransactionError(
-                txHashMatch[0],
-                fromTokenData.network,
-                fromTokenData.address,
-                toTokenData.address,
-                amount,
-                selectedWallet.address
-              );
-              console.log('错误诊断结果:', diagnosis);
-            } catch (diagError) {
-              console.warn('错误诊断失败:', diagError);
-            }
-          }
-          
-          const debugResult = await TransactionDebugger.debugTransaction(
-            selectedWallet.address,
-            fromTokenData.address,
-            toTokenData.address,
-            amount,
-            fromTokenData.network
-          );
-          
-          const report = TransactionDebugger.generateDebugReport(
-            debugResult,
-            selectedWallet.address,
-            fromTokenData.address,
-            toTokenData.address,
-            {
-              network: fromTokenData.network,
-              originalError: errorString
-            }
-          );
-          
-          // 添加错误诊断信息到报告
-          let enhancedReport = report;
-          if (diagnosis) {
-            enhancedReport += `\n\n🔍 错误诊断结果
-═══════════════════════════════════════
-错误类型: ${diagnosis.errorType}
-错误信息: ${diagnosis.message}
-是否可修复: ${diagnosis.isFixable ? '是' : '否'}
-
-建议解决方案:
-${diagnosis.suggestions.map((suggestion, index) => `${index + 1}. ${suggestion}`).join('\n')}`;
-          }
-          
-          console.log('交易调试报告:', enhancedReport);
-          
-          // 显示调试结果 - 包含错误诊断信息
-          const hasIssues = debugResult.issues && debugResult.issues.length > 0;
-          const hasDiagnosis = diagnosis && diagnosis.isFixable;
-          
-          let confirmMessage = `交易失败！`;
-          if (hasIssues) {
-            confirmMessage += `发现 ${debugResult.issues.length} 个问题。`;
-          }
-          if (hasDiagnosis && diagnosis) {
-            confirmMessage += `\n\n🔍 错误诊断: ${diagnosis.message}`;
-            confirmMessage += `\n\n建议解决方案:\n${diagnosis.suggestions.slice(0, 3).join('\n')}`;
-          }
-          confirmMessage += `\n\n是否查看详细调试报告？`;
-          
-          const shouldShowReport = window.confirm(confirmMessage);
-          
-          if (shouldShowReport) {
-            const reportWindow = window.open('', '_blank');
-            if (reportWindow) {
-              reportWindow.document.write(`
-                <html>
-                  <head>
-                    <title>交易失败调试报告</title>
-                    <style>
-                      body { font-family: monospace; margin: 20px; }
-                      .success { color: green; }
-                      .error { color: red; }
-                      .warning { color: orange; }
-                      .info { color: blue; }
-                      .diagnosis { background-color: #f0f8ff; padding: 10px; border-left: 4px solid #007acc; margin: 10px 0; }
-                    </style>
-                  </head>
-                  <body>
-                    <pre style="white-space: pre-wrap;">${enhancedReport}</pre>
-                  </body>
-                </html>
-              `);
-            }
-          }
-          
-          // 如果诊断显示可修复的问题，提供自动修复选项
-          if (diagnosis && diagnosis.isFixable) {
-            const shouldAutoFix = window.confirm(
-              `检测到可修复的问题: ${diagnosis.message}\n\n` +
-              `是否尝试自动修复？\n\n` +
-              `修复将包括:\n` +
-              `• 检查并修复代币授权\n` +
-              `• 调整滑点设置\n` +
-              `• 验证交易参数`
-            );
-            
-            if (shouldAutoFix && fromTokenData && toTokenData && selectedWallet) {
-              try {
-                console.log('🔧 开始自动修复交易问题...');
-                
-                const fixResults = await TransactionFixer.fixTransactionIssues(
-                  fromTokenData.address,
-                  toTokenData.address,
-                  amount,
-                  selectedWallet.address,
-                  fromTokenData.network,
-                  2.0 // 当前滑点
-                );
-                
-                const fixReport = TransactionFixer.generateFixReport(fixResults);
-                console.log('修复报告:', fixReport);
-                
-                if (fixResults.overallSuccess) {
-                  const shouldRetry = window.confirm(
-                    `✅ 自动修复完成！\n\n${fixReport}\n\n是否重新尝试交易？`
-                  );
-                  
-                  if (shouldRetry) {
-                    // 重新尝试交易
-                    console.log('🔄 重新尝试交易...');
-                    // 这里可以重新调用交易逻辑
-                    window.location.reload(); // 简单的方式：刷新页面
-                  }
-                } else {
-                  window.alert(`❌ 自动修复部分失败:\n\n${fixReport}`);
-                }
-              } catch (fixError) {
-                console.error('自动修复失败:', fixError);
-                window.alert(`❌ 自动修复失败: ${fixError instanceof Error ? fixError.message : '未知错误'}`);
-              }
-            }
-          }
-        }
-      } catch (debugError) {
-        console.warn('调试失败:', debugError);
-        
-        // 即使调试失败，也显示基本错误信息
-        const shouldShowBasicReport = window.confirm(
-          `交易失败！调试工具无法运行。\n\n` +
-          `错误信息: ${debugError instanceof Error ? debugError.message : '未知错误'}\n\n` +
-          `是否查看基本错误信息？`
-        );
-        
-        if (shouldShowBasicReport) {
-          const basicReport = `
-🔍 交易失败基本报告
-═══════════════════════════════════════
-
-📊 基本信息:
-• 钱包地址: ${selectedWallet.address}
-• 输入代币: ${fromToken?.symbol || 'Unknown'} (${fromToken?.address || 'Unknown'})
-• 输出代币: ${toToken?.symbol || 'Unknown'} (${toToken?.address || 'Unknown'})
-• 交易金额: ${amount}
-
-❌ 错误信息:
-${error instanceof Error ? error.message : '未知错误'}
-
-💡 建议解决方案:
-1. 检查网络连接
-2. 确认代币地址正确
-3. 检查账户余额
-4. 尝试增加滑点容忍度
-5. 检查Gas价格设置
-
-🔗 相关链接:
-• 钱包地址: https://etherscan.io/address/${selectedWallet.address}
-          `;
-          
-          const reportWindow = window.open('', '_blank');
-          if (reportWindow) {
-            reportWindow.document.write(`
-              <html>
-                <head>
-                  <title>交易失败基本报告</title>
-                  <style>
-                    body { font-family: monospace; margin: 20px; }
-                    .success { color: green; }
-                    .error { color: red; }
-                    .warning { color: orange; }
-                    .info { color: blue; }
-                  </style>
-                </head>
-                <body>
-                  <pre style="white-space: pre-wrap;">${basicReport}</pre>
-                </body>
-              </html>
-            `);
-          }
-        }
-      }
-      
-      setError(error instanceof Error ? error.message : '交易失败');
+      setError(message);
       setTransactionStatus({
         status: 'error',
-        message: error instanceof Error ? error.message : '交易失败'
+        message
       });
+      notifySwap(false, message);
     } finally {
       setIsCalculating(false);
     }
@@ -1035,17 +1027,17 @@ ${error instanceof Error ? error.message : '未知错误'}
         }
       }
       
-      setTransactionStatus({ status: 'success', hash: txHash });
+      setTransactionStatus({ status: 'success', hash: txHash, message: '兑换成功' });
       setError('');
-      
-      if (onComplete) {
-        onComplete();
-      }
+      notifySwap(true, txHash ? `交易哈希 ${txHash}` : '');
+      onComplete?.();
       
     } catch (error) {
+      const message = error instanceof Error ? error.message : '未知错误';
       console.error('授权后交易失败:', error);
-      setError(`交易失败: ${error instanceof Error ? error.message : '未知错误'}`);
-      setTransactionStatus({ status: 'error', message: error instanceof Error ? error.message : '未知错误' });
+      setError(`兑换失败: ${message}`);
+      setTransactionStatus({ status: 'error', message });
+      notifySwap(false, message);
     } finally {
       setIsCalculating(false);
       setPendingTradeParams(null);
@@ -1067,33 +1059,43 @@ ${error instanceof Error ? error.message : '未知错误'}
     );
   }
 
-  const fromToken = tokens.find(t => getTokenKey(t) === fromTokenKey);
-  const toToken = tokens.find(t => getTokenKey(t) === toTokenKey);
-
+  const fromToken = tokens.find(t => getTokenKey(t) === fromTokenKey)
+    || availableTokens.find(t => getTokenKey(t) === fromTokenKey);
+  const toToken = tokens.find(t => getTokenKey(t) === toTokenKey)
+    || availableToTokens.find(t => getTokenKey(t) === toTokenKey);
   return (
     <div className="space-y-4 sm:space-y-6">
       <div className="bg-white rounded-lg shadow-sm p-4 sm:p-6">
         {/* <h2 className="text-xl font-bold text-gray-900 mb-6">
           {t('exchange.title')}
         </h2> */}
-        <div className="mb-4 grid grid-cols-2 gap-2">
+        <div className="mb-4 grid grid-cols-3 gap-2">
           <button
             type="button"
             onClick={() => setTradeMode('pool')}
             className={`rounded-md py-2 text-sm font-medium ${tradeMode === 'pool' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
           >
-            资金池
+            {t('exchange.swapTab')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTradeMode('liquidity')}
+            className={`rounded-md py-2 text-sm font-medium ${tradeMode === 'liquidity' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+          >
+            {t('exchange.liquidityTab')}
           </button>
           <button
             type="button"
             onClick={() => setTradeMode('book')}
             className={`rounded-md py-2 text-sm font-medium ${tradeMode === 'book' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
           >
-            挂单
+            {t('exchange.limitTab')}
           </button>
         </div>
         {tradeMode === 'book' ? (
           <OrderTicket />
+        ) : tradeMode === 'liquidity' ? (
+          <LiquidityPanel wallet={selectedWallet} />
         ) : (
         <>
         {transactionStatus.status !== 'idle' && (
@@ -1165,9 +1167,11 @@ ${error instanceof Error ? error.message : '未知错误'}
               <select
                 value={fromTokenKey}
                 onChange={(e) => {
-                  setFromTokenKey(e.target.value);
+                  const key = e.target.value;
+                  setFromTokenKey(key);
                   setToTokenKey('');
-                  setSelectedNetwork(ALL_NETWORKS_ID);
+                  const picked = availableTokens.find(t => getTokenKey(t) === key);
+                  setSelectedNetwork(picked?.network || ALL_NETWORKS_ID);
                   setAmount('');
                 }}
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg"
@@ -1238,9 +1242,40 @@ ${error instanceof Error ? error.message : '未知错误'}
                   </option>
                 ))}
               </select>
+              {fromToken && selectedNetwork !== ALL_NETWORKS_ID && selectedNetwork !== fromToken.network && availableToTokens.length === 0 && (
+                <p className="mt-1 text-sm text-amber-700">
+                  {bridgeCrossNetworkHint(fromToken.network, selectedNetwork)}
+                </p>
+              )}
+              {fromToken && (
+                <p className="mt-1 text-sm text-gray-500">
+                  原币和目标币不在同一网络时，兑换会自动走跨链桥。测试网连接 Aegis 测试网和 Ethereum Sepolia，主网连接 Aegis 主网和 Ethereum 主网。官方 USDC、USDT 按合约地址跨链。
+                </p>
+              )}
             </div>
             {/* 兑换信息 */}
-            {exchangeInfo && toToken && (
+            {exchangeInfo && toToken && exchangeInfo.dexInfo.type === 'bridge' && (
+              <div className="bg-gray-50 p-3 sm:p-4 rounded-md space-y-2 sm:space-y-3">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">路径:</span>
+                  <span className="text-gray-900">跨链桥</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">桥合约:</span>
+                  <span className="text-gray-900">{exchangeInfo.dexInfo.router.slice(0, 6)}...{exchangeInfo.dexInfo.router.slice(-4)}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">预计收到:</span>
+                  <span className="text-gray-900">{exchangeInfo.estimatedAmount} {toToken.symbol}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">跨链手续费:</span>
+                  <span className="text-gray-900">{exchangeInfo.poolFee} {fromToken?.symbol}</span>
+                </div>
+                <p className="text-sm text-gray-600">源链确认后，对端到账要等中继处理。</p>
+              </div>
+            )}
+            {exchangeInfo && toToken && exchangeInfo.dexInfo.type !== 'bridge' && (
               <div className="bg-gray-50 p-3 sm:p-4 rounded-md space-y-2 sm:space-y-3">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">交易所:</span>
@@ -1264,7 +1299,7 @@ ${error instanceof Error ? error.message : '未知错误'}
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">服务费 ({exchangeInfo.dexInfo.serviceFeePercent}%):</span>
-                  <span className="text-gray-900">{exchangeInfo.serviceFee} {toToken.symbol}</span>
+                  <span className="text-gray-900">{exchangeInfo.serviceFee.includes(' ') ? exchangeInfo.serviceFee : `${exchangeInfo.serviceFee} ${toToken.symbol}`}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Gas费用 ({exchangeInfo.dexInfo.network}):</span>

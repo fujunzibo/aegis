@@ -1,4 +1,4 @@
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   addCustomNetwork,
@@ -8,6 +8,7 @@ import {
   subscribeNetworks
 } from '../../services/customNetworks';
 import { assetUrl } from '../../utils/assetUrl';
+import type { Network as ChainNetwork } from './networkConstants';
 
 export interface Network {
   id: string;
@@ -17,6 +18,8 @@ export interface Network {
   rpcUrl: string;
   symbol: string;
   explorerUrl: string;
+  family?: string;
+  environment?: 'mainnet' | 'testnet';
 }
 
 export const ALL_NETWORKS_ID = 'ALL_NETWORKS';
@@ -27,62 +30,137 @@ interface NetworkSelectorProps {
   manageable?: boolean;
 }
 
+interface ChainRow {
+  key: string;
+  mainnet?: ChainNetwork;
+  testnet?: ChainNetwork;
+}
+
+function chainRows(networks: ChainNetwork[]): ChainRow[] {
+  const rows = new Map<string, ChainRow>();
+  const order: string[] = [];
+  networks.forEach((network) => {
+    const key = network.family || network.id;
+    if (!rows.has(key)) {
+      rows.set(key, { key });
+      order.push(key);
+    }
+    const row = rows.get(key)!;
+    if (network.environment === 'testnet') row.testnet = network;
+    else row.mainnet = network;
+  });
+  return order.map((key) => rows.get(key)!);
+}
+
 const NetworkSelector: React.FC<NetworkSelectorProps> = ({ selectedNetwork, onNetworkChange, manageable = false }) => {
   const { t } = useTranslation();
   const networks = useSyncExternalStore(subscribeNetworks, getNetworkSnapshot, getNetworkSnapshot);
   const [adding, setAdding] = useState(false);
   const [formError, setFormError] = useState('');
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const normalizedSelectedNetwork = selectedNetwork.toUpperCase();
+  const rows = useMemo(() => chainRows(networks.visible), [networks.visible]);
 
-  // 获取网络显示名称
-  const getNetworkDisplayName = (network: Network) => {
-    // 如果原生代币与网络名称不同，则显示原生代币名称
-    if (network.symbol !== network.name.toUpperCase()) {
-      return `${network.name} (${network.symbol})`;
-    }
-    return network.name;
-  };
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
-  // 获取当前选中网络的信息
-  const getSelectedNetwork = () => {
-    if (normalizedSelectedNetwork === ALL_NETWORKS_ID) {
-      return null;
-    }
-    return networks.visible.find(network => network.id === normalizedSelectedNetwork);
-  };
-
-  const currentNetwork = getSelectedNetwork();
+  const currentNetwork = normalizedSelectedNetwork === ALL_NETWORKS_ID
+    ? undefined
+    : networks.visible.find(network => network.id === normalizedSelectedNetwork);
   const currentName = currentNetwork ? currentNetwork.name : t('common.allNetworks');
+  const onTestnet = currentNetwork?.environment === 'testnet';
+
+  const choose = (networkId: string) => {
+    onNetworkChange(networkId);
+    setOpen(false);
+  };
 
   return (
-    <div>
-    <div className="network-picker">
+    <div ref={rootRef}>
+    <button
+      type="button"
+      className="network-picker"
+      aria-label={t('common.selectNetwork')}
+      aria-expanded={open}
+      onClick={() => setOpen((value) => !value)}
+    >
       <span className="network-picker-label">{t('common.selectNetwork')}</span>
       <span className="network-picker-value">
         {currentNetwork?.icon && (
           <img src={assetUrl(currentNetwork.icon)} alt="" className="network-picker-icon" />
         )}
         <span className="network-picker-name">{currentName}</span>
-        <svg className="network-picker-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        {onTestnet && <span className="network-env-badge">{t('common.testnet')}</span>}
+        <svg className={`network-picker-chevron${open ? ' is-open' : ''}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
         </svg>
       </span>
-      <select
-        aria-label={t('common.selectNetwork')}
-        value={normalizedSelectedNetwork}
-        onChange={(e) => onNetworkChange(e.target.value)}
-        className="network-picker-select"
-      >
-        <option value={ALL_NETWORKS_ID}>
-          {t('common.allNetworks')}
-        </option>
-        {networks.visible.map((network) => (
-          <option key={network.id} value={network.id}>
-            {getNetworkDisplayName(network)}
-          </option>
-        ))}
-      </select>
-    </div>
+    </button>
+    {open && (
+      <div className="network-menu" role="listbox" aria-label={t('common.selectNetwork')}>
+        <button
+          type="button"
+          role="option"
+          aria-selected={normalizedSelectedNetwork === ALL_NETWORKS_ID}
+          className={`network-menu-row${normalizedSelectedNetwork === ALL_NETWORKS_ID ? ' is-selected' : ''}`}
+          onClick={() => choose(ALL_NETWORKS_ID)}
+        >
+          <span className="network-menu-all">{t('common.allNetworks')}</span>
+        </button>
+        {rows.map((row) => {
+          const shown = row.mainnet || row.testnet;
+          if (!shown) return null;
+          const selectedHere = row.mainnet?.id === normalizedSelectedNetwork || row.testnet?.id === normalizedSelectedNetwork;
+          const title = shown.symbol && shown.symbol !== shown.name.toUpperCase()
+            ? `${shown.name} (${shown.symbol})`
+            : shown.name;
+          return (
+            <div key={row.key} className={`network-menu-row${selectedHere ? ' is-selected' : ''}`}>
+              <button
+                type="button"
+                className="network-menu-chain"
+                onClick={() => choose((row.mainnet || row.testnet)!.id)}
+              >
+                <img src={assetUrl(shown.icon)} alt="" className="network-menu-icon" />
+                <span className="network-menu-name">{title}</span>
+              </button>
+              {row.mainnet && row.testnet && (
+                <span className="network-env-switch" role="group" aria-label={shown.name}>
+                  <button
+                    type="button"
+                    className={normalizedSelectedNetwork === row.mainnet.id ? 'is-active' : ''}
+                    onClick={() => choose(row.mainnet!.id)}
+                  >
+                    {t('common.mainnet')}
+                  </button>
+                  <button
+                    type="button"
+                    className={normalizedSelectedNetwork === row.testnet.id ? 'is-active' : ''}
+                    onClick={() => choose(row.testnet!.id)}
+                  >
+                    {t('common.testnet')}
+                  </button>
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    )}
       {manageable && (
         <div className="network-manage">
           <button type="button" className="network-manage-add" onClick={() => { setAdding((open) => !open); setFormError(''); }}>

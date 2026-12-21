@@ -98,8 +98,13 @@ function connectionFor(url: string, commitment: Commitment): Connection {
 }
 
 export async function createWorkingSolanaConnection(
-  commitment: Commitment = 'processed'
+  commitment: Commitment = 'processed',
+  onlyUrl?: string
 ): Promise<Connection> {
+  if (onlyUrl) {
+    await probeRpc(onlyUrl, 4000);
+    return connectionFor(onlyUrl, commitment);
+  }
   if (preferredUrl && Date.now() - preferredAt < PREFERRED_TTL_MS) {
     return connectionFor(preferredUrl, commitment);
   }

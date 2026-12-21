@@ -33,7 +33,7 @@ const NFTList: React.FC<NFTListProps> = ({ selectedNetwork = ALL_NETWORKS_ID }) 
   // 获取要查询的网络列表
   const networksToQuery = useMemo(() => {
     if (selectedNetwork === ALL_NETWORKS_ID) {
-      return SUPPORTED_NETWORKS.filter(n => n.id !== 'BITCOIN').map(n => n.id);
+      return SUPPORTED_NETWORKS.filter(n => n.id !== 'BITCOIN' && n.environment !== 'testnet').map(n => n.id);
     }
     return [selectedNetwork];
   }, [selectedNetwork]);

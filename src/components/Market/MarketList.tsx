@@ -46,12 +46,22 @@ const MarketList: React.FC = () => {
     key: keyof CryptoData;
     direction: 'asc' | 'desc';
   }>({ key: 'marketCap', direction: 'desc' });
+  const [compact, setCompact] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches
+  );
   const [columnWidths, setColumnWidths] = useState(DEFAULT_COLUMN_WIDTH);
   const [rowHeight, setRowHeight] = useState('2em');
   const [isResizing, setIsResizing] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
   const resizeRef = useRef<{ kind: 'col' | 'row'; key?: MarketColumnKey; start: number; size: number } | null>(null);
   const suppressHeaderClick = useRef(false);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 720px)');
+    const onChange = () => setCompact(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
@@ -376,6 +386,20 @@ const MarketList: React.FC = () => {
     return `$${v.toLocaleString()}`;
   };
 
+  const formatCompactUsd = (val: string) => {
+    const v = parseFloat(val);
+    if (!isFinite(v) || v <= 0) return <span className="text-gray-400">N/A</span>;
+    const tiers: Array<[number, string]> = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
+    for (const [unit, suffix] of tiers) {
+      if (v >= unit) {
+        const n = v / unit;
+        const digits = n >= 100 ? 0 : n >= 10 ? 1 : 2;
+        return `$${n.toFixed(digits)}${suffix}`;
+      }
+    }
+    return `$${v.toLocaleString()}`;
+  };
+
   // 当价格数据为空时显示加载骨架
   if (isLoading && allCryptoList.length === 0) {
     return (
@@ -395,6 +419,18 @@ const MarketList: React.FC = () => {
       </div>
     );
   }
+
+  const visibleColumns = ['name', 'price', 'change24h', 'change7d', 'marketCap', 'volume', 'watchlist'] as MarketColumnKey[];
+  const compactWidths: Record<MarketColumnKey, string> = {
+    name: '8.6em',
+    price: '6.8em',
+    change24h: '4.8em',
+    change7d: '4.8em',
+    marketCap: '5.6em',
+    volume: '5.6em',
+    watchlist: '2.4em',
+  };
+  const activeWidths = compact ? compactWidths : columnWidths;
 
   return (
     <div className="space-y-6">
@@ -461,27 +497,29 @@ const MarketList: React.FC = () => {
         <div className="table-scroll">
           <table
             ref={tableRef}
-            className={`market-table divide-y divide-gray-200 ${isResizing ? 'resizing' : ''}`}
+            className={`market-table divide-y divide-gray-200 ${isResizing ? 'resizing' : ''} ${compact ? 'is-compact' : ''}`}
             style={{
               ['--market-row-height' as string]: rowHeight,
-              width: `calc(${Object.values(columnWidths).join(' + ')})`,
+              width: `calc(${Object.values(activeWidths).join(' + ')})`,
             }}
           >
             <colgroup>
-              {(Object.keys(DEFAULT_COLUMN_WIDTH) as MarketColumnKey[]).map((key) => (
-                <col key={key} style={{ width: columnWidths[key] }} />
+              {visibleColumns.map((key) => (
+                <col key={key} style={{ width: activeWidths[key] }} />
               ))}
             </colgroup>
             <thead className="bg-gray-50">
               <tr>
                 {([
                   ['name', 'text-left', `${t('market.pair')} ${getSortIcon('name')}`],
-                  ['price', 'text-right', `${t('market.price')} ${getSortIcon('price')}`],
+                  ['price', 'text-right', `${compact ? t('market.priceTab') : t('market.price')} ${getSortIcon('price')}`],
                   ['change24h', 'text-right', `24h ${getSortIcon('change24h')}`],
                   ['change7d', 'text-right', `7d ${getSortIcon('change7d')}`],
-                  ['marketCap', 'text-right', `${t('market.marketCap')} ${getSortIcon('marketCap')}`],
-                  ['volume', 'text-right', `${t('market.volume')} ${getSortIcon('volume')}`],
-                ] as Array<[Exclude<MarketColumnKey, 'watchlist'>, string, string]>).map(([key, align, label]) => (
+                  ['marketCap', 'text-right', `${compact ? t('market.capShort') : t('market.marketCap')} ${getSortIcon('marketCap')}`],
+                  ['volume', 'text-right', `${compact ? t('market.volumeShort') : t('market.volume')} ${getSortIcon('volume')}`],
+                ] as Array<[Exclude<MarketColumnKey, 'watchlist'>, string, string]>)
+                  .filter(([key]) => visibleColumns.includes(key))
+                  .map(([key, align, label]) => (
                   <th
                     key={key}
                     scope="col"
@@ -493,11 +531,13 @@ const MarketList: React.FC = () => {
                     <span className="market-row-resizer" title="拖动调整行高" onPointerDown={beginRowResize} />
                   </th>
                 ))}
+                {visibleColumns.includes('watchlist') && (
                 <th scope="col" className="relative px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  {t('market.watchlist')}
+                  {compact ? '★' : t('market.watchlist')}
                   <span className="market-col-resizer" title="拖动调整列宽" onPointerDown={(event) => beginColumnResize('watchlist', event)} />
                   <span className="market-row-resizer" title="拖动调整行高" onPointerDown={beginRowResize} />
                 </th>
+                )}
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
@@ -507,59 +547,74 @@ const MarketList: React.FC = () => {
                   onClick={() => handleRowClick(crypto.symbol)}
                   className="hover:bg-gray-50 cursor-pointer"
                 >
-                  <td className="px-2">
-                    <div className="flex items-center min-w-0 overflow-hidden">
-                      <img
-                        src={crypto.icon}
-                        alt=""
-                        className="h-[1.3em] w-[1.3em] mr-1 shrink-0"
-                        onError={(e) => {
-                          const img = e.currentTarget as HTMLImageElement;
-                          if (img.dataset.fallbackApplied === 'true') return;
-                          img.dataset.fallbackApplied = 'true';
-                          img.src = '/icons/eth.svg';
-                        }}
-                      />
-                      <span className="min-w-0 truncate text-sm font-medium text-gray-900">
-                        {crypto.symbol}
-                        <span className="ml-1 font-normal text-gray-500">{crypto.name}</span>
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-2 whitespace-nowrap text-right text-sm text-gray-900">
-                    {formatPrice(crypto.price)}
-                  </td>
-                  <td className="px-2 whitespace-nowrap text-right text-sm">
-                    {formatPercent(crypto.change24h)}
-                  </td>
-                  <td className="px-2 whitespace-nowrap text-right text-sm">
-                    {formatPercent(crypto.change7d)}
-                  </td>
-                  <td className="px-2 whitespace-nowrap text-right text-sm text-gray-900">
-                    {formatLargeNumber(crypto.marketCap)}
-                  </td>
-                  <td className="px-2 whitespace-nowrap text-right text-sm text-gray-900">
-                    {formatLargeNumber(crypto.volume)}
-                  </td>
-                  <td className="px-2 whitespace-nowrap text-center">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleWatchlist(crypto.id);
-                      }}
-                      className={`rounded-full focus:outline-none ${
-                        crypto.isWatchlisted ? 'text-yellow-500' : 'text-gray-400 hover:text-gray-500'
-                      }`}
-                    >
-                      <svg className="h-[1.2em] w-[1.2em] mx-auto" fill="currentColor" viewBox="0 0 20 20">
-                        <path
-                          fillRule="evenodd"
-                          d="M10 2l2.5 5 5.5.8-4 3.9.9 5.3-4.9-2.6L5.1 17l.9-5.3-4-3.9 5.5-.8L10 2z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </button>
-                  </td>
+                  {visibleColumns.map((key) => {
+                    if (key === 'name') {
+                      return (
+                        <td key={key} className="px-2">
+                          <div className="flex items-center min-w-0 overflow-hidden">
+                            <img
+                              src={crypto.icon}
+                              alt=""
+                              className="h-[1.3em] w-[1.3em] mr-1 shrink-0"
+                              onError={(e) => {
+                                const img = e.currentTarget as HTMLImageElement;
+                                if (img.dataset.fallbackApplied === 'true') return;
+                                img.dataset.fallbackApplied = 'true';
+                                img.src = '/icons/eth.svg';
+                              }}
+                            />
+                            <span className="min-w-0 truncate text-sm font-medium text-gray-900">
+                              {crypto.symbol}
+                              <span className="ml-1 font-normal text-gray-500">{crypto.name}</span>
+                            </span>
+                          </div>
+                        </td>
+                      );
+                    }
+                    if (key === 'price') {
+                      return (
+                        <td key={key} className="px-2 whitespace-nowrap text-right text-sm text-gray-900">
+                          {formatPrice(crypto.price)}
+                        </td>
+                      );
+                    }
+                    if (key === 'change24h' || key === 'change7d') {
+                      return (
+                        <td key={key} className="px-2 whitespace-nowrap text-right text-sm">
+                          {formatPercent(key === 'change24h' ? crypto.change24h : crypto.change7d)}
+                        </td>
+                      );
+                    }
+                    if (key === 'marketCap' || key === 'volume') {
+                      const raw = key === 'marketCap' ? crypto.marketCap : crypto.volume;
+                      return (
+                        <td key={key} className="px-2 whitespace-nowrap text-right text-sm text-gray-900">
+                          {compact ? formatCompactUsd(raw) : formatLargeNumber(raw)}
+                        </td>
+                      );
+                    }
+                    return (
+                      <td key={key} className="px-2 whitespace-nowrap text-center">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleWatchlist(crypto.id);
+                          }}
+                          className={`rounded-full focus:outline-none ${
+                            crypto.isWatchlisted ? 'text-yellow-500' : 'text-gray-400 hover:text-gray-500'
+                          }`}
+                        >
+                          <svg className="h-[1.2em] w-[1.2em] mx-auto" fill="currentColor" viewBox="0 0 20 20">
+                            <path
+                              fillRule="evenodd"
+                              d="M10 2l2.5 5 5.5.8-4 3.9.9 5.3-4.9-2.6L5.1 17l.9-5.3-4-3.9 5.5-.8L10 2z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                        </button>
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>

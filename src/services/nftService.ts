@@ -2,7 +2,6 @@ import Web3 from 'web3';
 import { PublicKey } from '@solana/web3.js';
 import { getWeb3Instance } from './walletService';
 import { createWorkingSolanaConnection } from './solanaRpc';
-import { NETWORKS } from '../utils/constants';
 import type { NFT, NFTCollection } from '../types/nft';
 
 // ERC721 ABI
@@ -351,7 +350,7 @@ const isSuiAddress = (address: string) => /^0x[a-fA-F0-9]{64}$/.test(address);
 
 export const getSuiNFTs = async (address: string): Promise<NFT[]> => {
   if (!isSuiAddress(address)) return [];
-  const rpcUrl = NETWORKS.SUI?.rpcUrl || 'https://fullnode.mainnet.sui.io:443';
+  const rpcUrl = 'https://fullnode.mainnet.sui.io:443';
   const nfts: NFT[] = [];
   let cursor: string | null = null;
   try {

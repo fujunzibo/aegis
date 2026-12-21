@@ -15,12 +15,7 @@ const RABBY_CHAIN_BY_NETWORK: Record<string, string> = {
   ARBITRUM: 'arb',
   OPTIMISM: 'op',
   BASE: 'base',
-  AVALANCHE: 'avax',
-  CELO: 'celo',
-  ZKSYNC: 'era',
-  BLAST: 'blast',
-  MANTA: 'manta',
-  ZORA: 'zora'
+  AVALANCHE: 'avax'
 };
 
 const CACHE_MS = 60_000;

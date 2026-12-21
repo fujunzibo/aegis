@@ -139,6 +139,10 @@ const AssetRow = memo(({ asset, showNetwork }: AssetRowProps) => {
     [asset.balance, asset.price]
   );
   const formattedValue = useMemo(() => formatUsd(holdingValue), [holdingValue]);
+  const unitPrice = parseFloat(asset.price || '0');
+  const unitLabel = unitPrice > 0
+    ? `$${unitPrice >= 0.01 ? unitPrice.toFixed(2) : unitPrice.toPrecision(4)}`
+    : '';
   const change = useMemo(
     () => formatHoldingChange(holdingValue, asset.change24h as string | undefined),
     [holdingValue, asset.change24h]
@@ -156,7 +160,11 @@ const AssetRow = memo(({ asset, showNetwork }: AssetRowProps) => {
       </div>
       <div className="phantom-asset-value">
         <div className="phantom-asset-usd">{formattedValue}</div>
-        <div className={`phantom-asset-change ${change.tone}`}>{change.text}</div>
+        <div className={`phantom-asset-change ${unitLabel && (asset.symbol === 'AEG' || asset.symbol === 'WAEG' || asset.symbol === 'USDAE') ? '' : (parseFloat(holdingValue) === 0 && unitLabel ? '' : change.tone)}`}>
+          {unitLabel && (asset.symbol === 'AEG' || asset.symbol === 'WAEG' || asset.symbol === 'USDAE')
+            ? unitLabel
+            : (parseFloat(holdingValue) === 0 && unitLabel ? unitLabel : change.text)}
+        </div>
       </div>
     </div>
   );

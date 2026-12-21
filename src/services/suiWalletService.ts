@@ -1,6 +1,6 @@
 import store from '../store';
 import { updateAsset } from '../store/slices/userSlice';
-import { NETWORKS, TOKENS } from '../utils/constants';
+import { TOKENS } from '../utils/constants';
 import { RpcConnectionError } from '../utils/rpcUtils';
 
 // Sui钱包服务类
@@ -8,11 +8,7 @@ class SuiWalletService {
   private rpcUrl: string;
 
   constructor() {
-    const networkConfig = NETWORKS.SUI;
-    if (!networkConfig) {
-      throw new Error('Sui网络配置未找到');
-    }
-    this.rpcUrl = networkConfig.rpcUrl;
+    this.rpcUrl = 'https://fullnode.mainnet.sui.io:443';
   }
 
   // 创建Sui钱包
@@ -128,14 +124,14 @@ class SuiWalletService {
   }
 
   // 获取SUI余额
-  async getSuiBalance(address: string): Promise<string> {
+  async getSuiBalance(address: string, rpcUrl = this.rpcUrl): Promise<string> {
     try {
       // 地址格式校验，非法则直接返回 0，避免 Invalid params
       if (!this.isValidAddress(address)) {
         console.warn('无效的 Sui 地址，跳过查询:', address);
         return '0';
       }
-      const response = await fetch(`${this.rpcUrl}`, {
+      const response = await fetch(rpcUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -219,7 +215,7 @@ class SuiWalletService {
   }
 
   // 获取Sui钱包所有资产余额
-  async fetchWalletBalances(): Promise<void> {
+  async fetchWalletBalances(networkId = 'SUI'): Promise<void> {
     try {
       const selectedWallet = store.getState().user.selectedWallet;
       const userState = store.getState().user;
@@ -266,7 +262,9 @@ class SuiWalletService {
       }
 
       // 获取SUI余额
-      const suiBalance = await this.getSuiBalance(suiAddress);
+      const { findNetwork } = await import('./customNetworks');
+      const rpcUrl = findNetwork(networkId)?.rpcUrl || this.rpcUrl;
+      const suiBalance = await this.getSuiBalance(suiAddress, rpcUrl);
       
       // 获取SUI价格
       let suiPrice = '0';
@@ -402,7 +400,7 @@ export const importSuiWalletFromPrivateKey = (privateKey: string) =>
 export const getSuiBalance = (address: string) => suiWalletService.getSuiBalance(address);
 export const getSuiTokenBalance = (walletAddress: string, tokenAddress: string, decimals: number) => 
   suiWalletService.getTokenBalance(walletAddress, tokenAddress, decimals);
-export const fetchSuiWalletBalances = () => suiWalletService.fetchWalletBalances();
+export const fetchSuiWalletBalances = (networkId = 'SUI') => suiWalletService.fetchWalletBalances(networkId);
 export const isValidSuiAddress = (address: string) => suiWalletService.isValidAddress(address);
 export const sendSuiTransaction = (fromAddress: string, toAddress: string, amount: string, privateKey: string) => 
   suiWalletService.sendTransaction(fromAddress, toAddress, amount, privateKey);
