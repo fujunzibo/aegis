@@ -21,9 +21,9 @@ export function inferWalletNetwork(address?: string | null): InferredWalletNetwo
 
 export function networksCompatibleWithWallet(address?: string | null): string[] | null {
   const kind = inferWalletNetwork(address);
-  if (kind === 'SOLANA') return ['SOLANA'];
-  if (kind === 'BITCOIN') return ['BITCOIN'];
-  if (kind === 'SUI') return ['SUI'];
+  if (kind === 'SOLANA') return ['SOLANA', 'SOLANA_DEVNET'];
+  if (kind === 'BITCOIN') return ['BITCOIN', 'BITCOIN_TESTNET'];
+  if (kind === 'SUI') return ['SUI', 'SUI_TESTNET'];
   if (kind === 'ETHEREUM') {
     const hidden = new Set(getHiddenNetworkIds());
     const builtin = [

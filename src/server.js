@@ -888,6 +888,36 @@ app.use((err, req, res, next) => {
   }
 });
 
+const NFT_MARKET_FILE = path.join(DATA_DIR, 'nft-markets.json');
+
+function readNftMarkets() {
+  try {
+    return JSON.parse(fs.readFileSync(NFT_MARKET_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+app.get('/api/nft-market/:chainId', (req, res) => {
+  const markets = readNftMarkets();
+  res.json({ address: markets[String(req.params.chainId)] || '' });
+});
+
+app.post('/api/nft-market/:chainId', (req, res) => {
+  const address = String(req.body?.address || '');
+  if (!/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    res.status(400).json({ error: 'invalid market address' });
+    return;
+  }
+  const markets = readNftMarkets();
+  const chainId = String(req.params.chainId);
+  if (!markets[chainId]) {
+    markets[chainId] = address;
+    fs.writeFileSync(NFT_MARKET_FILE, JSON.stringify(markets, null, 2));
+  }
+  res.json({ address: markets[chainId] });
+});
+
 // 处理未匹配的路由（必须在所有路由之后）
 app.use((req, res) => {
   console.warn(`⚠️ 未匹配的路由: ${req.method} ${req.path}`);

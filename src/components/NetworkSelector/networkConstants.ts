@@ -210,6 +210,28 @@ export const SUPPORTED_NETWORKS: Network[] = [
     explorerUrl: 'https://blockstream.info/testnet',
     family: 'BITCOIN',
     environment: 'testnet'
+  },
+  {
+    id: 'SUI',
+    name: 'Sui',
+    icon: '/icons/sui.svg',
+    chainId: 0,
+    rpcUrl: 'https://fullnode.mainnet.sui.io:443',
+    symbol: 'SUI',
+    explorerUrl: 'https://suiscan.xyz/mainnet',
+    family: 'SUI',
+    environment: 'mainnet'
+  },
+  {
+    id: 'SUI_TESTNET',
+    name: 'Sui',
+    icon: '/icons/sui.svg',
+    chainId: 0,
+    rpcUrl: 'https://fullnode.testnet.sui.io:443',
+    symbol: 'SUI',
+    explorerUrl: 'https://suiscan.xyz/testnet',
+    family: 'SUI',
+    environment: 'testnet'
   }
 ];
 
