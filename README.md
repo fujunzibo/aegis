@@ -2,7 +2,7 @@
 
 Aegis 钱包是 Aegis 链的 Android 应用和浏览器扩展。它管理公开资产，也提供隐私账户：把 AEG 存入隐私余额后，可以按金额转给隐私地址或公开地址。
 
-链、合约和隐私证明在 <https://github.com/fujunzibo/AEG>。公开说明在 <https://www.aegscan.com/docs/>。
+链、合约和隐私证明在 <https://github.com/simonaeg/AEG>。公开说明在 <https://www.aegscan.com/docs/>。
 
 ## 隐私功能
 
@@ -49,12 +49,12 @@ npm run build
 ## 参与
 
 ```bash
-git clone https://github.com/fujunzibo/aegis.git
+git clone https://github.com/simonaeg/aegis.git
 ```
 
 默认分支是 `appAndroidIos`。
 
-钱包界面和隐私操作的问题提交到 <https://github.com/fujunzibo/aegis/issues>。隐私证明、隐私池合约和节点校验的问题提交到 <https://github.com/fujunzibo/AEG/issues>。
+钱包界面和隐私操作的问题提交到 <https://github.com/simonaeg/aegis/issues>。隐私证明、隐私池合约和节点校验的问题提交到 <https://github.com/simonaeg/AEG/issues>。
 
 修改代码请先 Fork，再提交 Pull Request。不要提交私钥、助记词或钱包口令。
 
