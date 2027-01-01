@@ -160,17 +160,12 @@ const MultiChainWalletManager: React.FC<MultiChainWalletManagerProps> = ({ onClo
 
   const getNetworkDisplayName = (networkId: string) => {
     const networkNames: { [key: string]: string } = {
-      'ETHEREUM': '以太坊',
-      'POLYGON': 'Polygon',
-      'ARBITRUM': 'Arbitrum',
-      'OPTIMISM': 'Optimism',
-      'BASE': 'Base',
-      'BNB': 'BNB Chain',
-      'AVALANCHE': 'Avalanche',
-      'BITCOIN': '比特币',
+      'ETHEREUM': 'Ethereum',
+      'ETHEREUM_SEPOLIA': `Ethereum · ${t('common.testnet')}`,
       'SOLANA': 'Solana',
+      'SOLANA_DEVNET': `Solana · ${t('common.testnet')}`,
       'AEGIS': `Aegis · ${t('common.testnet')}`,
-      'AEGIS_MAINNET': `Aegis · ${t('common.mainnet')}`
+      'AEGIS_MAINNET': 'Aegis'
     };
     return networkNames[networkId] || networkId;
   };

@@ -22,7 +22,6 @@ app.use(express.urlencoded({ extended: true }));
 // 请求日志中间件
 app.use((req, res, next) => {
   console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
-  console.log('Body:', req.body);
   next();
 });
 
@@ -38,16 +37,7 @@ if (!fs.existsSync(DATA_DIR)) {
 }
 
 // 默认用户数据
-const DEFAULT_USERS = {
-  'test': {
-    password: 'test123',
-    wallets: [{
-      name: 'Main Wallet',
-      address: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e',
-      privateKey: '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
-    }]
-  }
-};
+const DEFAULT_USERS = {};
 
 // 默认连接数据
 const DEFAULT_CONNECTIONS = {};
@@ -68,8 +58,9 @@ if (!fs.existsSync(CONNECTIONS_FILE)) {
 function readUsers() {
   try {
     const data = fs.readFileSync(USERS_FILE, 'utf8');
-    console.log('Read users data:', data);
-    return JSON.parse(data);
+    const users = JSON.parse(data);
+    console.log('Read users data:', { userCount: Object.keys(users || {}).length });
+    return users;
   } catch (error) {
     console.error('Error reading users file:', error);
     return DEFAULT_USERS;
@@ -405,7 +396,4 @@ app.listen(PORT, () => {
   console.log(`Data directory: ${DATA_DIR}`);
   console.log('Server started successfully');
   console.log('===============================');
-
-  // 打印初始用户数据
-  console.log('Initial users data:', readUsers());
 });

@@ -28,7 +28,8 @@ export function networksCompatibleWithWallet(address?: string | null): string[] 
     const hidden = new Set(getHiddenNetworkIds());
     const builtin = [
       'ETHEREUM', 'OPTIMISM', 'ARBITRUM', 'POLYGON', 'BASE', 'BSC',
-      'AVALANCHE', 'AEGIS', 'AEGIS_MAINNET', 'ETHEREUM_SEPOLIA'
+      'AVALANCHE', 'AEGIS', 'AEGIS_MAINNET', 'ETHEREUM_SEPOLIA',
+      'OPTIMISM_SEPOLIA', 'POLYGON_AMOY', 'ARBITRUM_SEPOLIA', 'BSC_TESTNET', 'AVALANCHE_FUJI'
     ].filter((id) => !hidden.has(id));
     return builtin.concat(getCustomNetworks().map((network) => network.id));
   }

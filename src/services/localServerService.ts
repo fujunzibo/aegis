@@ -89,8 +89,6 @@ class FileStorage {
             console.log('✅ [文件存储] Base64 解码并解析成功');
           } catch (base64Error: any) {
             console.error('❌ [文件存储] Base64 解码失败:', base64Error.message);
-            console.error('❌ [文件存储] 原始数据前100字符:', rawData.substring(0, Math.min(100, rawData.length)));
-            console.error('❌ [文件存储] 原始数据类型:', typeof rawData);
             throw new Error(`无法解析用户数据文件：${base64Error.message}`);
           }
         }
@@ -202,10 +200,22 @@ class LocalServer {
 
   private async unlockRecord(user: any, password: string): Promise<VaultSecrets | null> {
     if (user?.vault) return openSecrets(user.vault, password);
-    if (user && user.password === password) {
-      return { mnemonic: user.mnemonic, wallets: user.wallets || [] };
-    }
     return null;
+  }
+
+  private async migratePlaintextUsers(users: Record<string, any>): Promise<Record<string, any>> {
+    let changed = false;
+    for (const [username, user] of Object.entries(users || {})) {
+      if (!user || typeof user !== 'object' || user.vault || typeof user.password !== 'string' || !user.password) continue;
+      const wallets = Array.isArray(user.wallets) ? user.wallets : [];
+      users[username] = {
+        vault: await sealSecrets(user.password, { mnemonic: user.mnemonic || '', wallets }),
+        wallets: this.publicWallets(wallets)
+      };
+      changed = true;
+    }
+    if (changed) await this.storage.saveUsers(users);
+    return users;
   }
 
   private async writeSecrets(users: Record<string, any>, username: string, password: string, secrets: VaultSecrets) {
@@ -244,7 +254,8 @@ class LocalServer {
     await this.storage.ensureDataDir();
 
     // 加载用户数据（如果文件不存在会创建默认文件）
-    await this.storage.loadUsers();
+    const users = await this.storage.loadUsers();
+    await this.migratePlaintextUsers(users);
 
     this.initialized = true;
     console.log('✅ Local server initialized');

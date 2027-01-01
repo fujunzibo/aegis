@@ -140,7 +140,6 @@ app.use(express.urlencoded({ extended: true }));
 // 请求日志中间件
 app.use((req, res, next) => {
   console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
-  console.log('Body:', req.body);
   
   // 设置超时，确保响应不会挂起
   res.setTimeout(30000, () => {
@@ -176,8 +175,22 @@ function publicWallets(wallets = []) {
 
 async function unlockStoredUser(user, password) {
   if (user?.vault) return openSecrets(user.vault, password);
-  if (user && user.password === password) return { mnemonic: user.mnemonic, wallets: user.wallets || [] };
   return null;
+}
+
+async function migratePlaintextUsers() {
+  const users = readUsers();
+  let changed = false;
+  for (const [username, user] of Object.entries(users || {})) {
+    if (!user || typeof user !== 'object' || user.vault || typeof user.password !== 'string' || !user.password) continue;
+    const wallets = Array.isArray(user.wallets) ? user.wallets : [];
+    users[username] = {
+      vault: await sealSecrets(user.password, { mnemonic: user.mnemonic || '', wallets }),
+      wallets: publicWallets(wallets)
+    };
+    changed = true;
+  }
+  if (changed) writeUsers(users);
 }
 
 function rememberSession(username, password, secrets) {
@@ -481,7 +494,7 @@ app.post('/api/register', async (req, res) => {
 
     // 使用助记词生成4种类型的多链钱包
     const wallets = await generateWalletsFromMnemonic(finalMnemonic, 4);
-    console.log('Generated 4 multi-chain wallets from mnemonic:', wallets.length);
+    console.log('Generated multi-chain wallets from mnemonic:', wallets.length);
     console.log('Wallet types:', wallets.map(w => w.networkType));
 
     await persistSecrets(users, username, password, { mnemonic: finalMnemonic, wallets });
@@ -580,8 +593,7 @@ app.post('/api/mnemonic', async (req, res) => {
     if (!secrets) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
-    if (!users[username].vault) await persistSecrets(users, username, password, secrets);
-    else rememberSession(username, password, secrets);
+    rememberSession(username, password, secrets);
     const mnemonic = savedMnemonic(secrets);
     if (!mnemonic) {
       return res.status(404).json({ error: '没有保存助记词' });
@@ -672,8 +684,7 @@ app.post('/api/unlock', async (req, res) => {
     if (!username || !secrets) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
-    if (!users[username].vault) await persistSecrets(users, username, password, secrets);
-    else rememberSession(username, password, secrets);
+    rememberSession(username, password, secrets);
     const wallets = secrets.wallets || [];
     const preferredWallet = wallets.length ? {
       name: wallets[0].name,
@@ -889,12 +900,16 @@ app.use((err, req, res, next) => {
 });
 
 const NFT_MARKET_FILE = path.join(DATA_DIR, 'nft-markets.json');
+const OFFICIAL_NFT_MARKETS = {
+  '2000251': '0x07598dD524E116d5018aF655D0fD0E0f07A751ed',
+  '200025': '0x4A7e4e1Bec71E8D85625E362c4d05F5b43119b90'
+};
 
 function readNftMarkets() {
   try {
-    return JSON.parse(fs.readFileSync(NFT_MARKET_FILE, 'utf8'));
+    return { ...JSON.parse(fs.readFileSync(NFT_MARKET_FILE, 'utf8')), ...OFFICIAL_NFT_MARKETS };
   } catch {
-    return {};
+    return { ...OFFICIAL_NFT_MARKETS };
   }
 }
 
@@ -911,9 +926,20 @@ app.post('/api/nft-market/:chainId', (req, res) => {
   }
   const markets = readNftMarkets();
   const chainId = String(req.params.chainId);
+  if (OFFICIAL_NFT_MARKETS[chainId]) {
+    res.json({ address: OFFICIAL_NFT_MARKETS[chainId] });
+    return;
+  }
   if (!markets[chainId]) {
+    let stored = {};
+    try {
+      stored = JSON.parse(fs.readFileSync(NFT_MARKET_FILE, 'utf8'));
+    } catch {
+      stored = {};
+    }
+    stored[chainId] = address;
+    fs.writeFileSync(NFT_MARKET_FILE, JSON.stringify(stored, null, 2));
     markets[chainId] = address;
-    fs.writeFileSync(NFT_MARKET_FILE, JSON.stringify(markets, null, 2));
   }
   res.json({ address: markets[chainId] });
 });
@@ -1021,6 +1047,13 @@ if (!certExists) {
 }
 
 function startHttpsServer() {
+  migratePlaintextUsers().then(() => listenHttps()).catch((error) => {
+    console.error('Failed to seal stored accounts:', error instanceof Error ? error.message : 'migrate failed');
+    process.exit(1);
+  });
+}
+
+function listenHttps() {
 
   // 读取SSL证书
   const options = {
@@ -1037,8 +1070,5 @@ function startHttpsServer() {
     console.log(`Certificate: ${CERT_PATH}`);
     console.log('Server started successfully (HTTPS)');
     console.log('===============================');
-
-    // 打印初始用户数据
-    console.log('Initial users data:', readUsers());
   });
 }

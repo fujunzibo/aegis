@@ -13,7 +13,7 @@ import { ALL_NETWORKS_ID } from '../NetworkSelector/networkConstants';
 import { getNetworkSnapshot, subscribeNetworks } from '../../services/customNetworks';
 import { setSelectedWallet } from '../../store/slices/userSlice';
 import { loadCurrentWallet } from '../../utils/storage';
-import { sameWalletAddress } from '../../utils/walletAddress';
+import { inferWalletNetwork, networksCompatibleWithWallet, sameWalletAddress } from '../../utils/walletAddress';
 import { isImportedToken } from '../../services/importedTokens';
 import ImportToken from '../Assets/ImportToken';
 
@@ -149,6 +149,37 @@ const WalletOverview: React.FC = () => {
   const wallets = useSelector((state: RootState) => state.user.wallets);
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
 
+  const walletMatchesNetwork = (wallet: { name?: string; address?: string; networkType?: string }, networkId: string) => {
+    const kind = inferWalletNetwork(wallet.address);
+    const label = `${wallet.name || ''} ${wallet.networkType || ''}`.toUpperCase();
+    if (networkId.startsWith('SOLANA')) return kind === 'SOLANA';
+    if (networkId.startsWith('BITCOIN')) return kind === 'BITCOIN';
+    if (networkId.startsWith('SUI')) return kind === 'SUI';
+    if (networkId.startsWith('ETHEREUM')) return kind === 'ETHEREUM' && !label.includes('AEG');
+    if (networkId.startsWith('AEGIS')) return kind === 'ETHEREUM' && label.includes('AEG');
+    return false;
+  };
+
+  useEffect(() => {
+    if (!selectedWallet) return;
+    const kind = inferWalletNetwork(selectedWallet.address);
+    const label = `${selectedWallet.name || ''} ${(selectedWallet as { networkType?: string }).networkType || ''}`.toUpperCase();
+    setSelectedNetwork((current) => {
+      if (current === ALL_NETWORKS_ID) return current;
+      if (kind === 'SOLANA') return current.startsWith('SOLANA') ? current : 'SOLANA';
+      if (kind === 'BITCOIN') return current.startsWith('BITCOIN') ? current : 'BITCOIN';
+      if (kind === 'SUI') return current.startsWith('SUI') ? current : 'SUI';
+      if (kind === 'ETHEREUM' && label.includes('AEG')) {
+        return current === 'AEGIS' || current === 'AEGIS_MAINNET' ? current : 'AEGIS_MAINNET';
+      }
+      if (kind === 'ETHEREUM') {
+        const compatible = networksCompatibleWithWallet(selectedWallet.address) || [];
+        return compatible.includes(current) ? current : 'ETHEREUM';
+      }
+      return current;
+    });
+  }, [selectedWallet?.address, selectedWallet?.name]);
+
   useEffect(() => {
     if (selectedWallet || wallets.length === 0) return;
     const saved = loadCurrentWallet(store.getState().user.username || '');
@@ -247,11 +278,14 @@ const WalletOverview: React.FC = () => {
 
   // 处理网络切换（由 useEffect 负责实际的余额加载）
   const handleNetworkChange = useCallback((networkId: string) => {
-    console.log('切换到网络:', networkId);
     const normalizedNetworkId = networkId.toUpperCase();
-    // useEffect([selectedWallet, selectedNetwork]) 会自动触发余额加载
     setSelectedNetwork(normalizedNetworkId);
-  }, []);
+    if (normalizedNetworkId === ALL_NETWORKS_ID) return;
+    const matched = wallets.find((wallet) => walletMatchesNetwork(wallet, normalizedNetworkId));
+    if (matched && !sameWalletAddress(matched.address, selectedWallet?.address)) {
+      dispatch(setSelectedWallet(matched));
+    }
+  }, [dispatch, selectedWallet?.address, wallets]);
 
   const loadMarketData = useCallback(async (): Promise<any[]> => {
     const now = Date.now();
@@ -544,11 +578,12 @@ const WalletOverview: React.FC = () => {
               )}
               <AssetsList 
                 assets={assets as any}
-                showNetworkColumn={selectedNetwork === ALL_NETWORKS_ID}
+                showNetworkColumn
                 isLoading={isLoading}
                 hideEmptyState={rpcUnavailable}
                 exchangeOpen={exchangeOpen}
                 onExchangeOpenChange={setExchangeOpen}
+                selectedNetwork={selectedNetwork}
               />
             </div>
           ) : (

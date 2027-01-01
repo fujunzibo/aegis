@@ -43,7 +43,11 @@ export default function ImportToken({ selectedNetwork, onClose, onImported }: Im
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const wallet = useSelector((state: RootState) => state.user.selectedWallet);
-  const evmNetworks = getNetworkSnapshot().visible.filter((network) => !isNonEvm(network.id));
+  const evmNetworks = getNetworkSnapshot().visible.filter((network) => {
+    if (isNonEvm(network.id)) return false;
+    if (selectedNetwork === ALL_NETWORKS_ID && network.environment === 'testnet') return false;
+    return true;
+  });
   const lockedNetwork = selectedNetwork !== ALL_NETWORKS_ID && !isNonEvm(selectedNetwork)
     ? selectedNetwork.toUpperCase()
     : '';

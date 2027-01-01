@@ -7,6 +7,7 @@ import { Asset } from '../types/auth';
 import { updateAsset } from '../store/slices/userSlice';
 import sendAssetService from '../services/sendAssetService';
 import { nativeGasSymbol } from '../utils/constants';
+import { isAegisNetwork } from '../services/aegisServiceFee';
 
 const SendAssetPage: React.FC = () => {
   const { t } = useTranslation();
@@ -57,7 +58,9 @@ const SendAssetPage: React.FC = () => {
 
   const handleMaxAmount = () => {
     if (selectedAsset) {
-      const maxAmount = parseFloat(selectedAsset.balance) - parseFloat(gasFee);
+      const networkFee = parseFloat(gasFee);
+      const serviceFee = isAegisNetwork(selectedAsset.network) ? networkFee : 0;
+      const maxAmount = parseFloat(selectedAsset.balance) - networkFee - serviceFee;
       setAmount(Math.max(0, maxAmount).toString());
     }
   };
@@ -291,10 +294,16 @@ const SendAssetPage: React.FC = () => {
                     <span className="text-sm text-gray-600">{t('sendAsset.gasFee') || t('wallet.gasFee')}</span>
                     <span className="text-sm font-semibold text-gray-900">{gasFee} {nativeGasSymbol(selectedAsset.network)}</span>
                   </div>
+                  {isAegisNetwork(selectedAsset.network) && (
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-sm text-gray-600">{t('sendAsset.serviceFee') || '服务费'}</span>
+                      <span className="text-sm font-semibold text-gray-900">{gasFee} {nativeGasSymbol(selectedAsset.network)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-gray-600">{t('sendAsset.total') || t('exchange.total')}</span>
                     <span className="text-sm font-semibold text-gray-900">
-                      {parseFloat(amount) + parseFloat(gasFee)} {selectedAsset.symbol}
+                      {parseFloat(amount) + parseFloat(gasFee) + (isAegisNetwork(selectedAsset.network) ? parseFloat(gasFee) : 0)} {selectedAsset.symbol}
                     </span>
                   </div>
                 </div>

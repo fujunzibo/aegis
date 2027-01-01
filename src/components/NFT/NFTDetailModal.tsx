@@ -3,29 +3,35 @@ import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
 import { Dialog, DialogContent } from '../ui/Dialog';
 import type { NFT } from '../../types/nft';
-import { SUPPORTED_NETWORKS } from '../NetworkSelector/networkConstants';
-import { readNftApproval, setNftApproval, transferNFT } from '../../services/nftService';
+import { SUPPORTED_NETWORKS, networkDisplayName } from '../NetworkSelector/networkConstants';
+import { transferNFT } from '../../services/nftService';
 import { listNftForSale } from '../../services/nftMarketService';
 import { RootState } from '../../store';
+import { nftImageSrc } from '../../utils/nftImage';
+import { isNftHidden, nftHiddenKey, readHiddenNftKeys, writeHiddenNftKeys } from '../../utils/nftHidden';
 
 interface NFTDetailModalProps {
   nft: NFT;
   isOpen: boolean;
   onClose: () => void;
   onHide?: () => void;
+  onUnhide?: () => void;
+  isHidden?: boolean;
   onSent?: () => void;
 }
 
-const NFTDetailModal: React.FC<NFTDetailModalProps> = ({ nft, isOpen, onClose, onHide, onSent }) => {
+const NFTDetailModal: React.FC<NFTDetailModalProps> = ({ nft, isOpen, onClose, onHide, onUnhide, isHidden, onSent }) => {
   const { t } = useTranslation();
   const selectedWallet = useSelector((state: RootState) => state.user.selectedWallet);
+  const storedHidden = selectedWallet?.address ? isNftHidden(nft, readHiddenNftKeys(selectedWallet.address)) : false;
+  const nftIsHidden = Boolean(isHidden) || storedHidden;
   const [recipient, setRecipient] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
   const [txHash, setTxHash] = useState('');
-  const [spender, setSpender] = useState('');
-  const [approvalText, setApprovalText] = useState('');
+  const [listHash, setListHash] = useState('');
   const [salePrice, setSalePrice] = useState('');
+  const [listError, setListError] = useState('');
   const evmNft = Boolean(nft.contractAddress?.startsWith('0x') && nft.standard !== 'SPL' && nft.standard !== 'SUI' && nft.standard !== 'ORDINAL');
   const network = SUPPORTED_NETWORKS.find(n => n.id === nft.network);
 
@@ -34,10 +40,15 @@ const NFTDetailModal: React.FC<NFTDetailModalProps> = ({ nft, isOpen, onClose, o
       setSendError(t('nft.missingKey') || '当前钱包没有可用的私钥');
       return;
     }
+    const toAddress = recipient.trim();
+    if (nft.contractAddress.startsWith('0x') && !/^0x[a-fA-F0-9]{40}$/.test(toAddress)) {
+      setSendError(t('nft.invalidRecipient') || '请填写有效的对方地址');
+      return;
+    }
     setSending(true);
     setSendError('');
     try {
-      const hash = await transferNFT(nft, recipient.trim(), selectedWallet.privateKey);
+      const hash = await transferNFT(nft, toAddress, selectedWallet.privateKey);
       setTxHash(hash);
       onSent?.();
     } catch (error) {
@@ -65,33 +76,15 @@ const NFTDetailModal: React.FC<NFTDetailModalProps> = ({ nft, isOpen, onClose, o
         <div className="space-y-6">
           {/* NFT图片 */}
           <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden">
-            {nft.imageUrl ? (
-              <img
-                src={nft.imageUrl}
-                alt={nft.name}
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  const img = e.currentTarget as HTMLImageElement;
-                  img.src = '/icons/nft-placeholder.svg';
-                }}
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-400 to-purple-500">
-                <svg
-                  className="w-24 h-24 text-white opacity-50"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                  />
-                </svg>
-              </div>
-            )}
+            <img
+              src={nftImageSrc(nft.imageUrl, nft.image)}
+              alt={nft.name}
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                const img = e.currentTarget as HTMLImageElement;
+                img.src = nftImageSrc();
+              }}
+            />
           </div>
 
           {/* NFT信息 */}
@@ -185,7 +178,7 @@ const NFTDetailModal: React.FC<NFTDetailModalProps> = ({ nft, isOpen, onClose, o
                     {network?.icon && (
                       <img src={network.icon} alt={network.name} className="w-4 h-4" />
                     )}
-                    <span className="text-sm text-gray-900">{network?.name || nft.network}</span>
+                    <span className="text-sm text-gray-900">{networkDisplayName(network, nft.network, t('common.testnet') || '测试网')}</span>
                   </div>
                 </div>
 
@@ -198,72 +191,13 @@ const NFTDetailModal: React.FC<NFTDetailModalProps> = ({ nft, isOpen, onClose, o
               </div>
             </div>
 
-            {evmNft && (
-              <div className="border-t border-gray-200 pt-4 space-y-3">
-                <h3 className="text-sm font-semibold text-gray-700">{t('nft.approval') || '授权'}</h3>
-                <input value={spender} onChange={(event) => setSpender(event.target.value)} placeholder={t('nft.spender') || '被授权地址'} className="w-full border rounded-lg px-3 py-2" />
-                {approvalText && <p className="text-sm text-gray-600 break-all">{approvalText}</p>}
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => {
-                      if (!selectedWallet) return;
-                      void readNftApproval(nft, selectedWallet.address, spender.trim()).then((result) => {
-                        setApprovalText(result.approved || result.operatorApproved ? `${t('nft.approved') || '已授权'} ${result.approved || spender}` : (t('nft.notApproved') || '尚未授权'));
-                      }).catch((error) => setApprovalText(error instanceof Error ? error.message : '读取授权失败'));
-                    }}
-                    className="flex-1 px-3 py-2 bg-gray-100 rounded-lg"
-                  >
-                    {t('nft.checkApproval') || '查看授权'}
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (!selectedWallet?.privateKey) return;
-                      void setNftApproval(nft, selectedWallet.privateKey, spender.trim(), true).then((hash) => setApprovalText(`${t('nft.approved') || '已授权'} ${hash}`)).catch((error) => setApprovalText(error instanceof Error ? error.message : '授权失败'));
-                    }}
-                    className="flex-1 px-3 py-2 bg-blue-500 text-white rounded-lg"
-                  >
-                    {t('nft.approve') || '授权'}
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (!selectedWallet?.privateKey) return;
-                      void setNftApproval(nft, selectedWallet.privateKey, spender.trim(), false).then((hash) => setApprovalText(`${t('nft.revoked') || '已取消授权'} ${hash}`)).catch((error) => setApprovalText(error instanceof Error ? error.message : '取消授权失败'));
-                    }}
-                    className="flex-1 px-3 py-2 bg-gray-100 rounded-lg"
-                  >
-                    {t('nft.revoke') || '取消授权'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {evmNft && (
-              <div className="border-t border-gray-200 pt-4 space-y-3">
-                <h3 className="text-sm font-semibold text-gray-700">{t('nft.listForSale') || '挂单出售'}</h3>
-                <input value={salePrice} onChange={(event) => setSalePrice(event.target.value)} placeholder={t('nft.salePrice') || '价格，单位为该网络主币'} className="w-full border rounded-lg px-3 py-2" />
-                <button
-                  onClick={() => {
-                    if (!selectedWallet?.privateKey) return;
-                    void listNftForSale(nft, salePrice.trim(), selectedWallet.privateKey).then((hash) => {
-                      setTxHash(hash);
-                      onSent?.();
-                    }).catch((error) => setSendError(error instanceof Error ? error.message : '挂单失败'));
-                  }}
-                  disabled={!salePrice}
-                  className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50"
-                >
-                  {t('nft.listForSale') || '挂单出售'}
-                </button>
-              </div>
-            )}
-
-            {/* 操作按钮 */}
             <div className="border-t border-gray-200 pt-4 space-y-3">
-              <h3 className="text-sm font-semibold text-gray-700">{t('nft.send') || '转出 NFT'}</h3>
+              <h3 className="text-sm font-semibold text-gray-700">{t('nft.send') || '发送 NFT'}</h3>
+              <p className="text-xs text-gray-500">{t('nft.sendHint') || '可以把这枚 NFT 免费转给对方。对方不用付款，你只需支付网络费。'}</p>
               <input
                 value={recipient}
                 onChange={(event) => setRecipient(event.target.value)}
-                placeholder={t('nft.recipient') || '收款地址'}
+                placeholder={t('nft.recipient') || '对方地址'}
                 className="w-full border rounded-lg px-3 py-2"
               />
               {sendError && <p className="text-sm text-red-600">{sendError}</p>}
@@ -273,9 +207,32 @@ const NFTDetailModal: React.FC<NFTDetailModalProps> = ({ nft, isOpen, onClose, o
                 disabled={sending || !recipient}
                 className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
               >
-                {sending ? (t('nft.sending') || '发送中...') : (t('nft.send') || '转出 NFT')}
+                {sending ? (t('nft.sending') || '发送中...') : (t('nft.send') || '发送 NFT')}
               </button>
             </div>
+
+            {evmNft && (
+              <div className="border-t border-gray-200 pt-4 space-y-3">
+                <h3 className="text-sm font-semibold text-gray-700">{t('nft.listForSale') || '挂单出售'}</h3>
+                <input value={salePrice} onChange={(event) => setSalePrice(event.target.value)} placeholder={t('nft.salePrice') || '价格，单位为该网络主币'} className="w-full border rounded-lg px-3 py-2" />
+                {listError && <p className="text-sm text-red-600">{listError}</p>}
+                {listHash && <p className="text-sm text-green-700 break-all">{t('nft.listForSale') || '挂单出售'} {listHash}</p>}
+                <button
+                  onClick={() => {
+                    if (!selectedWallet?.privateKey) return;
+                    setListError('');
+                    void listNftForSale(nft, salePrice.trim(), selectedWallet.privateKey).then((hash) => {
+                      setListHash(hash);
+                      onSent?.();
+                    }).catch((error) => setListError(error instanceof Error ? error.message : '挂单失败'));
+                  }}
+                  disabled={!salePrice}
+                  className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50"
+                >
+                  {t('nft.listForSale') || '挂单出售'}
+                </button>
+              </div>
+            )}
 
             <div className="flex space-x-3 pt-4 border-t border-gray-200">
               {network?.explorerUrl && (
@@ -286,14 +243,31 @@ const NFTDetailModal: React.FC<NFTDetailModalProps> = ({ nft, isOpen, onClose, o
                   {t('nft.viewOnExplorer') || '在浏览器中查看'}
                 </button>
               )}
-              {onHide && (
+              {nftIsHidden ? (
+                <button
+                  onClick={() => {
+                    if (onUnhide) {
+                      onUnhide();
+                      return;
+                    }
+                    if (selectedWallet?.address) {
+                      const next = readHiddenNftKeys(selectedWallet.address).filter((key) => key !== nftHiddenKey(nft));
+                      writeHiddenNftKeys(selectedWallet.address, next);
+                    }
+                    onClose();
+                  }}
+                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
+                >
+                  {t('nft.unhide') || '显示'}
+                </button>
+              ) : onHide ? (
                 <button
                   onClick={onHide}
                   className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
                 >
                   {t('nft.hide') || '隐藏'}
                 </button>
-              )}
+              ) : null}
               <button
                 onClick={onClose}
                 className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"

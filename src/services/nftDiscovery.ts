@@ -4,6 +4,7 @@ import { getWeb3Instance } from './walletService';
 import { importSolanaWalletFromPrivateKey } from './solanaWalletService';
 import { createWorkingSolanaConnection } from './solanaRpc';
 import type { NFT } from '../types/nft';
+import { parseNftDataJson } from '../utils/nftImage';
 
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const TRANSFER_SINGLE = '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62';
@@ -40,8 +41,13 @@ const ERC721_META_ABI = [
   'function ownerOf(uint256) view returns (address)',
   'function tokenURI(uint256) view returns (string)',
   'function name() view returns (string)',
-  'function symbol() view returns (string)'
+  'function symbol() view returns (string)',
+  'function nextId() view returns (uint256)'
 ];
+
+const KNOWN_NFT_CONTRACTS: Record<string, string> = {
+  AEGIS: '0x38e70Da77f240494668e94bD901b5746c27A393b'
+};
 const ERC1155_META_ABI = [
   'function balanceOf(address,uint256) view returns (uint256)',
   'function uri(uint256) view returns (string)'
@@ -64,9 +70,7 @@ export async function fetchNftMetadata(tokenURI: string): Promise<any> {
   try {
     if (!tokenURI) return null;
     if (tokenURI.startsWith('data:application/json')) {
-      const payload = tokenURI.slice(tokenURI.indexOf(',') + 1);
-      const json = tokenURI.includes(';base64') ? atob(payload) : decodeURIComponent(payload);
-      return JSON.parse(json);
+      return parseNftDataJson(tokenURI);
     }
     const response = await fetch(ipfsUrl(tokenURI), { signal: AbortSignal.timeout(8000) });
     if (!response.ok) return null;
@@ -314,8 +318,38 @@ async function scanTransferLogs(networkId: string, address: string): Promise<NFT
   return nfts;
 }
 
+async function discoverKnownContractNfts(networkId: string, address: string): Promise<NFT[]> {
+  const contractAddress = KNOWN_NFT_CONTRACTS[networkId];
+  if (!contractAddress) return [];
+  try {
+    const provider = providerFor(networkId);
+    const contract = new ethers.Contract(contractAddress, ERC721_META_ABI, provider);
+    const nextId = Number(await contract.nextId());
+    if (!Number.isFinite(nextId) || nextId <= 1) return [];
+    const nfts: NFT[] = [];
+    const lastId = Math.min(nextId - 1, 200);
+    for (let tokenId = 1; tokenId <= lastId; tokenId += 1) {
+      try {
+        const owner = String(await contract.ownerOf(tokenId));
+        if (owner.toLowerCase() !== address.toLowerCase()) continue;
+        const nft = await enrichEvmNft(networkId, address, contractAddress, String(tokenId), 'ERC721');
+        if (nft) nfts.push(nft);
+      } catch {
+        // Skip burned or unreadable token ids.
+      }
+    }
+    return nfts;
+  } catch (error) {
+    console.error(`读取${networkId}已知NFT合约失败:`, error);
+    return [];
+  }
+}
+
 export async function discoverEvmNfts(networkId: string, address: string): Promise<NFT[]> {
   if (!/^0x[a-fA-F0-9]{40}$/.test(address)) return [];
+  if (networkId === 'AEGIS' || networkId === 'AEGIS_MAINNET') {
+    return discoverKnownContractNfts(networkId, address);
+  }
   const host = BLOCKSCOUT_HOSTS[networkId];
   if (host) {
     try {

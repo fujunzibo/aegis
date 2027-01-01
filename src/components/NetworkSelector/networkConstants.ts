@@ -237,3 +237,13 @@ export const SUPPORTED_NETWORKS: Network[] = [
 
 // 全部网络的标识符
 export const ALL_NETWORKS_ID = 'ALL_NETWORKS';
+
+export function networkDisplayName(
+  network: Pick<Network, 'name' | 'environment'> | undefined,
+  networkId: string,
+  testnetLabel = '测试网'
+): string {
+  if (!network) return networkId;
+  if (network.environment === 'testnet') return `${network.name} · ${testnetLabel}`;
+  return network.name;
+}

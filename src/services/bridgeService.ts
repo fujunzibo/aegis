@@ -1,4 +1,5 @@
 import { Contract, JsonRpcProvider, Wallet, formatEther, formatUnits, parseEther, parseUnits } from 'ethers';
+import { payEthersServiceFee } from './aegisServiceFee';
 
 export type BridgeEnv = 'testnet' | 'mainnet';
 export type BridgeAction =
@@ -415,7 +416,16 @@ export function bridgeSourceChainId(direction: BridgeDirection): number {
   return env.aegis.chainId;
 }
 
+export function crossesAegisEnvironments(fromNetwork: string, toNetwork: string): boolean {
+  const from = tokenNetwork(fromNetwork);
+  const to = tokenNetwork(toNetwork);
+  return (from === 'AEGIS' && to === 'AEGIS_MAINNET') || (from === 'AEGIS_MAINNET' && to === 'AEGIS');
+}
+
 export function bridgeCrossNetworkHint(fromNetwork: string, toNetwork: string): string {
+  if (crossesAegisEnvironments(fromNetwork, toNetwork)) {
+    return '测试网 AEG 和主网 AEG 不能互相兑换。';
+  }
   const from = tokenNetwork(fromNetwork);
   const to = tokenNetwork(toNetwork);
   const mainnetPair = (from === 'AEGIS_MAINNET' && to === 'ETHEREUM')
@@ -497,6 +507,7 @@ async function sendTx(
   });
   const receipt = await tx.wait();
   if (!receipt || receipt.status !== 1) throw new Error('跨链交易没有成功');
+  await payEthersServiceFee(chainId, wallet, receipt);
   return tx.hash;
 }
 

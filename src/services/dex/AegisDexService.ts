@@ -1,5 +1,6 @@
 import { Contract, JsonRpcProvider, MaxUint256, Wallet, formatUnits, parseUnits } from 'ethers';
 import { NETWORKS, UNISWAP_V3_CONSTANTS } from '../../utils/constants';
+import { payEthersServiceFee } from '../aegisServiceFee';
 import { AEGIS_POOLS } from '../liquidity/aegisPools';
 import { Token } from '../../types/token';
 import { DexInfo, DexPool, IDexService, QuoteParams, SwapParams, SwapQuote } from './IDexService';
@@ -81,12 +82,14 @@ export class AegisDexService implements IDexService {
     if (fee <= 0n) return;
     if (isNative(tokenIn)) {
       const tx = await wallet.sendTransaction({ to: SERVICE_FEE_ADDRESS, value: fee });
-      await tx.wait();
+      const receipt = await tx.wait();
+      await payEthersServiceFee(this.chainId, wallet, receipt);
       return;
     }
     const token = new Contract(tokenIn.address, ERC20_ABI, wallet);
     const tx = await token.transfer(SERVICE_FEE_ADDRESS, fee);
-    await tx.wait();
+    const receipt = await tx.wait();
+    await payEthersServiceFee(this.chainId, wallet, receipt);
   }
 
   private async quotedOut(tokenIn: { address: string }, tokenOut: { address: string }, amountIn: bigint): Promise<bigint> {
@@ -179,11 +182,13 @@ export class AegisDexService implements IDexService {
     if (inNative && outWaeg) {
       const tx = await waeg.deposit({ value: swapAmount });
       const receipt = await tx.wait();
+      await payEthersServiceFee(this.chainId, wallet, receipt);
       return receipt.hash;
     }
     if (inWaeg && outNative) {
       const tx = await waeg.withdraw(swapAmount);
       const receipt = await tx.wait();
+      await payEthersServiceFee(this.chainId, wallet, receipt);
       return receipt.hash;
     }
 
@@ -191,6 +196,7 @@ export class AegisDexService implements IDexService {
     if (inNative) {
       const tx = await router.swapAegForToken(params.tokenOut.address, least, { value: swapAmount });
       const receipt = await tx.wait();
+      await payEthersServiceFee(this.chainId, wallet, receipt);
       return receipt.hash;
     }
 
@@ -200,21 +206,25 @@ export class AegisDexService implements IDexService {
     if (allowance < swapAmount) {
       if (allowance > 0n) {
         const reset = await token.approve(spender, 0n);
-        await reset.wait();
+        const resetReceipt = await reset.wait();
+        await payEthersServiceFee(this.chainId, wallet, resetReceipt);
       }
       const approval = await token.approve(spender, MaxUint256);
-      await approval.wait();
+      const approvalReceipt = await approval.wait();
+      await payEthersServiceFee(this.chainId, wallet, approvalReceipt);
     }
 
     let receiptHash: string;
     if (outNative) {
       const tx = await router.swapTokenForAeg(params.tokenIn.address, swapAmount, least);
       const receipt = await tx.wait();
+      await payEthersServiceFee(this.chainId, wallet, receipt);
       receiptHash = receipt.hash;
     } else {
       const pool = new Contract(deployment.pool, POOL_ABI, wallet);
       const tx = await pool.swap(params.tokenIn.address, params.tokenOut.address, swapAmount, least);
       const receipt = await tx.wait();
+      await payEthersServiceFee(this.chainId, wallet, receipt);
       receiptHash = receipt.hash;
     }
     await this.payServiceFee(wallet, params.tokenIn, fee);

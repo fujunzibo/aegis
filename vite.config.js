@@ -37,6 +37,9 @@ export default defineConfig({
     server: {
         port: 5173,
         strictPort: true,
+        watch: {
+            ignored: ['**/*.zip', '**/*.apk'],
+        },
         // 禁用 HTTP 缓存，确保每次刷新都获取最新代码
         headers: {
             'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',

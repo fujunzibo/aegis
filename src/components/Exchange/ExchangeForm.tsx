@@ -6,6 +6,7 @@ import { Asset } from '../../types/auth';
 import { TOKENS } from '../../configs/tokens';
 import { setSelectedWallet, updateAsset } from '../../store/slices/userSlice';
 import NetworkSelector, { ALL_NETWORKS_ID } from '../NetworkSelector/NetworkSelector';
+import { findNetwork } from '../../services/customNetworks';
 import { RootState } from '../../store';
 import { getCryptoList } from '../../api/market';
 import { DexFactory } from '../../services/dex/DexFactory';
@@ -21,6 +22,7 @@ import LiquidityPanel from './LiquidityPanel';
 import {
   BRIDGE_ENVS,
   bridgeCrossNetworkHint,
+  crossesAegisEnvironments,
   bridgeDecimals,
   bridgeDestinations,
   bridgeGateway,
@@ -55,6 +57,7 @@ interface TransactionResult {
 interface ExchangeFormProps {
   initialAsset?: Asset;
   onComplete?: () => void;
+  walletNetwork?: string;
 }
 
 // 根据网络名称获取链ID
@@ -63,17 +66,23 @@ const getChainIdFromNetwork = (networkId: string): number => {
   return network?.chainId || 1; // 默认返回以太坊主网
 };
 
+const isTestnetNetwork = (networkId: string) => findNetwork(networkId)?.environment === 'testnet';
+const isAllMainnets = (networkId?: string) => !networkId || networkId === ALL_NETWORKS_ID;
+
 const notifySwap = (ok: boolean, detail: string) => {
   const text = detail.replace(/\s+/g, ' ').trim();
   const brief = text.length > 240 ? `${text.slice(0, 240)}…` : text;
   window.alert(ok ? `兑换成功。${brief}` : `兑换失败。${brief || '请稍后重试'}`);
 };
 
-const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete }) => {
+const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete, walletNetwork }) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const ENABLE_PREAPPROVAL_CHECK = false;
-  const [selectedNetwork, setSelectedNetwork] = useState(ALL_NETWORKS_ID);
+  const [selectedNetwork, setSelectedNetwork] = useState(walletNetwork || ALL_NETWORKS_ID);
+  useEffect(() => {
+    if (walletNetwork) setSelectedNetwork(walletNetwork);
+  }, [walletNetwork]);
   const [fromTokenKey, setFromTokenKey] = useState(initialAsset ? `${initialAsset.symbol.toUpperCase()}-${initialAsset.network}` : '');
   const [toTokenKey, setToTokenKey] = useState('');
   const [amount, setAmount] = useState('');
@@ -425,8 +434,12 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
       console.log(`  - ${token.symbol} (${token.network}): ${token.balance}`);
     });
 
-    return ensureInitialPresent(list);
-  }, [selectedWallet, assets, tokens, initialAsset, bridgeBalances]);
+    const scoped = isAllMainnets(walletNetwork)
+      ? list.filter((token) => !isTestnetNetwork(token.network))
+      : list.filter((token) => token.network === walletNetwork);
+
+    return ensureInitialPresent(scoped);
+  }, [selectedWallet, assets, tokens, initialAsset, bridgeBalances, walletNetwork]);
 
   const availableToTokens = useMemo(() => {
     if (!fromTokenKey || tokens.length === 0) return [];
@@ -455,6 +468,8 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
     return merged
       .filter(token => {
         if (getTokenKey(token) === fromTokenKey) return false;
+        if (crossesAegisEnvironments(fromToken.network, token.network)) return false;
+        if (isAllMainnets(selectedNetwork) && isTestnetNetwork(token.network)) return false;
         const sameNetwork = token.network === fromToken.network;
         if (sameNetwork) {
           if (selectedNetwork !== ALL_NETWORKS_ID && selectedNetwork !== fromToken.network) return false;
@@ -498,6 +513,9 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
           throw new Error('无效的代币选择');
         }
 
+        if (crossesAegisEnvironments(fromTokenData.network, toTokenData.network)) {
+          throw new Error(bridgeCrossNetworkHint(fromTokenData.network, toTokenData.network));
+        }
         if (fromTokenData.network !== toTokenData.network) {
           const direction = resolveBridgeRoute(fromTokenData, toTokenData);
           if (!direction) {
@@ -734,6 +752,9 @@ const ExchangeForm: React.FC<ExchangeFormProps> = ({ initialAsset, onComplete })
         throw new Error('无效的代币选择');
       }
 
+      if (crossesAegisEnvironments(fromTokenData.network, toTokenData.network)) {
+        throw new Error(bridgeCrossNetworkHint(fromTokenData.network, toTokenData.network));
+      }
       if (fromTokenData.network !== toTokenData.network) {
         const direction = resolveBridgeRoute(fromTokenData, toTokenData);
         if (!direction) {

@@ -9,7 +9,7 @@ import { fetchSuiWalletBalances } from './suiWalletService';
 import { createWeb3InstanceWithFallback, getNativeBalance, getTokenBalance as getTokenBalanceRobust, RpcConnectionError, isRpcConnectionError } from '../utils/rpcUtils';
 import { inferWalletNetwork, networksCompatibleWithWallet } from '../utils/walletAddress';
 import { discoverWalletTokens } from './tokenDiscovery';
-import { listActiveNetworkIds, resolveNetworkConfig } from './customNetworks';
+import { findNetwork, listActiveNetworkIds, resolveNetworkConfig } from './customNetworks';
 import { getImportedTokens } from './importedTokens';
 // duplicate Web3 import removed
 
@@ -402,9 +402,10 @@ export const fetchAllNetworkAssets = async (): Promise<BalanceFetchResult> => {
 
     const compatible = networksCompatibleWithWallet(selectedWallet.address);
     const knownIds = [...new Set([...Object.keys(NETWORKS), ...listActiveNetworkIds()])];
-    const networkIds = compatible
+    const networkIds = (compatible
       ? knownIds.filter((id) => compatible.includes(id))
-      : knownIds;
+      : knownIds
+    ).filter((id) => findNetwork(id)?.environment !== 'testnet');
     const failedNetworks: string[] = [];
     
     // 所有网络并行获取（使用 Promise.allSettled 避免单网络失败影响其他）

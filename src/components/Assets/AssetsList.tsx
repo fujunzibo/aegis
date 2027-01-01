@@ -8,6 +8,7 @@ import { Asset } from '../../types/auth';
 // import { updateAsset } from '../../store/slices/userSlice';
 import {  useDispatch } from 'react-redux';
 import { findNetwork } from '../../services/customNetworks';
+import { networkDisplayName } from '../NetworkSelector/networkConstants';
 import { assetUrl } from '../../utils/assetUrl';
 //import { RootState } from '../../store';
 
@@ -33,6 +34,7 @@ interface AssetListProps {
   hideEmptyState?: boolean;
   exchangeOpen?: boolean;
   onExchangeOpenChange?: (open: boolean) => void;
+  selectedNetwork?: string;
 }
 
 interface AssetRowProps {
@@ -133,7 +135,9 @@ const AssetInfo = memo(({ asset }: { asset: CryptoAsset }) => {
 
 // 提取AssetRow为独立组件以优化重渲染
 const AssetRow = memo(({ asset, showNetwork }: AssetRowProps) => {
+  const { t } = useTranslation();
   const formattedBalance = useMemo(() => formatBalance(asset.balance), [asset.balance]);
+  const networkLabel = networkDisplayName(findNetwork(asset.network || ''), asset.network || '', t('common.testnet'));
   const holdingValue = useMemo(
     () => (parseFloat(asset.balance || '0') * parseFloat(asset.price || '0')).toString(),
     [asset.balance, asset.price]
@@ -155,7 +159,7 @@ const AssetRow = memo(({ asset, showNetwork }: AssetRowProps) => {
         <div className="phantom-asset-symbol">{asset.symbol}</div>
         <div className="phantom-asset-balance">
           {formattedBalance} {asset.symbol}
-          {showNetwork && asset.network ? ` · ${asset.network}` : ''}
+          {showNetwork && asset.network ? ` · ${networkLabel}` : ''}
         </div>
       </div>
       <div className="phantom-asset-value">
@@ -175,6 +179,7 @@ const AssetRow = memo(({ asset, showNetwork }: AssetRowProps) => {
          prevProps.asset.price === nextProps.asset.price &&
          prevProps.asset.value === nextProps.asset.value &&
          prevProps.asset.change24h === nextProps.asset.change24h &&
+         prevProps.asset.network === nextProps.asset.network &&
          prevProps.showNetwork === nextProps.showNetwork;
 });
 
@@ -355,11 +360,13 @@ const Table = memo(({ assets, showNetworkColumn }: {
 const ExchangeDialog = memo(({ 
   open, 
   onOpenChange, 
-  selectedAsset 
+  selectedAsset,
+  selectedNetwork
 }: { 
   open: boolean; 
   onOpenChange: (open: boolean) => void; 
   selectedAsset: Asset | null;
+  selectedNetwork?: string;
 }) => {
   const { t } = useTranslation();
   const handleComplete = useCallback(() => {
@@ -376,6 +383,7 @@ const ExchangeDialog = memo(({
           <ExchangeForm 
             initialAsset={selectedAsset || undefined}
             onComplete={handleComplete}
+            walletNetwork={selectedNetwork}
           />
         </div>
         <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-gray-200 mt-auto flex-shrink-0">
@@ -397,7 +405,8 @@ const AssetsList = memo(({
   isLoading = false,
   hideEmptyState = false,
   exchangeOpen = false,
-  onExchangeOpenChange
+  onExchangeOpenChange,
+  selectedNetwork
 }: AssetListProps) => {
   const [showExchangeDialog, setShowExchangeDialog] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
@@ -438,6 +447,7 @@ const AssetsList = memo(({
           onExchangeOpenChange?.(open);
         }}
         selectedAsset={selectedAsset}
+        selectedNetwork={selectedNetwork}
       />
     </>
   );
@@ -450,6 +460,7 @@ const AssetsList = memo(({
          prevProps.showNetworkColumn === nextProps.showNetworkColumn &&
          prevProps.hideEmptyState === nextProps.hideEmptyState &&
          prevProps.exchangeOpen === nextProps.exchangeOpen &&
+         prevProps.selectedNetwork === nextProps.selectedNetwork &&
          areAssetsEqual(prevProps.assets, nextProps.assets);
 });
 

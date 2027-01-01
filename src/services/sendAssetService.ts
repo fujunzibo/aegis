@@ -1,5 +1,6 @@
 import { Asset } from '../types/auth';
 import { NETWORKS, nativeGasSymbol } from '../utils/constants';
+import { isAegisNetwork, payWeb3ServiceFee, serviceFeeReserveWei } from './aegisServiceFee';
 import { createWeb3InstanceWithFallback, isArchiveTokenRpcError } from '../utils/rpcUtils';
 import { importSolanaWalletFromPrivateKey } from './solanaWalletService';
 import bs58 from 'bs58';
@@ -620,7 +621,8 @@ class SendAssetService {
       throw new Error(`Gas费用计算异常: ${gasCostEthForValidation} ${nativeGasSymbol(asset.network)}，这可能是 gas 价格或 gas limit 计算错误。请检查网络连接或稍后重试。`);
     }
     
-    const totalCost = BigInt(amountInWei) + gasCost;
+    const serviceReserve = isAegisNetwork(asset.network) ? await serviceFeeReserveWei(web3, gasCost) : 0n;
+    const totalCost = BigInt(amountInWei) + gasCost + serviceReserve;
     const totalCostEth = web3.utils.fromWei(totalCost.toString(), 'ether');
     const gasCostEth = web3.utils.fromWei(gasCost.toString(), 'ether');
     
@@ -647,7 +649,8 @@ class SendAssetService {
     }
     
     if (balanceBigInt < totalCost) {
-      const sendable = balanceBigInt > gasCost ? balanceBigInt - gasCost : 0n;
+      const reserved = gasCost + serviceReserve;
+      const sendable = balanceBigInt > reserved ? balanceBigInt - reserved : 0n;
       if (sendable > 0n && BigInt(amountInWei) <= balanceBigInt) {
         txObject.value = sendable.toString();
         console.log('发送金额已扣除网络费:', fromBaseUnits(sendable, 18), gasSymbol);
@@ -676,6 +679,7 @@ class SendAssetService {
     try {
       const tx = await web3.eth.sendTransaction(txObject);
       console.log('交易已发送，哈希:', tx.transactionHash);
+      await payWeb3ServiceFee(asset.network, web3, fromAddress, tx);
       return tx.transactionHash;
     } catch (error: any) {
       // 提取详细的错误信息
@@ -809,10 +813,11 @@ class SendAssetService {
     }
 
     const gasCost = BigInt(gasLimit) * gasPriceWei;
+    const serviceReserve = isAegisNetwork(asset.network) ? await serviceFeeReserveWei(web3, gasCost) : 0n;
     const nativeWei = toWeiBigInt(ethBalance);
-    if (nativeWei < gasCost) {
+    if (nativeWei < gasCost + serviceReserve) {
       throw new Error(
-        `${asset.symbol} 数量足够，但 ${gasSymbol} 不够支付网络费: 需要 ${fromBaseUnits(gasCost, 18)} ${gasSymbol}，当前 ${ethBalanceInEth} ${gasSymbol}`
+        `${asset.symbol} 数量足够，但 ${gasSymbol} 不够支付网络费和服务费: 需要 ${fromBaseUnits(gasCost + serviceReserve, 18)} ${gasSymbol}，当前 ${ethBalanceInEth} ${gasSymbol}`
       );
     }
 
@@ -829,6 +834,7 @@ class SendAssetService {
     });
 
     const tx = await contract.methods.transfer(toAddress, amountInWei).send(txObject);
+    await payWeb3ServiceFee(asset.network, web3, fromAddress, tx);
 
     return tx.transactionHash;
   }

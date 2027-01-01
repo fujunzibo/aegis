@@ -81,7 +81,11 @@ const NetworkSelector: React.FC<NetworkSelectorProps> = ({ selectedNetwork, onNe
   const currentNetwork = normalizedSelectedNetwork === ALL_NETWORKS_ID
     ? undefined
     : networks.visible.find(network => network.id === normalizedSelectedNetwork);
-  const currentName = currentNetwork ? currentNetwork.name : t('common.allNetworks');
+  const currentName = currentNetwork
+    ? (currentNetwork.environment === 'testnet'
+      ? `${currentNetwork.name} · ${t('common.testnet')}`
+      : currentNetwork.name)
+    : t('common.allNetworks');
   const onTestnet = currentNetwork?.environment === 'testnet';
 
   const choose = (networkId: string) => {
@@ -128,6 +132,9 @@ const NetworkSelector: React.FC<NetworkSelectorProps> = ({ selectedNetwork, onNe
           const title = shown.symbol && shown.symbol !== shown.name.toUpperCase()
             ? `${shown.name} (${shown.symbol})`
             : shown.name;
+          const envLabel = row.mainnet && row.testnet
+            ? ''
+            : (shown.environment === 'testnet' ? ` · ${t('common.testnet')}` : '');
           return (
             <div key={row.key} className={`network-menu-row${selectedHere ? ' is-selected' : ''}`}>
               <button
@@ -136,7 +143,7 @@ const NetworkSelector: React.FC<NetworkSelectorProps> = ({ selectedNetwork, onNe
                 onClick={() => choose((row.mainnet || row.testnet)!.id)}
               >
                 <img src={assetUrl(shown.icon)} alt="" className="network-menu-icon" />
-                <span className="network-menu-name">{title}</span>
+                <span className="network-menu-name">{title}{envLabel}</span>
               </button>
               {row.mainnet && row.testnet && (
                 <span className="network-env-switch" role="group" aria-label={shown.name}>

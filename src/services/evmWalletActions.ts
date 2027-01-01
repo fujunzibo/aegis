@@ -1,4 +1,5 @@
 import { JsonRpcProvider, Wallet } from 'ethers';
+import { payEthersServiceFee } from './aegisServiceFee';
 import { NETWORKS } from '../utils/constants';
 import { WalletInfo } from '../types/auth';
 
@@ -106,6 +107,8 @@ export async function sendEthTransaction(
     chainId: network.chainId
   };
   const sent = await signer.sendTransaction(request as Parameters<Wallet['sendTransaction']>[0]);
+  const receipt = await sent.wait();
+  if (receipt) await payEthersServiceFee(network.chainId, signer, receipt);
   return sent.hash;
 }
 

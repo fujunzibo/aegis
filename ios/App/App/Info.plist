@@ -45,5 +45,9 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Aegis uses the camera when you choose to take a photo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Aegis uses the photo library when you choose an image.</string>
 </dict>
 </plist>

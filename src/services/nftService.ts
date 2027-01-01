@@ -14,6 +14,13 @@ import {
 } from './nftDiscovery';
 import { importSolanaWalletFromPrivateKey } from './solanaWalletService';
 import bs58 from 'bs58';
+import { ethers } from 'ethers';
+import {
+  DEFAULT_NFT_IMAGE_DATA_URI,
+  encodeNftMetadata,
+  parseNftDataJson
+} from '../utils/nftImage';
+import { payWeb3ServiceFee } from './aegisServiceFee';
 
 // ERC721 ABI
 const ERC721_ABI = [
@@ -88,9 +95,7 @@ const getIPFSUrl = (url: string): string => {
 const fetchNFTMetadata = async (tokenURI: string): Promise<any> => {
   try {
     if (tokenURI.startsWith('data:application/json')) {
-      const payload = tokenURI.slice(tokenURI.indexOf(',') + 1);
-      const json = tokenURI.includes(';base64') ? atob(payload) : decodeURIComponent(payload);
-      return JSON.parse(json);
+      return parseNftDataJson(tokenURI);
     }
     const url = getIPFSUrl(tokenURI);
     const response = await fetch(url);
@@ -398,28 +403,25 @@ export const getAllNFTs = async (
   networkIds: string[]
 ): Promise<NFT[]> => {
   const owner = typeof wallet === 'string' ? { address: wallet, privateKey: '' } : wallet;
-  const allNFTs: NFT[] = [];
-
-  for (const networkId of networkIds) {
+  const results = await Promise.all(networkIds.map(async (networkId) => {
     try {
       const networkKey = networkId.toUpperCase();
       const address = await resolveNftAddress(owner, networkKey);
-      if (!address) continue;
-      let nfts: NFT[] = [];
+      if (!address) return [] as NFT[];
       const load = (async () => {
         if (networkKey.startsWith('SOLANA')) return getSolanaNFTs(address, networkKey);
         if (networkKey.startsWith('SUI')) return getSuiNFTs(address);
         if (networkKey.startsWith('BITCOIN')) return discoverBitcoinNfts(address, networkKey);
         return getEVMNFTs(address, networkKey);
       })();
-      nfts = await withTimeout(load, 20000, []);
-      allNFTs.push(...nfts);
+      return await withTimeout(load, 12000, []);
     } catch (error) {
       console.error(`获取${networkId}网络NFT失败:`, error);
+      return [] as NFT[];
     }
-  }
+  }));
 
-  return allNFTs;
+  return results.flat();
 }
 
 async function withTimeout<T>(task: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -509,10 +511,18 @@ async function transferOrdinal(nft: NFT, toAddress: string, privateKey: string):
   const vout = Buffer.from(raw.slice(64, 72), 'hex').readUInt32LE(0);
   const keyHex = privateKey.startsWith('0x') ? privateKey : `0x${privateKey}`;
   const bitcoin = await import('bitcoinjs-lib');
-  const ecc = await import('tiny-secp256k1');
-  const { ECPairFactory } = await import('ecpair');
-  const pair = ECPairFactory(ecc).fromPrivateKey(Buffer.from(keyHex.slice(2), 'hex'));
-  const pubkey = Buffer.from(pair.publicKey);
+  const signingKey = new ethers.SigningKey(keyHex);
+  const pubkey = Buffer.from(signingKey.compressedPublicKey.slice(2), 'hex');
+  const signer = {
+    publicKey: pubkey,
+    sign(hash: Buffer) {
+      const signature = signingKey.sign(ethers.hexlify(hash));
+      return Buffer.concat([
+        Buffer.from(signature.r.slice(2), 'hex'),
+        Buffer.from(signature.s.slice(2), 'hex')
+      ]);
+    }
+  };
   const payment = bitcoin.payments.p2wpkh({ pubkey, network: bitcoin.networks.bitcoin });
   if (!payment.address || !payment.output) throw new Error('无法从私钥得到 Bitcoin 地址');
   const txResponse = await fetch(`https://blockstream.info/api/tx/${txid}`);
@@ -550,7 +560,7 @@ async function transferOrdinal(nft: NFT, toAddress: string, privateKey: string):
   if (change < 0) throw new Error('BTC 不够支付这次转出的网络费');
   psbt.addOutput({ address: toAddress, value: inscriptionValue });
   if (change >= 546) psbt.addOutput({ address: payment.address, value: change });
-  psbt.signAllInputs(pair as any);
+  psbt.signAllInputs(signer as any);
   psbt.finalizeAllInputs();
   const hex = psbt.extractTransaction().toHex();
   const pushed = await fetch('https://blockstream.info/api/tx', { method: 'POST', body: hex });
@@ -583,8 +593,74 @@ export const transferNFT = async (nft: NFT, toAddress: string, privateKey: strin
     from: account.address,
     gas: Math.ceil(Number(gas) * 1.2).toString()
   });
+  await payWeb3ServiceFee(nft.network, web3, account.address, receipt);
   return receipt.transactionHash;
 };
+
+export async function getListedNft(
+  contractAddress: string,
+  tokenId: string,
+  networkId: string,
+  erc1155 = false
+): Promise<NFT> {
+  const fallback: NFT = {
+    tokenId,
+    contractAddress,
+    name: `#${tokenId}`,
+    network: networkId.toUpperCase(),
+    standard: erc1155 ? 'ERC1155' : 'ERC721'
+  };
+  try {
+    const web3 = await getWeb3Instance(networkId);
+    if (erc1155) {
+      const contract = new web3.eth.Contract([
+        { constant: true, inputs: [{ name: 'id', type: 'uint256' }], name: 'uri', outputs: [{ name: '', type: 'string' }], type: 'function' }
+      ] as any, contractAddress);
+      let uri = '';
+      try { uri = String(await contract.methods.uri(tokenId).call() || ''); } catch { uri = ''; }
+      const metadata = uri ? await fetchNftMetadata(uri.replace('{id}', BigInt(tokenId).toString(16).padStart(64, '0'))) : null;
+      const image = metadata?.image ? ipfsUrl(metadata.image) : undefined;
+      return {
+        ...fallback,
+        name: metadata?.name || `ERC1155 #${tokenId}`,
+        description: metadata?.description,
+        image,
+        imageUrl: image,
+        attributes: metadata?.attributes || [],
+        collection: { name: metadata?.name || 'ERC1155', contractAddress },
+        metadata
+      };
+    }
+
+    const contract = new web3.eth.Contract(ERC721_ABI as any, contractAddress);
+    let collectionName = '';
+    let symbol = '';
+    try { collectionName = String(await contract.methods.name().call() || ''); } catch { collectionName = ''; }
+    try { symbol = String(await contract.methods.symbol().call() || ''); } catch { symbol = ''; }
+    let tokenURI = '';
+    try { tokenURI = String(await contract.methods.tokenURI(tokenId).call() || ''); } catch { tokenURI = ''; }
+    const metadata = tokenURI ? await fetchNFTMetadata(tokenURI) || {} : {};
+    const image = metadata.image ? getIPFSUrl(metadata.image) : undefined;
+    return {
+      ...fallback,
+      name: metadata.name || `${symbol || collectionName || 'NFT'} #${tokenId}`,
+      description: metadata.description,
+      image,
+      imageUrl: image,
+      animationUrl: metadata.animation_url ? getIPFSUrl(metadata.animation_url) : undefined,
+      attributes: metadata.attributes || [],
+      collection: {
+        name: collectionName || 'Unknown Collection',
+        symbol,
+        contractAddress
+      },
+      metadata
+    };
+  } catch (error) {
+    console.error('读取挂单 NFT 失败:', error);
+    return fallback;
+  }
+}
 
 export async function getOwnedNft(
   contractAddress: string,
@@ -668,16 +744,131 @@ export async function setNftApproval(nft: NFT, privateKey: string, spender: stri
   if (nft.standard !== 'ERC1155' && !approved) {
     const clear = contract.methods.approve('0x0000000000000000000000000000000000000000', nft.tokenId);
     const gasClear = await clear.estimateGas({ from: account.address });
-    await clear.send({ from: account.address, gas: Math.ceil(Number(gasClear) * 1.2).toString() });
+    const cleared = await clear.send({ from: account.address, gas: Math.ceil(Number(gasClear) * 1.2).toString() });
+    await payWeb3ServiceFee(nft.network, web3, account.address, cleared);
   }
   const gas = await method.estimateGas({ from: account.address });
   const receipt = await method.send({ from: account.address, gas: Math.ceil(Number(gas) * 1.2).toString() });
+  await payWeb3ServiceFee(nft.network, web3, account.address, receipt);
   return receipt.transactionHash;
 }
 
-export async function mintNft(networkId: string, contractAddress: string, privateKey: string): Promise<string> {
+const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+
+function mintedTokenId(receipt: { logs?: Array<{ topics?: string[] }> }, owner: string): string {
+  const ownerTopic = owner.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  for (const log of receipt.logs || []) {
+    const topics = log.topics || [];
+    if (topics[0] !== TRANSFER_TOPIC || topics.length < 4) continue;
+    if ((topics[2] || '').toLowerCase().endsWith(ownerTopic)) return BigInt(topics[3]).toString();
+  }
+  return '';
+}
+
+async function writeMintMetadata(
+  networkId: string,
+  web3: Web3,
+  account: { address: string },
+  contractAddress: string,
+  tokenId: string,
+  imageDataUri: string,
+  title = '',
+  description = ''
+): Promise<void> {
+  if (!tokenId) return;
+  const meta = new web3.eth.Contract([
+    { name: 'name', type: 'function', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'string' }] },
+    { name: 'tokenURI', type: 'function', stateMutability: 'view', inputs: [{ name: 'tokenId', type: 'uint256' }], outputs: [{ name: '', type: 'string' }] },
+    { name: 'setTokenURI', type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'tokenId', type: 'uint256' }, { name: 'uri', type: 'string' }], outputs: [] }
+  ] as any, contractAddress);
+
+  const customTitle = title.trim();
+  const customDescription = description.trim();
+  let currentUri = '';
+  try {
+    currentUri = String(await meta.methods.tokenURI(tokenId).call() || '');
+  } catch {
+    currentUri = '';
+  }
+  if (!customTitle && !customDescription && !imageDataUri && currentUri.startsWith('data:application/json')) {
+    try {
+      const current = parseNftDataJson(currentUri);
+      if (current?.image) return;
+    } catch {
+      // Keep writing metadata when the current URI cannot be read.
+    }
+  }
+
+  let collection = 'Aegis NFT';
+  try {
+    collection = String(await meta.methods.name().call() || collection);
+  } catch {
+    // Use the default collection name.
+  }
+
+  const uri = encodeNftMetadata({
+    name: customTitle || `${collection} #${tokenId}`,
+    description: customDescription || 'Minted on Aegis',
+    image: imageDataUri || DEFAULT_NFT_IMAGE_DATA_URI
+  });
+  const method = meta.methods.setTokenURI(tokenId, uri);
+  const gas = await method.estimateGas({ from: account.address });
+  const receipt = await method.send({ from: account.address, gas: Math.ceil(Number(gas) * 1.2).toString() });
+  await payWeb3ServiceFee(networkId, web3, account.address, receipt);
+}
+
+export const KNOWN_NFT_CONTRACTS: Record<string, string> = {
+  AEGIS: '0x38e70Da77f240494668e94bD901b5746c27A393b'
+};
+
+const receiptFailed = (status: unknown): boolean => status === false || status === 0 || status === 0n || status === '0x0';
+
+async function resolveMintedTokenId(
+  web3: Web3,
+  contractAddress: string,
+  receipt: { logs?: Array<{ topics?: string[] }> },
+  owner: string
+): Promise<string> {
+  const fromLogs = mintedTokenId(receipt, owner);
+  if (fromLogs) return fromLogs;
+  try {
+    const nextId = await new web3.eth.Contract([
+      { name: 'nextId', type: 'function', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'uint256' }] }
+    ] as any, contractAddress).methods.nextId().call() as string;
+    const tokenId = BigInt(nextId) - 1n;
+    if (tokenId > 0n) return tokenId.toString();
+  } catch {
+    // Fall through to the owner balance check.
+  }
+  try {
+    const balance = await new web3.eth.Contract([
+      { name: 'balanceOf', type: 'function', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] }
+    ] as any, contractAddress).methods.balanceOf(owner).call() as string;
+    if (BigInt(balance) > 0n) return '';
+  } catch {
+    // The mint receipt is still returned when the token id cannot be read.
+  }
+  return '';
+}
+
+export async function mintNft(
+  networkId: string,
+  contractAddress: string,
+  privateKey: string,
+  imageDataUri = '',
+  title = '',
+  description = ''
+): Promise<{ hash: string; tokenId: string }> {
   if (!/^0x[a-fA-F0-9]{40}$/.test(contractAddress)) throw new Error('请填写有效的合约地址');
   const { web3, account } = await evmWallet(networkId, privateKey);
+  const code = await web3.eth.getCode(contractAddress);
+  if (!code || code === '0x' || code === '0x0') {
+    throw new Error('这个网络上没有这个 NFT 合约。请确认钱包当前网络和合约地址一致。');
+  }
+  const balance = BigInt(await web3.eth.getBalance(account.address));
+  if (balance === 0n) {
+    throw new Error('账户 AEG 余额不足，无法支付铸造网络费');
+  }
   const contract = new web3.eth.Contract([
     { name: 'mint', type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }], outputs: [] },
     { name: 'safeMint', type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }], outputs: [] },
@@ -689,17 +880,77 @@ export async function mintNft(networkId: string, contractAddress: string, privat
     () => contract.methods.mint()
   ];
   let lastError: unknown;
+  let receipt: { status?: unknown; transactionHash?: string; logs?: Array<{ topics?: string[] }> } | undefined;
   for (const attempt of attempts) {
     try {
       const method = attempt();
       const gas = await method.estimateGas({ from: account.address });
-      const receipt = await method.send({ from: account.address, gas: Math.ceil(Number(gas) * 1.2).toString() });
-      return receipt.transactionHash;
+      receipt = await method.send({ from: account.address, gas: Math.ceil(Number(gas) * 1.2).toString() });
+      await payWeb3ServiceFee(networkId, web3, account.address, receipt);
+      break;
     } catch (error) {
       lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (/insufficient funds|余额不足|gas required exceeds allowance/i.test(message)) break;
     }
   }
-  throw new Error(lastError instanceof Error ? lastError.message : '这个合约没有可用的公开铸造方法');
+  if (!receipt) {
+    const message = lastError instanceof Error ? lastError.message : '';
+    if (/insufficient funds|余额不足/i.test(message)) {
+      throw new Error('账户 AEG 余额不足，无法支付铸造网络费');
+    }
+    throw new Error(message || '这个合约没有可用的公开铸造方法');
+  }
+  if (receiptFailed(receipt.status)) throw new Error('铸造交易失败');
+  const tokenId = await resolveMintedTokenId(web3, contractAddress, receipt, account.address);
+  if (!tokenId) {
+    const ownerBalance = await new web3.eth.Contract([
+      { name: 'balanceOf', type: 'function', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] }
+    ] as any, contractAddress).methods.balanceOf(account.address).call() as string;
+    if (!ownerBalance || BigInt(ownerBalance) === 0n) {
+      throw new Error('交易已发出，但这个地址没有收到 NFT');
+    }
+  }
+  try {
+    if (!tokenId) throw new Error('没有读到 Token ID');
+    await writeMintMetadata(networkId, web3, account, contractAddress, tokenId, imageDataUri, title, description);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : '写入失败';
+    throw new Error(`NFT 已铸造，但图片没有写上链：${detail}`);
+  }
+  return { hash: String(receipt.transactionHash), tokenId };
+}
+
+export async function updateNftImage(
+  networkId: string,
+  contractAddress: string,
+  tokenId: string,
+  privateKey: string,
+  imageDataUri: string
+): Promise<void> {
+  if (!imageDataUri) throw new Error('请选择图片');
+  const { web3, account } = await evmWallet(networkId, privateKey);
+  const owner = await new web3.eth.Contract([
+    { name: 'ownerOf', type: 'function', stateMutability: 'view', inputs: [{ name: 'tokenId', type: 'uint256' }], outputs: [{ name: '', type: 'address' }] }
+  ] as any, contractAddress).methods.ownerOf(tokenId).call() as string;
+  if (String(owner).toLowerCase() !== account.address.toLowerCase()) {
+    throw new Error('只有持有人可以设置这枚 NFT 的图片');
+  }
+  let title = '';
+  let description = '';
+  try {
+    const currentUri = String(await new web3.eth.Contract([
+      { name: 'tokenURI', type: 'function', stateMutability: 'view', inputs: [{ name: 'tokenId', type: 'uint256' }], outputs: [{ name: '', type: 'string' }] }
+    ] as any, contractAddress).methods.tokenURI(tokenId).call() || '');
+    if (currentUri.startsWith('data:application/json')) {
+      const current = parseNftDataJson(currentUri);
+      title = typeof current?.name === 'string' ? current.name : '';
+      description = typeof current?.description === 'string' ? current.description : '';
+    }
+  } catch {
+    // Keep the default title and description when the current metadata cannot be read.
+  }
+  await writeMintMetadata(networkId, web3, account, contractAddress, tokenId, imageDataUri, title, description);
 }
 
 // 获取NFT集合信息

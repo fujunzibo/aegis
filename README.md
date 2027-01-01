@@ -1,99 +1,61 @@
-# Web3 Wallet
+# Aegis 钱包
 
-A comprehensive Web3 wallet application with support for multiple cryptocurrencies, fiat currencies, and various trading features.
+Aegis 钱包是 Aegis 链的 Android 应用和浏览器扩展。它管理公开资产，也提供隐私账户：把 AEG 存入隐私余额后，可以按金额转给隐私地址或公开地址。
 
-## Features
+链、合约和隐私证明在 <https://github.com/fujunzibo/AEG>。公开说明在 <https://www.aegscan.com/docs/>。
 
-- **Authentication**
-  - User registration and login
-  - Multiple wallet support per user
-  - Secure wallet creation and management
+## 隐私功能
 
-- **Assets Management**
-  - View all cryptocurrency holdings
-  - Real-time market value updates
-  - Total portfolio value calculation
+打开钱包里的「隐私账户」，输入钱包密码。页面显示隐私地址和隐私余额。
 
-- **Exchange**
-  - Cryptocurrency trading
-  - Integration with Uniswap liquidity pools
-  - Real-time exchange rates
-  - 0.1% transaction fee system
+- **存入**：把公开账户里的 AEG 存进自己的隐私余额。
+- **转出**：填写对方的隐私地址或公开地址，以及金额。金额可以小于当前隐私余额，多出的部分回到自己的隐私余额。
+- **刷新余额**：钱包扫描隐私池。测试网和主网的余额分开。
 
-- **Market Data**
-  - Real-time price charts
-  - Multiple timeframe options (1W, 1D, 1H, 15M, 5M, 1M, 5S, 1S)
-  - Market pair watchlist
-  - Trading volume information
+证明在本机生成，再发给隐私池。查看密钥和花费密钥默认不显示。对外只提供隐私地址。
 
-- **Fiat Integration**
-  - Buy/Sell cryptocurrencies with fiat
-  - Support for multiple currencies (CNY, HKD, TWD, etc.)
-  - Multiple payment methods (Visa, Mastercard, UnionPay, Bank Transfer)
+| 网络 | 钱包中的网络 | 隐私池 |
+| --- | --- | --- |
+| 测试网 | Aegis 测试网 | `0x375A96D51BA7e96628fF052c0b14a207806F93cd` |
+| 主网 | Aegis 主网 | `0x2206632CE9899B9D85deDf4fD08033E0a7F6fD99` |
 
-- **Multilingual Support**
-  - English
-  - Chinese (中文)
-  - Japanese (日本語)
+操作步骤：<https://www.aegscan.com/docs/#privacy>
 
-## Technical Stack
+「资产」里的「发送资产」只接受 `0x` 开头的公开地址。向隐私地址转账要在「隐私账户」页面进行。
 
-- React with TypeScript
-- Vite for build tooling
-- Redux Toolkit for state management
-- Web3.js for blockchain interaction
-- Uniswap SDK for DEX integration
-- TailwindCSS for styling
-- i18next for internationalization
-- Chart.js for market data visualization
+## 其他功能
 
-## 构建形态
+- 同一组助记词可以生成 ETH、BTC、Solana 和 AEG 账户。
+- 支持 Aegis 主网、Aegis 测试网，以及 Ethereum、BSC、Optimism、Arbitrum、Polygon、Avalanche、Solana、Bitcoin、Sui。
+- 兑换、流动性、Aegis 订单簿、NFT 和法币买卖入口。
+- 界面语言：中文、English、Français、日本語、한국어、Deutsch、العربية。
 
-- **独立 Android App**：`npm run build` → `npx cap sync android` → 用 Android Studio 或 `./gradlew assembleRelease` 打包。详见 [docs/BUILD_ANDROID_AND_EXTENSION.md](docs/BUILD_ANDROID_AND_EXTENSION.md)。
-- **浏览器扩展（类似 MetaMask）**：在 Chrome 中加载项目下的 `extension` 文件夹即可；扩展向页面注入 `window.ethereum` / `window.wallet51`，供其他 Web3 项目做身份验证与连接钱包。详见 [docs/BUILD_ANDROID_AND_EXTENSION.md](docs/BUILD_ANDROID_AND_EXTENSION.md)。
+## 本地运行
 
-## Getting Started
-
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-2. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-3. Build for production:
-   ```bash
-   npm run build
-   ```
-
-## Project Structure
-
-```
-src/
-├── components/           # React components
-│   ├── Auth/            # Authentication components
-│   ├── Assets/          # Asset management components
-│   ├── Exchange/        # Trading components
-│   ├── Market/          # Market data components
-│   └── Fiat/            # Fiat currency components
-├── store/               # Redux store configuration
-│   └── slices/          # Redux slices for state management
-├── i18n/                # Internationalization
-│   └── locales/         # Translation files
-├── utils/               # Utility functions
-└── App.tsx              # Main application component
+```bash
+npm install
+npm run dev
 ```
 
-## Security Considerations
+生产构建：
 
-- Wallet private keys are encrypted and stored securely
-- All transactions require user confirmation
-- Integration with secure payment providers for fiat transactions
-- Regular security audits and updates
+```bash
+npm run build
+```
 
-## License
+- Android：`npm run build`，然后 `npx cap sync android`，再在 `android` 目录执行 `gradlew assembleRelease`。详见 [docs/BUILD_ANDROID_AND_EXTENSION.md](docs/BUILD_ANDROID_AND_EXTENSION.md)。
+- 浏览器扩展：构建后加载 `extension` 目录。扩展向页面注入 `window.ethereum`。
 
-MIT License
+## 参与
+
+```bash
+git clone https://github.com/fujunzibo/aegis.git
+```
+
+默认分支是 `appAndroidIos`。
+
+钱包界面和隐私操作的问题提交到 <https://github.com/fujunzibo/aegis/issues>。隐私证明、隐私池合约和节点校验的问题提交到 <https://github.com/fujunzibo/AEG/issues>。
+
+修改代码请先 Fork，再提交 Pull Request。不要提交私钥、助记词或钱包口令。
+
+联系：<admin@aegscan.com>
