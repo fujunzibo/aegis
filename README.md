@@ -1,5 +1,7 @@
 # Aegis 钱包
 
+[中文](README.md) · [English](README.en.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [العربية](README.ar.md)
+
 Aegis 钱包是 Aegis 链的 Android 应用和浏览器扩展。它管理公开资产，也提供隐私账户：把 AEG 存入隐私余额后，可以按金额转给隐私地址或公开地址。
 
 链、合约和隐私证明在 <https://github.com/simonaeg/AEG>。公开说明在 <https://www.aegscan.com/docs/>。
